@@ -1,7 +1,7 @@
 ﻿#ifndef __BLOOMPASS_HLSL__
 #define __BLOOMPASS_HLSL__
 
-#include "../../Common/Common.hlsli"
+#include "../../Common.hlsli"
 
 #define THREAD_SIZE 8
 

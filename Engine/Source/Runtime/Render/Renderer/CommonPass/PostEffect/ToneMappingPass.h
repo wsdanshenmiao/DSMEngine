@@ -47,7 +47,7 @@ namespace DSM {
 				auto byteCodeDesc = ShaderCompileDesc()
 					.SetType(ShaderType::Compute)
 					.SetMode(ShaderMode::SM_6_6)
-					.SetFilename("/EngineShaders/ForwardShader/PostEffect/ToneMapping.hlsl")
+					.SetFilename("/EngineShaders/Common/Passes/PostEffect/ToneMapping.hlsl")
 					.SetEnterPoint("ToneMappingCS")
 					.AddDefine("TONEMAP_TYPE", std::to_string(i));
                 if(i < (size_t)ToneMappingType::ToneMappingCount){

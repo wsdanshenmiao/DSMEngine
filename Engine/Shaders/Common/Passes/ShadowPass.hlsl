@@ -1,5 +1,5 @@
-﻿#include "../../Common/ResourceData.h"
-#include "../../Common/Common.hlsli"
+﻿#include "../ResourceData.h"
+#include "../Common.hlsli"
 
 struct Attributes
 {

@@ -1,5 +1,5 @@
-﻿#include "../../Common/Common.hlsli"
-#include "../../Common/ResourceData.h"
+﻿#include "../Common.hlsli"
+#include "../ResourceData.h"
 
 
 ConstantBuffer<ShaderResource::SkyboxConstants> gSkyboxConstants : register(b0);

@@ -28,7 +28,7 @@ namespace DSM {
 		}
 
 		auto processMaterialFunc = [&filename, &virtualFilename, &scene](const aiMaterial* material) {
-			auto modelMat = std::make_shared<Material>(Shader::Find("/EngineShaders/ForwardShader/Passes/LitPass.hlsl"));
+			auto modelMat = std::make_shared<Material>(Shader::Find("/EngineShaders/ForwardShader/LitPass.hlsl"));
 
 			Math::Vector3 vector{};
 			uint32_t num = 3;

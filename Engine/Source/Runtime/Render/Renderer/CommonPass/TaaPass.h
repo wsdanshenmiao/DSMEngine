@@ -37,7 +37,7 @@ namespace DSM {
                 auto compileDesc = ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
-                    .SetFilename("/EngineShaders/ForwardShader/Passes/TaaPass.hlsl")
+                    .SetFilename("/EngineShaders/Common/Passes/TaaPass.hlsl")
                     .SetEnterPoint(entryPoint);
                 for(const auto& define : defines) {
                     compileDesc.AddDefine(define, "1");

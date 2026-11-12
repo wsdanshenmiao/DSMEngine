@@ -57,7 +57,7 @@ namespace DSM {
                 .SetType(ShaderType::Vertex)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint("SkyboxVS")
-                .SetFilename("/EngineShaders/ForwardShader/Passes/SkyboxPass.hlsl");
+                .SetFilename("/EngineShaders/Common/Passes/SkyboxPass.hlsl");
             ShaderByteCode vsByteCode{compileDesc};
             compileDesc.SetType(ShaderType::Pixel)
                 .SetEnterPoint("SkyboxPS");

@@ -29,7 +29,7 @@ namespace DSM {
                 auto byteCode = ShaderByteCode{ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
-                    .SetFilename("/EngineShaders/ForwardShader/Passes/MotionVectorPass.hlsl")
+                    .SetFilename("/EngineShaders/Common/Passes/MotionVectorPass.hlsl")
                     .SetEnterPoint(entryPoint)};
                 return device->CreateShader(ShaderDesc()
                     .SetShaderType(type)

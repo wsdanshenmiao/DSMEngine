@@ -1,12 +1,12 @@
-﻿#include "../../Common/ResourceData.h"
-#include "../../Common/Common.hlsli"
-#include "../../Common/Surface.hlsli"
-#include "../../Common/Light.hlsli"
+﻿#include "../Common/ResourceData.h"
+#include "../Common/Common.hlsli"
+#include "../Common/Surface.hlsli"
+#include "../Common/Light.hlsli"
 
 ConstantBuffer<ShaderResource::PassConstants> gPassConstants : register(b0);
 
 // GBuffer textures - use high register slots to avoid conflict with Light.hlsli
-Texture2D<float4> gAlbedoMetallicTex : register(t10);
+Texture2D<float4> gAlbedoTex : register(t10);
 Texture2D<float2> gNormalTex : register(t11);
 Texture2D<float4> gMaterialAttribTex : register(t12);
 Texture2D<float> gDepthTex : register(t13);
@@ -26,14 +26,13 @@ float4 DeferredLightingPS(float4 posCS : SV_POSITION) : SV_TARGET0
     float2 uv = posCS.xy * gPassConstants.renderTargetSize.zw;
 
     // Sample GBuffer
-    float4 albedoMetallic = gAlbedoMetallicTex.Sample(gPointClampSampler, uv);
-    float3 albedo = albedoMetallic.rgb;
-    float metallic = albedoMetallic.a;
+    float3 albedo = gAlbedoTex.Sample(gPointClampSampler, uv).rgb;
     float2 encodedNormal = gNormalTex.Sample(gPointClampSampler, uv);
     float4 materialAttrib = gMaterialAttribTex.Sample(gPointClampSampler, uv);
     float roughnessPerceptual = materialAttrib.r;
     float occlusion = materialAttrib.g;
     float emissiveIntensity = materialAttrib.b;
+    float metallic = materialAttrib.a;
     float depth = gDepthTex.Sample(gPointClampSampler, uv);
 
     // Reconstruct view-space position from depth

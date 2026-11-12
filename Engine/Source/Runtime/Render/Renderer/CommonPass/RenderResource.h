@@ -24,14 +24,14 @@ enum class CommonTextureSlot : uint32_t
 {
 	Color = 0,
 	Depth,
-	Normal,             // 视图空间下的法线 (RG32_FLOAT)
+	Normal,             // 视图空间下的法线，octahedral 编码 (RG16_SNORM)
 	Noise,
 	SSAO,
 	DirectionalShadowMap,
 	OtherShadowMap,
 	MotionVector,
-	AlbedoMetallic,     // Deferred GBuffer: albedo.rgb + metallic (RGBA8_UNORM)
-	MaterialAttributes, // Deferred GBuffer: roughness.r, occlusion.g, emissive.b (RGBA8_UNORM)
+	AlbedoMetallic,     // Deferred GBuffer: albedo.rgb (R11G11B10_FLOAT)
+	MaterialAttributes, // Deferred GBuffer: roughness.r, occlusion.g, emissiveLuma.b, metallic.a (RGBA8_UNORM)
 	Count
 };
 

@@ -31,7 +31,7 @@ namespace DSM {
 				.SetType(ShaderType::Compute)
 				.SetMode(ShaderMode::SM_6_6)
 				.SetEnterPoint("GenerateMipmapCS")
-				.SetFilename("/EngineShaders/ForwardShader/Passes/MipmapPass.hlsl")};
+				.SetFilename("/EngineShaders/Common/Passes/MipmapPass.hlsl")};
 			auto cs = device->CreateShader(ShaderDesc()
 				.SetShaderType(ShaderType::Compute)
 				.SetEntryName("GenerateMipmapCS")

@@ -1,7 +1,7 @@
 ﻿#ifndef __TAAPASS_HLSL__
 #define __TAAPASS_HLSL__
 
-#include "../../Common/Common.hlsli"
+#include "../Common.hlsli"
 
 
 struct Varyings

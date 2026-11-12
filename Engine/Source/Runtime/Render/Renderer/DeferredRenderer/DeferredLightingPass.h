@@ -48,7 +48,7 @@ namespace DSM {
                 ShaderCompileDesc compileDesc = ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
-                    .SetFilename("/EngineShaders/DeferredShader/Passes/DeferredLightingPass.hlsl")
+                    .SetFilename("/EngineShaders/DeferredShader/DeferredLightingPass.hlsl")
                     .SetEnterPoint(entryPoint);
                 ShaderByteCode byteCode{compileDesc};
                 return device->CreateShader(ShaderDesc()

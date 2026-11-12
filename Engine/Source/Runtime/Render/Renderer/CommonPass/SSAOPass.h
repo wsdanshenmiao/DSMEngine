@@ -65,7 +65,7 @@ namespace DSM {
                 .SetType(ShaderType::Compute)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint("SSAOCS")
-                .SetFilename("/EngineShaders/ForwardShader/Passes/SSAO.hlsl")};
+                .SetFilename("/EngineShaders/Common/Passes/SSAO.hlsl")};
             auto cs = device->CreateShader(ShaderDesc()
                 .SetShaderType(ShaderType::Compute)
                 .SetEntryName("SSAOCS")
@@ -79,7 +79,7 @@ namespace DSM {
                 .SetType(ShaderType::Compute)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint("SSAOBlurCS")
-                .SetFilename("/EngineShaders/ForwardShader/Passes/SSAOBlur.hlsl")};
+                .SetFilename("/EngineShaders/Common/Passes/SSAOBlur.hlsl")};
             auto blurCs = device->CreateShader(ShaderDesc()
                 .SetShaderType(ShaderType::Compute)
                 .SetEntryName("SSAOBlurCS")

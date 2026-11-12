@@ -1,5 +1,5 @@
-﻿#include "../Common/ResourceData.h"
-#include "../Common/Common.hlsli"
+﻿#include "../ResourceData.h"
+#include "../Common.hlsli"
 
 
 #ifndef TILE_SIZE

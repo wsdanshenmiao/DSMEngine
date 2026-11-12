@@ -39,7 +39,7 @@ namespace DSM {
                 .SetType(type)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint(entryPoint)
-                .SetFilename("/EngineShaders/ForwardShader/Passes/ShadowPass.hlsl");
+                .SetFilename("/EngineShaders/Common/Passes/ShadowPass.hlsl");
             if(!std::empty(define)){
                 desc.AddDefine(define, "1");
             }

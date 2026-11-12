@@ -482,7 +482,7 @@ namespace DSM::SerializationDetail {
                 return nullptr;
             }
             auto material = std::make_shared<DSM::Material>(
-                DSM::Shader::Find("/EngineShaders/ForwardShader/Passes/LitPass.hlsl"));
+                DSM::Shader::Find("/EngineShaders/ForwardShader/LitPass.hlsl"));
             if (value.contains("baseColor")) material->SetBaseColor(value.at("baseColor").get<DSM::Math::Vector4>());
             if (value.contains("emissiveColor")) material->SetEmissiveColor(value.at("emissiveColor").get<DSM::Math::Vector4>());
             material->SetNormalTexScale(value.value("normalTexScale", 1.0f));

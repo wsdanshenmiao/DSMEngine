@@ -45,7 +45,7 @@ namespace DSM {
 				.SetType(ShaderType::Compute)
 				.SetMode(ShaderMode::SM_6_6)
 				.SetEnterPoint("GaussianBlurCS")
-				.SetFilename("/EngineShaders/ForwardShader/Passes/GaussianBlur.hlsl")};
+				.SetFilename("/EngineShaders/Common/Passes/GaussianBlur.hlsl")};
 			auto blurCs = device->CreateShader(ShaderDesc()
 				.SetShaderType(ShaderType::Compute)
 				.SetEntryName("GaussianBlurCS")

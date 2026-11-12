@@ -36,7 +36,7 @@ namespace DSM{
                 auto extractCSByteCode = ShaderByteCode{ShaderCompileDesc{}
                     .SetType(ShaderType::Compute)
                     .SetMode(ShaderMode::SM_6_6)
-                    .SetFilename("/EngineShaders/ForwardShader/PostEffect/Bloom.hlsl")
+                    .SetFilename("/EngineShaders/Common/Passes/PostEffect/Bloom.hlsl")
                     .SetEnterPoint(enter)};
                 return device->CreateShader(ShaderDesc()
                     .SetShaderType(ShaderType::Compute)

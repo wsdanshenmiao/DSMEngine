@@ -71,7 +71,7 @@ namespace DSM {
                     .SetEnterPoint("TileBasedLightingCS")
                     .SetMode(ShaderMode::SM_6_6)
                     .AddDefine("TILE_SIZE", std::to_string(1 << (i + 3)))
-                    .SetFilename("/EngineShaders/ForwardShader/TileBasedLighting.hlsl")};
+                    .SetFilename("/EngineShaders/Common/Passes/TileBasedLighting.hlsl")};
                 auto tileBasedLightShader = renderer.GetDevice()->CreateShader(ShaderDesc()
                     .SetEntryName("TileBasedLightingCS")
                     .SetShaderType(ShaderType::Compute)

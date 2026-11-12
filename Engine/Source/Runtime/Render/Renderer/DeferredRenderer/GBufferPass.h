@@ -24,7 +24,7 @@ namespace DSM {
                 ShaderCompileDesc compileDesc = ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
-                    .SetFilename("/EngineShaders/DeferredShader/Passes/GBufferPass.hlsl")
+                    .SetFilename("/EngineShaders/DeferredShader/GBufferPass.hlsl")
                     .SetEnterPoint(entryPoint);
                 if (useTangent) {
                     compileDesc.AddDefine("USE_TANGENT", "1");
@@ -164,17 +164,21 @@ namespace DSM {
             auto& renderRes = RenderResource::GetInstance();
             auto& depthTex = renderRes.GetCommonTexture(CommonTextureSlot::Depth);
 
-            auto albedoMetallicTex = device->CreateTexture(TextureDesc()
+            // albedo 用 R11G11B10_FLOAT：线性空间下 8bit UNORM 的暗部精度不足，
+            // 且 metallic 已挪到 MaterialAttributes.a，这里不再需要 alpha 通道。
+            auto albedoTex = device->CreateTexture(TextureDesc()
                 .SetWidth(width).SetHeight(height)
-                .SetFormat(Format::RGBA8_UNORM)
+                .SetFormat(Format::R11G11B10_FLOAT)
                 .SetIsRenderTarget(true)
                 .SetClearValue({})
-                .SetDebugName("GBuffer_AlbedoMetallic"));
-            renderRes.SetCommonTexture(CommonTextureSlot::AlbedoMetallic, albedoMetallicTex);
+                .SetDebugName("GBuffer_Albedo"));
+            renderRes.SetCommonTexture(CommonTextureSlot::AlbedoMetallic, albedoTex);
 
+            // 法线是 octahedral 编码的两通道值，32 位浮点精度过剩；
+            // RG16_SNORM 存 [0,1] 段仍等价 15 bit，SSAO 与光照的读取方式不变。
             auto normalTex = device->CreateTexture(TextureDesc()
                 .SetWidth(width).SetHeight(height)
-                .SetFormat(Format::RG32_FLOAT)
+                .SetFormat(Format::RG16_SNORM)
                 .SetIsRenderTarget(true)
                 .SetClearValue({})
                 .SetDebugName("GBuffer_Normal"));
@@ -189,7 +193,7 @@ namespace DSM {
             renderRes.SetCommonTexture(CommonTextureSlot::MaterialAttributes, materialAttribTex);
 
             m_Framebuffer = device->CreateFramebuffer(FramebufferDesc()
-                .AddColorAttachment(albedoMetallicTex)
+                .AddColorAttachment(albedoTex)
                 .AddColorAttachment(normalTex)
                 .AddColorAttachment(materialAttribTex)
                 .SetDepthAttachment(depthTex));
@@ -205,17 +209,18 @@ namespace DSM {
             int materialIndex;
         };
 
-        size_t GetPSOIndex(Mesh& mesh, bool reverseZ) const
+        size_t GetPSOIndex(Mesh& mesh, bool reverseZ, bool bothSide) const
         {
             size_t index = 0;
             if (mesh.HasVertexAttribute(Mesh::VertexAttributeSlot::Tangent)) index |= 1 << 0;
             if (reverseZ) index |= 1 << 1;
+            if (bothSide) index |= 1 << 2;
             return index;
         }
 
         GraphicsPipelineHandle GetPipelineState(GraphicsRenderer& renderer, Mesh& mesh, Material& material)
         {
-            auto psoIndex = GetPSOIndex(mesh, renderer.GetCamera().IsReversedZ());
+            auto psoIndex = GetPSOIndex(mesh, renderer.GetCamera().IsReversedZ(), material.IsBothSide());
             if (psoIndex >= m_Pipelines.size() || m_Pipelines[psoIndex] == nullptr) {
                 m_Pipelines.resize(std::max(m_Pipelines.size() * 2, psoIndex + 1));
                 m_Pipelines[psoIndex] = CreatePipelineState(renderer, mesh, material);

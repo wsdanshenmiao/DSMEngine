@@ -40,7 +40,7 @@ namespace DSM {
                 ShaderCompileDesc compileDesc = ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
-                    .SetFilename("/EngineShaders/ForwardShader/Passes/GeometryPass.hlsl")
+                    .SetFilename("/EngineShaders/ForwardShader/GeometryPass.hlsl")
                     .SetEnterPoint(entryPoint);
                 ShaderByteCode geometryPass{compileDesc};
                 return device->CreateShader(ShaderDesc()
@@ -142,10 +142,11 @@ namespace DSM {
             // 创建法线法线纹理等资源
             IDevice* device = renderer.GetDevice();
             auto& renderRes = RenderResource::GetInstance();
+            // 与 Deferred 的 GBuffer 保持一致：octahedral 编码只需两通道 16 位精度
             renderRes.SetCommonTexture(CommonTextureSlot::Normal, device->CreateTexture(TextureDesc()
                 .SetWidth(width)
                 .SetHeight(height)
-                .SetFormat(Format::RG32_FLOAT)
+                .SetFormat(Format::RG16_SNORM)
                 .SetIsRenderTarget(true)
                 .SetClearValue({})
                 .SetDebugName("NormalTexture")));

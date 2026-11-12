@@ -123,7 +123,7 @@ namespace DSM{
                 auto material = matIndex < meshRenderer.GetMaterials().size()
                     ? meshRenderer.GetMaterial(matIndex) : nullptr;
                 if(material == nullptr){
-                    material = std::make_shared<Material>(Shader::Find("/EngineShaders/ForwardShader/Passes/LitPass.hlsl"));
+                    material = std::make_shared<Material>(Shader::Find("/EngineShaders/ForwardShader/LitPass.hlsl"));
                     meshRenderer.SetMaterial(matIndex, material);
                 }
 
