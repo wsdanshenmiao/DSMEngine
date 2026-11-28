@@ -1,5 +1,10 @@
 #include "ContentPaths.h"
 
+#include "Runtime/Core/Config/EngineConfig.h"
+#include "Runtime/Core/LogSystem.h"
+#include "Runtime/DSMEngine.h"
+
+#include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -15,6 +20,7 @@ namespace DSM::ContentPaths
     {
         std::filesystem::path g_RepositoryRoot{};
         std::filesystem::path g_ProjectRoot{};
+        uint64_t g_ProjectGeneration = 0;
         std::filesystem::path g_EngineContentRoot{};
         std::filesystem::path g_EngineShaderRoot{};
         VirtualFileSystem g_FileSystem{};
@@ -142,19 +148,39 @@ namespace DSM::ContentPaths
             throw std::runtime_error("无法从项目路径、可执行文件或当前目录定位 Engine/Projects 根目录");
         }
         LoadEngineDescriptor();
+        ++g_ProjectGeneration;
         RebuildMounts();
     }
 
     void SetProjectRoot(const std::filesystem::path& projectRoot)
     {
-        g_ProjectRoot = Normalize(projectRoot);
+        const auto normalized = Normalize(projectRoot);
+        if (g_ProjectRoot == normalized) {
+            return;
+        }
+        g_ProjectRoot = normalized;
+        ++g_ProjectGeneration;
         RebuildMounts();
+        // 项目层配置（<项目>/Config/DefaultEngine.json）跟随项目根叠加
+        EngineConfig::LoadProjectLayer();
+        // 文件日志跟随项目根；引擎未启动（logger 未建）时由 StartEngine 补挂
+        if (DSMEngine::sm_GlobalContext.loggerSystem != nullptr) {
+            AttachProjectFileSink(*DSMEngine::sm_GlobalContext.loggerSystem);
+        }
     }
 
     void ClearProjectRoot()
     {
+        if (g_ProjectRoot.empty()) {
+            return;
+        }
         g_ProjectRoot.clear();
+        ++g_ProjectGeneration;
         RebuildMounts();
+        EngineConfig::LoadProjectLayer();
+        if (DSMEngine::sm_GlobalContext.loggerSystem != nullptr) {
+            AttachProjectFileSink(*DSMEngine::sm_GlobalContext.loggerSystem);
+        }
     }
 
     const std::filesystem::path& GetRepositoryRoot() noexcept
@@ -165,6 +191,11 @@ namespace DSM::ContentPaths
     const std::filesystem::path& GetProjectRoot() noexcept
     {
         return g_ProjectRoot;
+    }
+
+    uint64_t GetProjectGeneration() noexcept
+    {
+        return g_ProjectGeneration;
     }
 
     std::filesystem::path GetEngineContentRoot()
@@ -214,6 +245,32 @@ namespace DSM::ContentPaths
     ToVirtualPath(const std::filesystem::path& physicalPath)
     {
         return g_FileSystem.ToVirtualPath(physicalPath);
+    }
+
+    std::filesystem::path GetUserDerivedDataRoot()
+    {
+#ifdef _WIN32
+        if (const char* localAppData = std::getenv("LOCALAPPDATA");
+            localAppData != nullptr && localAppData[0] != '\0') {
+            return Normalize(localAppData) / "DSMEngine";
+        }
+#endif
+        return {};
+    }
+
+    ShaderOrigin ClassifyShaderFile(const std::filesystem::path& resolvedShaderPath)
+    {
+        if (resolvedShaderPath.empty()) {
+            return ShaderOrigin::Engine;
+        }
+        const auto projectShaderRoot = GetProjectShaderRoot();
+        if (!projectShaderRoot.empty()) {
+            const auto rel = Normalize(resolvedShaderPath).lexically_relative(projectShaderRoot);
+            if (!rel.empty() && rel.generic_string().find("..") != 0) {
+                return ShaderOrigin::Project;
+            }
+        }
+        return ShaderOrigin::Engine;
     }
 
     std::filesystem::path ResolveContent(const std::filesystem::path& path)

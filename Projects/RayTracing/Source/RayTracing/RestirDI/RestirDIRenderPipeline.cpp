@@ -7,7 +7,7 @@
 #include "Runtime/Core/ContentPaths.h"
 #include "Runtime/Graphics/Framebuffer.h"
 #include "Runtime/Render/Camera/CameraController.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 
 #include <imgui.h>
 
@@ -54,22 +54,18 @@ namespace DSM::RestirDI {
         }
 
         ShaderHandle CompileShader(
-            IDevice* device,
+            ShaderCache& shaderCache,
             const std::filesystem::path& filename,
             const char* entry,
             ShaderType type)
         {
-            ShaderByteCode byteCode(ShaderCompileDesc{}
+            // 走 ShaderCache：命中磁盘缓存可跳过 DXC 编译（项目侧缓存在
+            // Projects/RayTracing/Intermediate/ShaderCache）
+            return shaderCache.GetOrThrow(ShaderCompileDesc{}
                 .SetType(type)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetFilename(filename.string())
                 .SetEnterPoint(entry));
-            if (!byteCode.IsValid())
-                return nullptr;
-            return device->CreateShader(ShaderDesc{}
-                .SetShaderType(type)
-                .SetEntryName(entry)
-                .SetDebugName(entry), byteCode.GetByteCode(), byteCode.GetByteCodeSize());
         }
 
         bool SettingsRequireHistoryReset(const Settings& lhs, const Settings& rhs)
@@ -276,15 +272,19 @@ namespace DSM::RestirDI {
     bool RenderPipeline::Implementation::CreatePipelines(GraphicsRenderer& renderer)
     {
         const auto traceFilename = shaderDirectory / "RestirDITrace.hlsl";
-        ShaderByteCode libraryByteCode(ShaderCompileDesc{}
+        // DXR ShaderLibrary 需要裸字节码，经 ShaderCache::GetByteCode 走项目侧磁盘缓存
+        auto libraryByteCodeResult = renderer.GetShaderCache().GetByteCode(ShaderCompileDesc{}
             .SetType(ShaderType::Library)
             .SetMode(ShaderMode::SM_6_6)
             .SetFilename(traceFilename.string()));
-        if (!libraryByteCode.IsValid()) {
-            error = "ReSTIR DI DXR Shader Library 编译失败。";
+        if (!libraryByteCodeResult) {
+            error = std::format("ReSTIR DI DXR Shader Library 编译失败: {}",
+                libraryByteCodeResult.error().diagnostic);
             return false;
         }
-        rayTracingLibrary = device->CreateShaderLibrary(libraryByteCode.GetByteCode(), libraryByteCode.GetByteCodeSize());
+        const auto& libraryByteCode = *libraryByteCodeResult;
+        rayTracingLibrary = device->CreateShaderLibrary(
+            libraryByteCode.GetByteCode(), libraryByteCode.GetByteCodeSize());
         const auto primary = rayTracingLibrary->GetShader("PrimaryRayGen", ShaderType::RayGeneration);
         const auto visibility = rayTracingLibrary->GetShader("VisibilityRayGen", ShaderType::RayGeneration);
         const auto reference = rayTracingLibrary->GetShader("ReferenceRayGen", ShaderType::RayGeneration);
@@ -329,7 +329,7 @@ namespace DSM::RestirDI {
 
         const auto computeFilename = shaderDirectory / "RestirDICompute.hlsl";
         auto createCompute = [&](const char* entry) {
-            auto shader = CompileShader(device, computeFilename, entry, ShaderType::Compute);
+            auto shader = CompileShader(renderer.GetShaderCache(), computeFilename, entry, ShaderType::Compute);
             return shader ? device->CreateComputePipeline(ComputePipelineDesc{}
                 .SetComputeShader(shader).AddBindingLayout(commonLayout, 0).AddBindingLayout(textureLayout, 1)) : nullptr;
         };
@@ -337,8 +337,8 @@ namespace DSM::RestirDI {
         temporalPipeline = createCompute("TemporalReuseCS");
         spatialPipeline = createCompute("SpatialReuseCS");
         const auto presentFilename = shaderDirectory / "RestirDIPresent.hlsl";
-        presentVertexShader = CompileShader(device, presentFilename, "PresentVS", ShaderType::Vertex);
-        presentPixelShader = CompileShader(device, presentFilename, "PresentPS", ShaderType::Pixel);
+        presentVertexShader = CompileShader(renderer.GetShaderCache(), presentFilename, "PresentVS", ShaderType::Vertex);
+        presentPixelShader = CompileShader(renderer.GetShaderCache(), presentFilename, "PresentPS", ShaderType::Pixel);
         if (!initialPipeline || !temporalPipeline || !spatialPipeline ||
             !presentVertexShader || !presentPixelShader) {
             error = "ReSTIR DI Compute 或 Present Shader 编译失败。";

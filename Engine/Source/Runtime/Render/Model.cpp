@@ -311,8 +311,11 @@ namespace DSM {
 			return nullptr;
 		}
 		const auto modelKey = virtualPath->ToString();
-		if(auto it = sm_ModelCache.find(modelKey); it != sm_ModelCache.end()) {
-			return it->second;
+		{
+			std::lock_guard lock{sm_ModelCacheMutex};
+			if(auto it = sm_ModelCache.find(modelKey); it != sm_ModelCache.end()) {
+				return it->second;
+			}
 		}
 
 		Assimp::Importer importer;
@@ -336,8 +339,11 @@ namespace DSM {
 		ProcessMaterial(*model, physicalPath, modelKey, scene);
 		ProcessNode(*model, scene);
 
-		sm_ModelCache[modelKey] = model;
-		return model;
+		{
+			std::lock_guard lock{sm_ModelCacheMutex};
+			// 并发加载同一路径时保留先完成者，返回缓存中实际生效的实例。
+			return sm_ModelCache.emplace(modelKey, model).first->second;
+		}
 	}
 	void Model::Create(IDevice* device)
 	{
@@ -358,6 +364,7 @@ namespace DSM {
 		Mesh::Destroy();
 		sm_Device = nullptr;
 		sm_CommonTextures.fill(nullptr);
+		std::lock_guard lock{sm_ModelCacheMutex};
 		sm_ModelCache.clear();
 	}
 }

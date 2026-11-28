@@ -81,7 +81,9 @@ private:
         m_ActiveSession = true;
         m_SessionName = name;
 
-        m_OutputStream.open(m_SessionName + std::string("_") + filepath);
+        // filepath 即完整输出路径（含目录与文件名），不再拼接会话名，
+        // 由调用方决定落点（对齐 UE：运行期输出归项目 Saved/Profiling）
+        m_OutputStream.open(filepath);
         WriteHeader();
     }
 

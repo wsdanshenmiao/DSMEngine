@@ -4,7 +4,7 @@
 
 #include "RenderResource.h"
 #include "Runtime/Math/MathCommon.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 
 #include <algorithm>
 #include <cmath>
@@ -41,16 +41,11 @@ namespace DSM {
 				.AddItem(BindingLayoutItem::Texture_SRV(0))
 				.AddItem(BindingLayoutItem::StructuredBuffer_SRV(1)));
 
-			ShaderByteCode blurCsByteCode{ShaderCompileDesc()
+			auto blurCs = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
 				.SetType(ShaderType::Compute)
 				.SetMode(ShaderMode::SM_6_6)
 				.SetEnterPoint("GaussianBlurCS")
-				.SetFilename("/EngineShaders/Common/Passes/GaussianBlur.hlsl")};
-			auto blurCs = device->CreateShader(ShaderDesc()
-				.SetShaderType(ShaderType::Compute)
-				.SetEntryName("GaussianBlurCS")
-				.SetDebugName("Gaussian Blur Compute Shader"),
-				blurCsByteCode.GetByteCode(), blurCsByteCode.GetByteCodeSize());
+				.SetFilename("/EngineShaders/Common/Passes/GaussianBlur.hlsl"));
 			m_Pipeline = device->CreateComputePipeline(ComputePipelineDesc()
 				.SetComputeShader(blurCs)
 				.AddBindingLayout(m_BindingLayout, 0));

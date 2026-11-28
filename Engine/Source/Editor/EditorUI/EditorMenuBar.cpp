@@ -12,7 +12,9 @@
 #include "Runtime/Platform/PlatformUtils.h"
 #include "Runtime/Render/Renderer/DeferredRenderer/DeferredRenderPipeline.h"
 #include "Runtime/Render/Renderer/ForwardRenderer/ForwardRenderPipeline.h"
+#include "Runtime/Core/Macro.h"
 #include <imgui.h>
+#include <exception>
 
 namespace DSM {
     EditorMenuBar::EditorMenuBar(EditorUI* editorUI)
@@ -151,18 +153,30 @@ namespace DSM {
 
            if (ImGui::MenuItem("Deferred", nullptr, m_IsDeferred)) {
                if (!m_IsDeferred) {
-                   m_IsDeferred = true;
-                   renderer.GetDevice()->WaitForIdle();
-                   renderer.ResetRenderPipeline();
-                   engine->SetRenderPipeline(std::make_unique<DeferredRenderPipeline>());
+                   // 管线构造期间会现场编译 shader，失败会抛异常。
+                   // 旧管线此时已销毁，捕获后保持 m_IsDeferred 原值，允许再次点击重试。
+                   try {
+                       renderer.GetDevice()->WaitForIdle();
+                       renderer.ResetRenderPipeline();
+                       engine->SetRenderPipeline(std::make_unique<DeferredRenderPipeline>());
+                       m_IsDeferred = true;
+                   }
+                   catch (const std::exception& e) {
+                       DSM_CORE_ERROR("切换到 Deferred 渲染管线失败: {}", e.what());
+                   }
                }
            }
            if (ImGui::MenuItem("Forward", nullptr, !m_IsDeferred)) {
                if (m_IsDeferred) {
-                   m_IsDeferred = false;
-                   renderer.GetDevice()->WaitForIdle();
-                   renderer.ResetRenderPipeline();
-                   engine->SetRenderPipeline(std::make_unique<ForwardRenderPipeline>());
+                   try {
+                       renderer.GetDevice()->WaitForIdle();
+                       renderer.ResetRenderPipeline();
+                       engine->SetRenderPipeline(std::make_unique<ForwardRenderPipeline>());
+                       m_IsDeferred = false;
+                   }
+                   catch (const std::exception& e) {
+                       DSM_CORE_ERROR("切换到 Forward 渲染管线失败: {}", e.what());
+                   }
                }
            }
 

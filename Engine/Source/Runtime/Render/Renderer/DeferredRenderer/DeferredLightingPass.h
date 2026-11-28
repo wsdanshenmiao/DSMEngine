@@ -5,8 +5,12 @@
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
 #include "Runtime/Render/Renderer/CommonPass/LightingPass.h"
 #include "Runtime/Render/Renderer/CommonPass/Shadows.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
+#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+
+#include <array>
 
 namespace DSM {
     class DeferredLightingPass : public IRenderPass
@@ -44,22 +48,33 @@ namespace DSM {
                 .AddItem(BindingLayoutItem::Sampler(uint32_t(SamplerSlot::Shadow)));
             m_BindingLayout = device->CreateBindingLayout(bindingLayoutDesc);
 
-            auto createShader = [device](ShaderType type, const auto& entryPoint) {
-                ShaderCompileDesc compileDesc = ShaderCompileDesc()
+            auto createShader = [&](ShaderType type, const std::string& entryPoint) {
+                return renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
                     .SetFilename("/EngineShaders/DeferredShader/DeferredLightingPass.hlsl")
-                    .SetEnterPoint(entryPoint);
-                ShaderByteCode byteCode{compileDesc};
-                return device->CreateShader(ShaderDesc()
-                    .SetShaderType(compileDesc.type)
-                    .SetEntryName(compileDesc.enterPoint)
-                    .SetDebugName(compileDesc.enterPoint),
-                    byteCode.GetByteCode(), byteCode.GetByteCodeSize());
+                    .SetEnterPoint(entryPoint));
+            };
+
+            auto createPixelShader = [&](const char* pcfDefine) {
+                ShaderCompileDesc desc{};
+                desc.SetType(ShaderType::Pixel)
+                    .SetMode(ShaderMode::SM_6_6)
+                    .SetFilename("/EngineShaders/DeferredShader/DeferredLightingPass.hlsl")
+                    .SetEnterPoint("DeferredLightingPS");
+                if (pcfDefine != nullptr) {
+                    desc.AddDefine(pcfDefine, "1");
+                }
+                return renderer.GetShaderCache().GetOrThrow(desc);
             };
 
             m_VertexShader = createShader(ShaderType::Vertex, "DeferredLightingVS");
-            m_PixelShader = createShader(ShaderType::Pixel, "DeferredLightingPS");
+            // 下标与 ShadowSetting::FilterMode 一致：
+            // 0=None, 1=PCF3x3, 2=PCF5x5, 3=PCF7x7
+            m_PixelShaders[0] = createPixelShader(nullptr);
+            m_PixelShaders[1] = createPixelShader("DIRECTIONAL_PCF3");
+            m_PixelShaders[2] = createPixelShader("DIRECTIONAL_PCF5");
+            m_PixelShaders[3] = createPixelShader("DIRECTIONAL_PCF7");
 
             const Viewport& viewport = renderer.GetCamera().GetViewPort();
             OnResize(renderer, viewport.Width(), viewport.Height());
@@ -67,11 +82,38 @@ namespace DSM {
 
         uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
         {
-            auto device = renderer.GetDevice();
-            auto& renderRes = RenderResource::GetInstance();
+            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
+            DSM_CORE_ASSERT(false, "DeferredLightingPass::Render 是旧路径，迁移后不应被调用");
+            return 0;
+        }
 
-            auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName("Deferred Lighting Pass Command List"));
-            cmdList->Open();
+        void Setup(RenderGraphBuilder& builder) override
+        {
+            m_ColorHandle = builder.FindTexture("Color");
+            m_DepthHandle = builder.FindTexture("Depth");
+            m_AlbedoHandle = builder.FindTexture("AlbedoMetallic");
+            m_NormalHandle = builder.FindTexture("Normal");
+            m_MaterialHandle = builder.FindTexture("MaterialAttributes");
+            m_SSAOHandle = builder.FindTexture("SSAO");
+            m_DirShadowHandle = builder.FindTexture("DirectionalShadowMap");
+            m_OtherShadowHandle = builder.FindTexture("OtherShadowMap");
+
+            builder.Write(m_ColorHandle, ResourceStates::RenderTarget);
+            builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
+            builder.Read(m_AlbedoHandle, ResourceStates::ShaderResource);
+            builder.Read(m_NormalHandle, ResourceStates::ShaderResource);
+            builder.Read(m_MaterialHandle, ResourceStates::ShaderResource);
+            builder.Read(m_SSAOHandle, ResourceStates::ShaderResource);
+            builder.Read(m_DirShadowHandle, ResourceStates::ShaderResource);
+            builder.Read(m_OtherShadowHandle, ResourceStates::ShaderResource);
+        }
+
+        void ExecutePass(RenderGraphContext& ctx) override
+        {
+
+            auto& renderer = ctx.GetRenderer();
+            auto& cmdList = ctx.GetCommandList();
+            auto& renderRes = RenderResource::GetInstance();
 
             auto fb = renderRes.GetFramebuffer();
             const auto& fbDesc = fb->GetDesc();
@@ -89,34 +131,30 @@ namespace DSM {
             passCB.proj = Math::Matrix4::Transpose(jitterProj);
             passCB.projInv = Math::Matrix4::Inverse(passCB.proj);
             passCB.cameraPos = renderer.GetCamera().GetPosition();
-            passCB.deltaTime = deltaTime;
+            passCB.deltaTime = ctx.GetFrame().deltaTime;
             passCB.renderTargetSize = Math::Vector4{width, height, 1.0f / width, 1.0f / height};
             passCB.nearFarZ = Math::Vector4{cameraNear, cameraFar, 1.0f / cameraNear, 1.0f / cameraFar};
 
-            cmdList->WriteBuffer(m_PassCB, &passCB, sizeof(ShaderResource::PassConstants));
+            cmdList.WriteBuffer(m_PassCB, &passCB, sizeof(ShaderResource::PassConstants));
 
             // Rebuild binding set if resources changed
             CheckAndRebind(renderer);
 
-            cmdList->ClearTextureFloat(fbDesc.colorAttachments[0].texture, AllSubresources, Color{0.0f, 0.0f, 0.0f, 1.0f});
+            cmdList.ClearTextureFloat(fbDesc.colorAttachments[0].texture, AllSubresources, Color{0.0f, 0.0f, 0.0f, 1.0f});
 
-            cmdList->SetGraphicsState(GraphicsState{}
-                .SetPipeline(m_Pipeline)
+            size_t filterIndex =
+                static_cast<size_t>(Shadows::sm_Setting.directionalSetting.filter);
+            if (filterIndex >= m_Pipelines.size()) {
+                filterIndex = 1;
+            }
+
+            cmdList.SetGraphicsState(GraphicsState{}
+                .SetPipeline(m_Pipelines[filterIndex])
                 .SetFramebuffer(fb)
                 .AddBindingSet(m_BindingSet, 0)
                 .SetViewport(ViewportState{}.AddViewportAndScissorRect(renderer.GetCamera().GetViewPort())));
 
-            cmdList->Draw(DrawArguments().SetVertexCount(3));
-
-            cmdList->Close();
-
-            // Wait for lighting pass (tile cull) and SSAO
-            device->QueueWaitForCommandList(
-                CommandQueueType::Graphics,
-                CommandQueueType::Compute,
-                RenderResource::GetInstance().GetRenderPassFinishFence(RenderPass::Lighting));
-
-            return device->ExecuteCommandList(cmdList);
+            cmdList.Draw(DrawArguments().SetVertexCount(3));
         }
 
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
@@ -125,16 +163,18 @@ namespace DSM {
             auto device = renderer.GetDevice();
             auto fb = renderRes.GetFramebuffer();
 
-            m_Pipeline = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
-                .SetVertexShader(m_VertexShader)
-                .SetPixelShader(m_PixelShader)
-                .AddBindingLayout(m_BindingLayout, 0)
-                .SetRenderState(RenderState()
-                    .SetDepthStencilState(DepthStencilState()
-                        .SetDepthWriteEnable(false)
-                        .SetDepthTestEnable(false))
-                    .SetRasterState(RasterState().SetCullMode(RasterCullMode::None))),
-                fb);
+            for (size_t i = 0; i < m_Pipelines.size(); ++i) {
+                m_Pipelines[i] = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
+                    .SetVertexShader(m_VertexShader)
+                    .SetPixelShader(m_PixelShaders[i])
+                    .AddBindingLayout(m_BindingLayout, 0)
+                    .SetRenderState(RenderState()
+                        .SetDepthStencilState(DepthStencilState()
+                            .SetDepthWriteEnable(false)
+                            .SetDepthTestEnable(false))
+                        .SetRasterState(RasterState().SetCullMode(RasterCullMode::None))),
+                    fb);
+            }
 
             m_InvalidateCache = true;
         }
@@ -175,9 +215,9 @@ namespace DSM {
                 .AddItem(BindingSetItem::Texture_SRV(14, ssaoTex))
                 .AddItem(BindingSetItem::StructuredBuffer_SRV(15, tileInfoBuffer))
                 .AddItem(BindingSetItem::ConstantBuffer(0, m_PassCB))
-                .AddItem(BindingSetItem::ConstantBuffer(2, LightingPass::sm_LightDataBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(4, LightingPass::sm_DirLightDataBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(5, LightingPass::sm_OtherLightDataBuffer))
+                .AddItem(BindingSetItem::ConstantBuffer(2, LightCullPass::sm_LightDataBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(4, LightCullPass::sm_DirLightDataBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(5, LightCullPass::sm_OtherLightDataBuffer))
                 .AddItem(BindingSetItem::ConstantBuffer(3, Shadows::sm_ShadowCB))
                 .AddItem(BindingSetItem::Texture_SRV(6, directionalShadowMap))
                 .AddItem(BindingSetItem::Texture_SRV(7, otherShadowMap))
@@ -201,10 +241,20 @@ namespace DSM {
 
         BufferHandle m_PassCB{};
         ShaderHandle m_VertexShader{};
-        ShaderHandle m_PixelShader{};
-        GraphicsPipelineHandle m_Pipeline{};
+        std::array<ShaderHandle, 4> m_PixelShaders{};
+        std::array<GraphicsPipelineHandle, 4> m_Pipelines{};
         BindingLayoutHandle m_BindingLayout{};
         BindingSetHandle m_BindingSet{};
+
+        // 本 pass 声明的资源句柄（Setup 赋值）
+        RGTextureHandle m_ColorHandle{};
+        RGTextureHandle m_DepthHandle{};
+        RGTextureHandle m_AlbedoHandle{};
+        RGTextureHandle m_NormalHandle{};
+        RGTextureHandle m_MaterialHandle{};
+        RGTextureHandle m_SSAOHandle{};
+        RGTextureHandle m_DirShadowHandle{};
+        RGTextureHandle m_OtherShadowHandle{};
 
         // Cache for rebinding
         ITexture* m_CacheAlbedoMetallic = nullptr;

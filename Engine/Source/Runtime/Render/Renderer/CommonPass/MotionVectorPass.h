@@ -2,6 +2,8 @@
 #define __MOTION_VECTOR_PASS_H__
 
 #include "RenderResource.h"
+#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
 #include "TaaPass.h"
 
 namespace DSM {
@@ -25,17 +27,12 @@ namespace DSM {
                 .AddItem(BindingLayoutItem::StructuredBuffer_SRV(1))
                 .AddItem(BindingLayoutItem::Sampler((size_t)SamplerSlot::PointClamp)));
 
-            auto createShader = [device](ShaderType type, const std::string& entryPoint) {
-                auto byteCode = ShaderByteCode{ShaderCompileDesc()
+            auto createShader = [&](ShaderType type, const std::string& entryPoint) {
+                return renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
                     .SetFilename("/EngineShaders/Common/Passes/MotionVectorPass.hlsl")
-                    .SetEnterPoint(entryPoint)};
-                return device->CreateShader(ShaderDesc()
-                    .SetShaderType(type)
-                    .SetDebugName("TAA " + entryPoint)
-                    .SetEntryName(entryPoint),
-                    byteCode.GetByteCode(), byteCode.GetByteCodeSize());
+                    .SetEnterPoint(entryPoint));
             };
             m_MotionVecVS = createShader(ShaderType::Vertex, "MotionVectorFullScreenVS");
             m_MotionVecPS = createShader(ShaderType::Pixel, "MotionVectorFullScreenPS");
@@ -51,13 +48,29 @@ namespace DSM {
 
         uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
         {
-            auto device = renderer.GetDevice();
+            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
+            DSM_CORE_ASSERT(false, "MotionVectorPass::Render 是旧路径，迁移后不应被调用");
+            return 0;
+        }
+
+        void Setup(RenderGraphBuilder& builder) override
+        {
+            m_DepthHandle = builder.FindTexture("Depth");
+            m_MotionVecHandle = builder.FindTexture("MotionVector");
+            builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
+            builder.Write(m_MotionVecHandle, ResourceStates::RenderTarget);
+        }
+
+        void ExecutePass(RenderGraphContext& ctx) override
+        {
+            auto& renderer = ctx.GetRenderer();
+            auto& cmdList = ctx.GetCommandList();
             auto& renderRes = RenderResource::GetInstance();
-            auto colorTex = renderRes.GetCommonTexture(CommonTextureSlot::Color);
-            if (colorTex == nullptr || m_MotionVecTex == nullptr) {
-                return 0;
+            if (ctx.GetTexture(m_MotionVecHandle) == nullptr) {
+                return;
             }
 
+            auto device = renderer.GetDevice();
             if(m_CachedMeshBuffer != renderRes.GetMeshBuffer() ||
                 m_CachedLastFrameMeshBuffer != renderRes.GetLastFrameMeshBuffer())
             {
@@ -71,10 +84,6 @@ namespace DSM {
                 m_CachedLastFrameMeshBuffer = renderRes.GetLastFrameMeshBuffer();
             }
 
-
-            auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName("MotionVec Command List"));
-            cmdList->Open();
-
             auto viewport = renderer.GetCamera().GetViewPort();
             auto view = renderer.GetCamera().GetViewMatrix();
             // 光栅化、深度重建和速度使用同一抖动矩阵；resolve 再消除 jitter 差。
@@ -85,22 +94,22 @@ namespace DSM {
             m_PreViewProjMatrix = Math::Matrix4::Transpose(view * proj);
             constants.currMatrix = Math::Matrix4::Inverse(m_PreViewProjMatrix);
             constants.cameraPosition = Math::Vector4{renderer.GetCamera().GetPosition(), 1.f};
-            cmdList->WriteBuffer(m_Constants, &constants, sizeof(constants));
+            cmdList.WriteBuffer(m_Constants, &constants, sizeof(constants));
 
             MotionVecObjConstants objConstants{};
             objConstants.objectIndex = renderer.GetCamera().IsReversedZ();
 
-            cmdList->SetGraphicsState(GraphicsState()
+            cmdList.SetGraphicsState(GraphicsState()
                 .SetPipeline(m_MotionVecPipeline)
                 .AddBindingSet(m_MotionVecBindingSet, 0)
                 .SetFramebuffer(m_MotionVecFB)
                 .SetViewport(ViewportState().AddViewportAndScissorRect(viewport)));
-            cmdList->SetPushConstants(&objConstants, sizeof(objConstants));
-            cmdList->Draw(DrawArguments().SetVertexCount(3));
+            cmdList.SetPushConstants(&objConstants, sizeof(objConstants));
+            cmdList.Draw(DrawArguments().SetVertexCount(3));
 
 
             constants.currMatrix = m_PreViewProjMatrix;
-            cmdList->WriteBuffer(m_Constants, &constants, sizeof(constants));
+            cmdList.WriteBuffer(m_Constants, &constants, sizeof(constants));
             for(const auto& obj : renderRes.GetObjectInFrustum()){
                 auto objIdx = renderRes.GetObjectIndex().at(obj);
                 auto meshRenderer = obj->GetComponent<MeshRenderer>();
@@ -118,7 +127,7 @@ namespace DSM {
                 objConstants.lastFrameObjectIndex = lastFrameObjIdx;
 
                 for(size_t subMeshIndex = 0; subMeshIndex < mesh->GetSubMeshCount(); ++subMeshIndex){
-                    cmdList->SetGraphicsState(GraphicsState()
+                    cmdList.SetGraphicsState(GraphicsState()
                         .SetPipeline(m_MotionVecObjectPipeline)
                         .SetIndexBuffer(mesh->GetIndexBufferBinding(subMeshIndex))
                         .AddVertexBuffer(mesh->GetVertexBufferBinding(Mesh::VertexAttributeSlot::Position))
@@ -126,19 +135,18 @@ namespace DSM {
                         .SetFramebuffer(m_MotionVecFBWithDepth)
                         .SetViewport(ViewportState().AddViewportAndScissorRect(renderer.GetCamera().GetViewPort())));
 
-                    cmdList->SetPushConstants(&objConstants, sizeof(objConstants));
+                    cmdList.SetPushConstants(&objConstants, sizeof(objConstants));
 
-                    cmdList->DrawIndexed(DrawArguments{}
+                    cmdList.DrawIndexed(DrawArguments{}
                         .SetStartIndexLocation(mesh->GetIndexOffset(subMeshIndex))
                         .SetStartVertexLocation(mesh->GetVertexOffset(subMeshIndex))
                         .SetVertexCount(mesh->GetIndexCount(subMeshIndex)));
                 }
             }
 
-            cmdList->SetTextureState(renderRes.GetCommonTexture(CommonTextureSlot::Depth), AllSubresources, ResourceStates::ShaderResource);
-
-            cmdList->Close();
-            return device->ExecuteCommandList(cmdList);
+            // Depth 在本 pass 内被当作 DSV 使用（m_MotionVecFBWithDepth），离开时的
+            // ShaderResource 状态由后续声明 Read(Depth) 的 SSAO 在 graph 录制前自动 Require，
+            // 不再需要在本 pass 末尾手写转换。
         }
 
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
@@ -229,6 +237,9 @@ namespace DSM {
         FramebufferHandle m_MotionVecFBWithDepth{};
 
         Math::Matrix4 m_PreViewProjMatrix = Math::Matrix4::Identity;
+
+        RGTextureHandle m_DepthHandle{};
+        RGTextureHandle m_MotionVecHandle{};
     };
 }
 

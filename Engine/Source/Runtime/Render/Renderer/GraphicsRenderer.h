@@ -10,6 +10,7 @@
 namespace DSM {
     class Window;
     class Event;
+    class ShaderCache;
     struct WindowUI;
     class GraphicsRenderer;
     
@@ -99,6 +100,8 @@ namespace DSM {
         ITexture* GetColorTexture() { return m_Internal->colorTex; }
 
         Camera& GetCamera() noexcept { return m_Camera; }
+        ShaderCache& GetShaderCache() noexcept { return *m_ShaderCache; }
+        const ShaderCache& GetShaderCache() const noexcept { return *m_ShaderCache; }
 
     protected:
         bool BeginFrame() { return m_Internal->BeginFrame(); }
@@ -155,9 +158,9 @@ namespace DSM {
             }
         };
         std::unique_ptr<IRendererInternal> m_Internal;
-
-       std::unique_ptr<IRenderPipeline> m_RenderPipeline;
-       Camera m_Camera;
+        std::unique_ptr<ShaderCache> m_ShaderCache;
+        std::unique_ptr<IRenderPipeline> m_RenderPipeline;
+        Camera m_Camera;
     };
 
 } // namespace DSM

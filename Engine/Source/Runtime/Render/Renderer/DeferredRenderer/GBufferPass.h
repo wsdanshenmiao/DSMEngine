@@ -4,8 +4,10 @@
 
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
 #include "Runtime/Render/Model.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
+#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
 
 namespace DSM {
     class GBufferPass : public IRenderPass {
@@ -20,7 +22,7 @@ namespace DSM {
                 .SetIsVolatile(true)
                 .SetDebugName("GBufferPassConstants"));
 
-            auto createShader = [device](ShaderType type, const auto& entryPoint, bool useTangent) {
+            auto createShader = [&](ShaderType type, const auto& entryPoint, bool useTangent) {
                 ShaderCompileDesc compileDesc = ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
@@ -29,12 +31,7 @@ namespace DSM {
                 if (useTangent) {
                     compileDesc.AddDefine("USE_TANGENT", "1");
                 }
-                ShaderByteCode byteCode{compileDesc};
-                return device->CreateShader(ShaderDesc()
-                    .SetShaderType(compileDesc.type)
-                    .SetEntryName(compileDesc.enterPoint)
-                    .SetDebugName(compileDesc.enterPoint),
-                    byteCode.GetByteCode(), byteCode.GetByteCodeSize());
+                return renderer.GetShaderCache().GetOrThrow(compileDesc);
             };
 
             m_VertexShaders[0] = createShader(ShaderType::Vertex, "GBufferPassVS", false);
@@ -57,11 +54,34 @@ namespace DSM {
 
         uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
         {
+            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
+            DSM_CORE_ASSERT(false, "GBufferPass::Render 是旧路径，迁移后不应被调用");
+            return 0;
+        }
+
+        void Setup(RenderGraphBuilder& builder) override
+        {
+            m_AlbedoHandle = builder.FindTexture("AlbedoMetallic");
+            m_NormalHandle = builder.FindTexture("Normal");
+            m_MaterialHandle = builder.FindTexture("MaterialAttributes");
+            m_DepthHandle = builder.FindTexture("Depth");
+
+            builder.Write(m_AlbedoHandle, ResourceStates::RenderTarget);
+            builder.Write(m_NormalHandle, ResourceStates::RenderTarget);
+            builder.Write(m_MaterialHandle, ResourceStates::RenderTarget);
+            builder.Write(m_DepthHandle, ResourceStates::DepthWrite);
+        }
+
+        void ExecutePass(RenderGraphContext& ctx) override
+        {
+
+            auto& renderer = ctx.GetRenderer();
+            auto& cmdList = ctx.GetCommandList();
             auto device = renderer.GetDevice();
             auto& renderRes = RenderResource::GetInstance();
 
             auto fb = m_Framebuffer;
-            if (fb == nullptr) return 0;
+            if (fb == nullptr) return;
             const auto& fbDesc = fb->GetDesc();
             float width = renderer.GetCamera().GetViewPort().Width();
             float height = renderer.GetCamera().GetViewPort().Height();
@@ -79,13 +99,10 @@ namespace DSM {
                     m_BindingLayout);
             }
 
-            auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName("GBuffer Pass Command List"));
-            cmdList->Open();
-
             float depthClear = float(!renderer.GetCamera().IsReversedZ());
-            cmdList->ClearDepthStencilTexture(fbDesc.depthAttachment.texture, AllSubresources, true, depthClear, false, 0);
+            cmdList.ClearDepthStencilTexture(fbDesc.depthAttachment.texture, AllSubresources, true, depthClear, false, 0);
             for (size_t i = 0; i < fbDesc.colorAttachments.size(); ++i) {
-                cmdList->ClearTextureFloat(fbDesc.colorAttachments[i].texture, AllSubresources, {});
+                cmdList.ClearTextureFloat(fbDesc.colorAttachments[i].texture, AllSubresources, {});
             }
 
             auto proj = TaaPass::GetJitteredProjection(renderer.GetCamera(), renderer.GetFrameIndex());
@@ -96,12 +113,12 @@ namespace DSM {
             passCB.proj = Math::Matrix4::Transpose(proj);
             passCB.projInv = Math::Matrix4::Inverse(passCB.proj);
             passCB.cameraPos = renderer.GetCamera().GetPosition();
-            passCB.deltaTime = deltaTime;
+            passCB.deltaTime = ctx.GetFrame().deltaTime;
             passCB.renderTargetSize = Math::Vector4{width, height, 1.0f / width, 1.0f / height};
             passCB.nearFarZ = Math::Vector4{
                 renderer.GetCamera().GetNearZ(), renderer.GetCamera().GetFarZ(),
                 1.0f / renderer.GetCamera().GetNearZ(), 1.0f / renderer.GetCamera().GetFarZ()};
-            cmdList->WriteBuffer(m_PassCB, &passCB, sizeof(passCB));
+            cmdList.WriteBuffer(m_PassCB, &passCB, sizeof(passCB));
 
             for (const auto& object : renderRes.GetObjectInFrustum()) {
                 auto meshRenderer = object->GetComponent<MeshRenderer>();
@@ -139,23 +156,19 @@ namespace DSM {
                     if (auto slot = Mesh::VertexAttributeSlot::Tangent; mesh->HasVertexAttribute(slot))
                         state.AddVertexBuffer(mesh->GetVertexBufferBinding(slot));
 
-                    cmdList->SetGraphicsState(state);
+                    cmdList.SetGraphicsState(state);
                     pushConstants.materialIndex = materialIndex[subMeshIndex];
-                    cmdList->SetPushConstants(&pushConstants, sizeof(pushConstants));
+                    cmdList.SetPushConstants(&pushConstants, sizeof(pushConstants));
 
-                    cmdList->DrawIndexed(DrawArguments{}
+                    cmdList.DrawIndexed(DrawArguments{}
                         .SetStartIndexLocation(mesh->GetIndexOffset(subMeshIndex))
                         .SetStartVertexLocation(mesh->GetVertexOffset(subMeshIndex))
                         .SetVertexCount(mesh->GetIndexCount(subMeshIndex)));
                 }
             }
 
-            for (size_t i = 0; i < fbDesc.colorAttachments.size(); ++i) {
-                cmdList->SetTextureState(fbDesc.colorAttachments[i].texture, AllSubresources, ResourceStates::ShaderResource);
-            }
-
-            cmdList->Close();
-            return device->ExecuteCommandList(cmdList);
+            // GBuffer 各 RT 的退出状态由 graph 按下一个访问者（DeferredLightingPass 读 SRV）
+            // 自动推导，原先这里手写的 RT -> ShaderResource 已删除。
         }
 
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
@@ -270,6 +283,12 @@ namespace DSM {
         }
 
     private:
+        // 本 pass 声明的资源句柄（Setup 赋值）
+        RGTextureHandle m_AlbedoHandle{};
+        RGTextureHandle m_NormalHandle{};
+        RGTextureHandle m_MaterialHandle{};
+        RGTextureHandle m_DepthHandle{};
+
         BufferHandle m_PassCB{};
         IBuffer* m_CacheMeshBuffer = nullptr;
 

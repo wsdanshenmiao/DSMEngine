@@ -1,5 +1,5 @@
-﻿#include "../ResourceData.h"
-#include "../Common.hlsli"
+﻿#include "/EngineShaders/Common/ResourceData.h"
+#include "/EngineShaders/Common/Common.hlsli"
 
 
 #ifndef TILE_SIZE

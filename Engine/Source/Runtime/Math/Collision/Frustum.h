@@ -153,20 +153,25 @@ namespace DSM::Math {
             return GetPlane(id, matrix);
         }
 
-        std::array<BoundingPlane, PlaneCount> GetPlanes() const
+        // 6 个平面只依赖 m_Origin / m_Orientation / slopes / near-far，
+        // 与包围盒无关。Intersects 一次剔除循环会调用 N 次，原来每次都重算
+        // 一遍矩阵与 6 个平面；这里按脏标记缓存，变换后失效。
+        const std::array<BoundingPlane, PlaneCount>& GetPlanes() const
         {
-            std::array<BoundingPlane, PlaneCount> planes;
-            Math::Matrix4 matrix = Math::GetLocalToWorld(m_Origin, {1,1,1}, m_Orientation);
-            for (size_t i = 0; i < PlaneCount; i++)
-            {
-                planes[i] = GetPlane(static_cast<PlaneID>(i), matrix);
+            if (m_PlanesDirty) {
+                Math::Matrix4 matrix = Math::GetLocalToWorld(m_Origin, {1,1,1}, m_Orientation);
+                for (size_t i = 0; i < PlaneCount; i++)
+                {
+                    m_CachedPlanes[i] = GetPlane(static_cast<PlaneID>(i), matrix);
+                }
+                m_PlanesDirty = false;
             }
-            return planes;
+            return m_CachedPlanes;
         }
 
         bool Intersects(const AxisAlignedBox& box) const noexcept
         {
-            const auto planes = GetPlanes();
+            const auto& planes = GetPlanes();
             const Vector3 center = box.GetCenter();
             const Vector3 extents = box.GetSize() * 0.5f;
 
@@ -188,7 +193,7 @@ namespace DSM::Math {
         bool Intersects(const OrientedBox& box) const noexcept
         {
             Vector3 boxSize = box.GetSize() * 0.5f;
-            const auto planes = GetPlanes();
+            const auto& planes = GetPlanes();
             for(const auto& plane : planes) {
                 int outCount = 0;
                 // 检测八个顶点
@@ -211,7 +216,7 @@ namespace DSM::Math {
         bool Intersects(const BoundingSphere& sphere) const noexcept
         {
             float radius = sphere.GetRadius();
-            const auto planes = GetPlanes();
+            const auto& planes = GetPlanes();
             for(const auto& plane : planes) {
                 if(plane.GetDistanceFromPoint(sphere.GetCenter()) + radius < 0.f)
                     return false;
@@ -235,6 +240,7 @@ namespace DSM::Math {
             m_NearPlane *= scaleF;
             m_FarPlane *= scaleF;
 
+            m_PlanesDirty = true;
             return *this;
         }
 
@@ -274,6 +280,11 @@ namespace DSM::Math {
         float m_BottomSlope;
         float m_NearPlane;
         float m_FarPlane;
+
+        // 缓存的 6 个平面。所有改写几何参数的入口都必须置 m_PlanesDirty，
+        // 目前只有构造函数（默认 true）与 operator*=（显式置 true）。
+        mutable std::array<BoundingPlane, PlaneCount> m_CachedPlanes{};
+        mutable bool m_PlanesDirty = true;
     };
 
     inline Frustum operator*(Frustum frustum, const Transform& transform) noexcept { return frustum *= transform; }

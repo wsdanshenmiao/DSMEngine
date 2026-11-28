@@ -25,3 +25,12 @@
         add_includedirs(path.join(os.projectdir(), "Engine"))
         add_files("SceneBounds/SceneBoundsTests.cpp")
     target_end()
+
+    target("ShaderCacheTests")
+        set_kind("binary")
+        set_targetdir(path.join(os.projectdir(), "build", "verification", "shader-cache"))
+        add_deps("DSMEngine")
+        add_includedirs(path.join(os.projectdir(), "Engine", "Source"))
+        add_includedirs(path.join(os.projectdir(), "Engine"))
+        add_files("ShaderCache/ShaderCacheTests.cpp")
+    target_end()

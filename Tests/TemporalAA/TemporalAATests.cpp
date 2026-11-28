@@ -3,6 +3,7 @@
 #include "Shaders/Common/ResourceData.h"
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
 #include "Runtime/Render/Renderer/CommonPass/MotionVectorPass.h"
+#include "Runtime/Render/RenderGraph/RenderGraph.h"
 // 同时编译延迟管线，防止共享投影接口只在前向入口中可见。
 #include "Runtime/Render/Renderer/DeferredRenderer/DeferredRenderPipeline.h"
 
@@ -63,6 +64,32 @@ namespace {
         }
         std::printf("d3d12-debug-layer: %s\n", passed ? "PASS" : "FAIL");
         return passed;
+    }
+
+    void ExecuteGraphPass(
+        GraphicsRenderer& renderer,
+        IRenderPass& pass,
+        TextureHandle color,
+        TextureHandle motion,
+        TextureHandle depth,
+        float deltaTime)
+    {
+        RenderGraph graph{};
+        FrameContext frame{};
+        frame.camera = &renderer.GetCamera();
+        frame.deltaTime = deltaTime;
+        frame.frameIndex = renderer.GetFrameIndex();
+        frame.viewportWidth = renderer.GetCamera().GetViewPort().Width();
+        frame.viewportHeight = renderer.GetCamera().GetViewPort().Height();
+
+        graph.NewFrame(renderer.GetDevice(), frame);
+        graph.DeclareNamedTexture("Color", color);
+        graph.DeclareNamedTexture("MotionVector", motion);
+        graph.DeclareNamedTexture("Depth", depth);
+        graph.AddPass(pass);
+        graph.Compile();
+        graph.Execute(renderer);
+        renderer.GetDevice()->WaitForIdle();
     }
 
     std::vector<Pixel> ReadTexture(IDevice* device, ITexture* texture)
@@ -182,7 +209,7 @@ namespace {
             upload->WriteTexture(depth, 0, 0, depths.data(), width * sizeof(float));
             upload->Close();
             device->ExecuteCommandList(upload);
-            pass->Render(renderer, 1.0f / 60.0f);
+            ExecuteGraphPass(renderer, *pass, color, motion, depth, 1.0f / 60.0f);
             const auto output = ReadTexture(device, color);
             double error = 0;
             for (uint32_t y = 4; y + 4 < height; ++y) {
@@ -249,7 +276,13 @@ namespace {
                     AllSubresources, true, clearDepth, false, 0);
                 clear->Close();
                 device->ExecuteCommandList(clear);
-                pass.Render(renderer, 0);
+                ExecuteGraphPass(
+                    renderer,
+                    pass,
+                    resources.GetCommonTexture(CommonTextureSlot::Color),
+                    resources.GetCommonTexture(CommonTextureSlot::MotionVector),
+                    resources.GetCommonTexture(CommonTextureSlot::Depth),
+                    0.0f);
                 const auto jitter = TaaPass::GetJitterUV(renderer.GetCamera(), renderer.GetFrameIndex());
                 const auto expected = jitter - previousJitter;
                 const auto currentViewProj = renderer.GetCamera().GetViewMatrix() *

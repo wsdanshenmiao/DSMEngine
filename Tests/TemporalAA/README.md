@@ -9,7 +9,7 @@ xmake run TemporalAATests
 
 需要 Windows、可用 D3D12 GPU、Windows Graphics Tools 调试层和项目 DXC 运行库。目标输出到 `build/verification/temporal-aa/`；通过 `xmake run` 获取依赖运行环境。退出码 0 表示通过，1 表示回归失败，2 表示引擎启动失败。
 
-测试运行真实 `TaaPass`、全部 shader 选项及 `MotionVectorPass`，通过 D3D12 原生纹理读回检查结果，不调用截图或替换渲染算法。测试不加载/保存用户场景。
+测试通过 `RenderGraph` 运行真实 `TaaPass`、全部 shader 选项及 `MotionVectorPass`，通过 D3D12 原生纹理读回检查结果，不调用截图或替换渲染算法。测试不加载/保存用户场景。
 
 ## 用例与阈值
 
@@ -18,6 +18,7 @@ xmake run TemporalAATests
 - 天空方向速度：相机平移不能影响天空速度，固定朝向时只保留帧间 jitter 差；另外检查旋转重投影，覆盖普通和 reversed-Z 深度。每通道误差不超过一个 FP16 ULP 加 `1e-6` UV 的计算误差，所有值必须有限；另报告未量化参考值对应的像素误差。
 - 编译包含延迟渲染入口，检查共享接口不会依赖前向管线的偶然 include 顺序。
 - GPU/RHI warning、error、fatal 使测试失败。
+- RenderGraph 同一批 pending barrier 会先按纹理与子资源合并，避免重复 transition 触发 D3D12 1008。
 
 天空用例切换 reversed-Z 时同步重建深度资源的优化清除值，避免以不匹配的快速清除元数据触发调试层告警；不屏蔽任何调试层消息。
 

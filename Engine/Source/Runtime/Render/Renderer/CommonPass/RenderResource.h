@@ -4,21 +4,44 @@
 
 #include "Runtime/Framework/Component/Light.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Shaders/Common/ResourceData.h"
 #include "Runtime/Framework/Scene.h"
 #include "Runtime/Math/Collision/BVH.h"
 #include "Runtime/Utils/Singleton.h"
 #include "Runtime/Utils/LinearAllocator.h"
 
 #include <array>
+#include <unordered_set>
 
 namespace DSM {
 
-    struct IRenderPass
-    {
-        virtual ~IRenderPass() = default;
-        virtual uint64_t Render(DSM::GraphicsRenderer& renderer, float deltaTime) = 0;
-        virtual void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) = 0;
-    };
+class RenderGraphBuilder;
+class RenderGraphContext;
+
+struct IRenderPass
+{
+    virtual ~IRenderPass() = default;
+
+    // pass 自行创建并录制 command list，返回本次提交的 fence（0 表示未提交）。
+    // 旧路径：未迁移到 RenderGraph 的 pass 走这里（不透明节点）。
+    virtual uint64_t Render(DSM::GraphicsRenderer& renderer, float deltaTime) = 0;
+
+    // RenderGraph 声明阶段：通过 builder 声明本 pass 读写的纹理与期望状态。
+    // 默认空实现 = 不透明节点：不参与 culling 与自动屏障，走旧 Render 路径。
+    // 覆写本方法的 pass 必须同时覆写 ExecutePass。
+    virtual void Setup(RenderGraphBuilder&) {}
+
+    // RenderGraph 执行阶段：在 graph 提供的 cmdlist 上录制命令。
+    // 资源一律经 ctx.GetTexture() 解析，只能使用 Setup 声明过的句柄。
+    virtual void ExecutePass(RenderGraphContext&) {}
+
+    // 声明本 pass 提交所用的命令队列。帧图据此按「连续同队列」分段，
+    // 在队列切换处自动插入跨队列等待，取代原先各 pass 内手写的 fence 同步。
+    virtual CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Graphics; }
+
+    virtual void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) = 0;
+};
 
 enum class CommonTextureSlot : uint32_t
 {
@@ -49,23 +72,6 @@ enum class CommonTextureSlot : uint32_t
         Count
     };
 
-enum class RenderPass : uint8_t
-{
-	Geometry = 0,
-	MotionVector,
-	SSAO,
-	Lighting,
-	Lit,
-	Skybox,
-	Transparent,
-	TAA,
-	PostEffect,
-	Final,
-	GBuffer,            // Deferred GBuffer pass
-	DeferredLighting,   // Deferred lighting pass
-	Count
-};
-
     class RenderResource : public Singleton<RenderResource>
     {
     public:
@@ -95,10 +101,10 @@ enum class RenderPass : uint8_t
         inline BufferHandle& GetLastFrameMeshBuffer() noexcept { return m_LastFrameMeshBuffer; }
         inline BufferHandle& GetMaterialBuffer() noexcept { return m_MaterialBuffer; }
 
-	inline FramebufferHandle& GetFramebuffer() noexcept { return m_Framebuffer; }
-	inline FramebufferHandle& GetGBufferFramebuffer() noexcept { return m_GBufferFramebuffer; }
+        inline FramebufferHandle& GetFramebuffer() noexcept { return m_Framebuffer; }
+        inline FramebufferHandle& GetGBufferFramebuffer() noexcept { return m_GBufferFramebuffer; }
 
-	inline BindingLayoutHandle& GetTextureBindlessLayout() noexcept { return m_TextureBindlessLayout; }
+        inline BindingLayoutHandle& GetTextureBindlessLayout() noexcept { return m_TextureBindlessLayout; }
         inline DescriptorTableHandle& GetTextureBindlessTable() noexcept { return m_TextureBindlessTable; }
 
         inline const auto& GetNoBoundsObjects() noexcept { return m_NoBoundsObjects; }
@@ -110,10 +116,6 @@ enum class RenderPass : uint8_t
         inline const auto& GetObjectMaterialIndex() noexcept { return m_ObjectMaterialIndex; }
 
         inline Math::BVHTree& GetBVH() noexcept { return m_BVH; }
-
-        inline uint64_t GetRenderPassFinishFence(RenderPass pass) const { return m_RenderPassFinishFence[(size_t)pass]; }
-
-        inline void SetRenderPassFinishFence(RenderPass pass, uint64_t fenceValue) { m_RenderPassFinishFence[(size_t)pass] = fenceValue; }
 
         inline void SetCommonSampler(SamplerSlot slot, SamplerHandle sampler)
         {
@@ -164,11 +166,19 @@ enum class RenderPass : uint8_t
         BufferHandle m_MaterialBuffer{};
 
         std::unordered_map<TextureHandle, size_t> m_Textures{};
-        
+
         BindingLayoutHandle m_TextureBindlessLayout{};
         DescriptorTableHandle m_TextureBindlessTable{};
 
-        std::array<uint64_t, (size_t)RenderPass::Count> m_RenderPassFinishFence{};
+        // ---- 每帧复用的容器 ----
+        // 原先 UpdateRenderResource 用函数内局部 vector/map，每帧重新分配；
+        // 改为成员后 clear() 复用容量。
+        std::vector<ShaderResource::MeshData> m_MeshData{};
+        std::vector<ShaderResource::MaterialData> m_MaterialData{};
+        std::unordered_map<std::shared_ptr<Material>, size_t> m_MaterialMap{};
+        // BVH 差集用的存活集合与待删节点列表，避免每帧按值复制整张叶子表
+        std::unordered_set<std::shared_ptr<GameObject>> m_AliveObjects{};
+        std::vector<std::shared_ptr<Math::BVHTree::BVHNode>> m_NodesToErase{};
     };
 
 

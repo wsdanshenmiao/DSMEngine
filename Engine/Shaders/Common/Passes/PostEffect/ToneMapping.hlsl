@@ -1,8 +1,8 @@
 ﻿#ifndef __TONEMAPPINGPASS_HLSL__
 #define __TONEMAPPINGPASS_HLSL__
 
-#include "../../Common.hlsli"
-#include "../../ToneMappingCommon.hlsli"
+#include "/EngineShaders/Common/Common.hlsli"
+#include "/EngineShaders/Common/ToneMappingCommon.hlsli"
 
 #define THREAD_SIZE 8
 

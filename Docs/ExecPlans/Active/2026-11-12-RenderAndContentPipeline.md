@@ -130,7 +130,24 @@
 
 ### P2：帧图（约 2–3 周）
 
+> **状态修正（2026-11-13）**：本节第 1–5 步已交付，但那只是编排层（pass 顺序 + 队列分段
+> + 跨队列 wait），不含 builder、culling、transient 池、屏障推导等核心能力。
+> 当时错误地标了「P2 完成」。真正的 RenderGraph 核心以
+> `Docs/ExecPlans/Active/2026-11-13-RenderGraph.md` 为准，该文档通过评审后才算 P2 有完整计划。
+
 新目录 `Engine/Source/Runtime/Render/RenderGraph/`，全仓无同名符号。
+
+**关键约束**：`IRenderPass` 被 12 个 pass 实现，直接换签名会让仓库进入不可编译状态。因此按下面 7 步走，每步结束都必须能 `xmake build PBR` + `--validate-project`。
+
+1. **新增 `FrameContext`**（相机、视口、jitter、view/proj/projInv、frameIndex、deltaTime），由 pipeline 每帧填充。pass 从它读，不再直接调 `renderer.GetCamera()`。此步不动资源与提交。
+2. **新增 `RenderGraph`，先只管 cmdlist 与 pass 顺序**，不引入 `ResourceID`。此时它等价于"一条 Graphics cmdlist + 有序 pass 列表"。
+3. **`IRenderPass` 增加 `RenderTo(GraphicsRenderer&, ICommandList&, float)`**，默认实现转调旧 `Render`。此步仍全走旧路径，编译通过但收益为零。
+4. **逐个 pass 覆写 `RenderTo`**，顺序按复杂度：`Taa` → `Skybox` → `Geometry` → `Lit` → `SSAO` → `Lighting` → `MotionVector` → `Shadows` → `PostEffect` → `GBuffer` → `DeferredLighting`。每个 pass 迁移后立刻编译 + 跑 validate-project，通过再下一个。
+5. **删除旧 `Render`**，pipeline 只保留 `RenderTo`，`RenderPass` 枚举与 `m_RenderPassFinishFence` 一并删除，跨队列等待由 `RenderGraph` 按队列切 batch 时插入。
+6. **引入 `ResourceID` + transient 池**，`CommonTextureSlot` 降级为具名 imported 表。
+7. **两管线合并**：`AddCommonPasses(graph)` 抽公共 pass，Forward/Deferred 只留差异。
+
+接口草案（第 2 步引入）：
 
 ```cpp
 using ResourceID = uint32_t;
@@ -151,9 +168,9 @@ public:
 
 配套改造：
 
-1. `IRenderPass` 改成 `Setup(RenderGraphBuilder&)` + `Execute(RenderGraphContext&)`，不再自己 Create/Execute，不再返回 fence。
-2. 拆 `RenderResource`：`FrameContext`（相机、视口、jitter、矩阵、frameIndex）、`RenderScene`（物体、BVH、剔除结果、buffer）、`ImportedResources`（现有 `CommonTextureSlot` 的 11 个槽，枚举保留）。
-3. 屏障复用 `StateTracking.RequireTextureState`（语义就是"请求终态"），帧图只算 after 状态。删掉 `RenderPass` 枚举与 `m_RenderPassFinishFence`。
+1. `IRenderPass` 改成 `Setup(RenderGraphBuilder&)` + `Execute(RenderGraphContext&)`，不再自己 Create/Execute，不再返回 fence。（第 5 步完成）
+2. 拆 `RenderResource`：`FrameContext`（第 1 步）、`RenderScene`（物体、BVH、剔除结果、buffer）、`ImportedResources`（`CommonTextureSlot` 的 11 个槽，枚举保留）。
+3. 屏障复用 `StateTracking.RequireTextureState`（语义就是"请求终态"），帧图只算 after 状态。
 4. Device 层加延迟释放队列，替换 `CommandListInstance::refResources` 的手工登记。
 5. `AddCommonPasses(graph)` 抽公共 pass，Forward/Deferred 各自只追加差异。
 
@@ -213,15 +230,78 @@ xmake run PBR
 - [x] 勘察 shader 管理链、材质系统、资源加载与 VFS。
 - [x] 核实五条 UE 官方文档链接。
 - [x] 本计划写入 `Docs/ExecPlans/Active/2026-11-12-RenderAndContentPipeline.md`。
+- [x] **P0 四项全部完成**：shader 参数分流、`DescriptorHeap` 上限、管线切换异常保护、`ShadowPass` 索引修复。
+- [x] **P1.1 完成**：新增 `ShaderCache`（现位于 `Engine/Source/Runtime/Render/Shader/ShaderCache.{h,cpp}`），按规范化 `ShaderCompileDesc` 去重，带编译/内存命中/磁盘命中计数。
+- [x] **P1.2 完成**：全部 12 个 pass 已迁移到 `ShaderCache::Get`，不再各自 `new ShaderByteCode`。
+- [x] **P1.3 完成**：DXIL 磁盘缓存，key = 全 shader 源文件合并哈希 + 主文件内容 + `ShaderCompileDesc`，落盘到 `<repo>/Intermediate/ShaderCache/`。
+- [x] **P1.4 完成**：引擎和项目 shader 的 include 全部迁移为虚拟挂载路径。引擎使用 `/EngineShaders/...`，项目使用 `/GameShaders/...`；项目引用引擎公共文件时使用 `/EngineShaders/...`。运行时 handler 只接受虚拟根并执行来源权限校验，不再回退物理相对路径或裸文件名。
+- [x] **P2 帧图完成**：`RenderGraph.{h,cpp}` 接管 pass 集合、执行顺序与跨队列同步；`RenderPipelineBase.h` 收拢两条管线公共帧循环；`CommonPassRegistry.h` 抽公共 pass 注册。删除 `RenderPass` 枚举、`m_RenderPassFinishFence` 表、Forward 的 `RenderPass(index)` 下标强转、Deferred 的 `GetRenderPassEnum` 映射表与 GBuffer→Geometry 兼容写入，以及 5 处手写 `QueueWaitForCommandList`。
+- [x] **P3 部分完成**：修复 `Model::sm_ModelCache` / `Shader::sm_Shaders` 两处无锁数据竞争；删除 `Shader::Find` 里清共享 keyword 的串改逻辑；纹理加载失败不再缓存空句柄并回退洋红默认纹理；非 DDS 分支生成完整 mip 链（CPU 2x2 box filter，逐级 `WriteTexture`）。
+- [x] **P4 部分完成**：`Frustum::GetPlanes()` 按脏标记缓存 6 个平面，三个 `Intersects` 改为 const 引用；BVH 剔除循环与阴影 pass 不再重复构造矩阵与平面。
+- [x] **修复「越跑越卡」（原有 bug，非本轮引入）**：`D3D12-CommandList.cpp:1656` 把有副作用的
+  `InternalCommandList::ReleaseCommandList()` 写进了 `assert(...)`；release 构建下
+  `NDEBUG` 使整个表达式不求值，命令列表永不归还复用池。实测 500 帧内池从 0 涨到
+  **10999**、`retired/avail` 恒为 0、每帧新建 D3D12 allocator，帧时间 22 → 37 ms。
+  移出 assert 后池稳定在 **48**，帧时间稳定在 **3.4–3.7 ms**（基线也快约 5 倍）。
+- [x] **修复天空盒显示异常**：非 DDS 贴图生成完整 mip 链后，`SkyboxPass` 沿用源
+  `GetDesc()` 的 `mipLevels` 创建 cubemap，但只拷 mip0，导致各向异性采样命中未初始化
+  的高 mip。显式 `SetMipLevels(1)` 解决。用户确认画面已恢复正常。
+- [x] **P4.1 CPU 侧部分完成**：`UpdateRenderResource` 三处语义严格等价的优化——
+  函数内局部 `vector/map` 改为成员并 `clear()` 复用容量；`m_LastFrameObjectIndex`
+  由整表赋值改为 `swap`（避免每帧复制 381 项）；BVH 差集由「按值复制整张叶子表
+  再 erase」改为「存活集合 + 收集待删节点」，消除每帧 381 项 map 拷贝。
+  验证：连续 200 帧 BVH 叶 381 / 存活 381 / 待删 0 / 视锥内 76 / meshData 381 /
+  matData 25 全部稳定，剔除语义等价。
+
+### 验收数据（2026-11-13 补）
+
+| 项 | 结果 |
+|---|---|
+| `xmake build PBR` / `RayTracing` | 通过 |
+| `PBR.exe --validate-project` | exit 0，对象 383 / 有效网格 381 |
+| Forward 管线 shader 编译次数 | 67 → **57** → 二次启动 **0** |
+| 内存缓存命中 | **10**；磁盘缓存首次写出 **57** 个 `.dxil`，二次启动命中 **57** |
+| release 编译参数 | 确认带 `-DNDEBUG` |
+| 帧图队列分段 | Forward/Deferred 各 **4** 处跨队列切换，与原 5 处手写 wait 语义对应 |
+| 新增验证入口 | `PBR.exe --smoke-frames N [--deferred] [--debug-layer]`，真正渲染 N 帧 |
+| Forward / Deferred smoke | 各 6–8 帧，exit 0，GPU 空闲，无 device removed |
+| 结构性残留 | `SetRenderPassFinishFence` / `RenderPass::` / 手写 wait 均为 **0** |
+| pipeline 文件 | 189 / 127 行 → **33 / 34** 行 |
+
+### 验收数据（2026-11-15 补）
+
+- `ShaderIncludeHandler` 冷跑 PBR：DXC 编译 **57** 次，磁盘命中 0；同目录二跑编译 **0** 次，磁盘命中 **57**。
+- 临时 RayTracing 项目冷跑：项目侧生成 **6** 个 DXIL，25 帧 editor validation 通过，D3D12/DXGI 消息为空。
+- `PBR --validate-runtime --project Projects\PBR\PBR.dsmproj`：项目标题、布局路径、项目日志全部通过。
+- `PBR --validate-runtime --project Projects\RayTracing\RayTracing.dsmproj`：项目标题、布局路径、项目日志全部通过；运行后只更新 RayTracing 的 `Saved/imgui.ini`，PBR 布局文件时间与哈希不变。
+- RayTracing `Sponza.dsmscene` 已迁移到稳定 `meshKey` 格式（401 个网格键，保留原 Light），项目加载与 1 帧 smoke 通过。
+- `TemporalAATests` 已改用 RenderGraph 执行 TAA/MotionVector，并覆盖 barrier 合并；数值与 D3D12 debug layer 双通过。
+- `Tools/CheckShaderIncludes.ps1` 与 `Tools/dsm.ps1 check`：所有 shader include 均为合法虚拟根，目标文件存在且不越界。
+- 虚拟 include 冷跑 PBR：编译 **57** 次；同目录二跑编译 **0**、磁盘命中 **57**。
+- 虚拟 include 临时 RayTracing 项目：生成 **6** 个项目侧 DXIL，25 帧 editor validation 通过，D3D12/DXGI 消息为空。
+- Forward 8 帧 / Deferred 4 帧 debug-layer smoke 通过，渲染期 D3D12 ERROR 0；TemporalAATests 全部数值与 debug layer 通过。
 
 ### 下一步
 
-- [ ] 执行 P0 四项。
-- [ ] P1 完成后回填编译次数与缓存命中的实测数值。
+- [ ] P2 未完成判据：pass 目录仍有 **38** 处 `RenderResource::GetInstance`、**47** 处 `GetCommonTexture`。自动屏障与 transient 池已有基础设施，但真实 pipeline 纹理尚未完成所有权迁移；资源别名仍未做。详见 `2026-11-13-RenderGraph.md` 的 RG-4。
+- [ ] P2 后续：合并同队列连续 pass 到共享 cmdlist 以减少提交次数。当前每个 pass 仍独立提交，因为 `CommandList::Close()` 会做 state cache 清理与 volatile buffer 释放，合并录制需画面级验证。
+- [ ] P3 剩余：`AssetManager`、`.dsdmat` 材质资产、`MaterialInstance`、编辑器多子网格材质 UI、`forceSRGB` 接材质槽。
+- [ ] P4 剩余：GPU 侧增量上传（去掉每帧 `WriteBuffer` 全量上传）、instancing / `ExecuteIndirect`、HZB 遮挡剔除。
+  **GPU 侧增量上传有前置约束**：`m_LastFrameMeshBuffer` 是 MotionVector 的输入，
+  `UpdateRenderResource` 每帧先 `CopyBuffer(meshBuffer → lastFrame)` 再写本帧数据。
+  若按「内容未变则整帧跳过」实现，lastFrame 会停在旧值并产生虚假运动矢量；
+  只能保留每帧 CopyBuffer、单独跳过 WriteBuffer，收益有限且时序更复杂，
+  需要与 MotionVectorPass 一起重新设计。CPU 侧部分已完成，见上。
+- [ ] **材质落盘不能单独补**：`Serializer.h` 的 `assetPath` 分支不序列化材质，但材质是通过 `sm_ModelCache` 共享的 `shared_ptr<Material>`。只补序列化会把"改一个模型实例的材质影响全部实例"（发现 #4）固化到磁盘。必须先做 `MaterialInstance` / 按实例克隆材质，再改序列化，否则是负收益。
+- [ ] **`forceSRGB` 不能单独接**：`LitPass.hlsl:78` 与 `GBufferPass.hlsl:83` 采样 `baseColor` 后直接当线性值用，全链没有 `SRGBToLinear`。给 `kBaseColor` / `kEmissive` 传 `forceSRGB` 会让画面整体变暗，且与 `ToneMapping.hlsl:78` 的 `LinearToSRGB` 耦合，属于需要同机位肉眼比对的调色决策。`TextureManager` 侧的格式选择已打通，待与色调映射一起定。
 
 ### 当前阻塞
 
-无。计划已落盘，尚未修改任何源码。
+无。当前改动可编译可运行，尚未提交。
+
+### P2 实现取舍（重要）
+
+原计划的"全帧合并成少数 command list"没有照字面实现。原因是 `LightingPass`（内含 `Shadows` 的 3 次 Graphics 提交）与 `PostEffectManager`（内部多次 Compute 提交）不是纯录制 pass，无法并入共享 cmdlist；且 `--validate-project` 不渲染帧，合并录制的资源状态错误无法自动验证。因此本阶段选择**零行为变化的编排层重构**：帧图接管顺序与同步，每个 pass 仍独立提交。收益是删掉整张 fence 表与两张下标映射表、消除两条管线 80% 重复，而非减少提交次数。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -232,6 +312,41 @@ xmake run PBR
 5. **两处数据竞争**：`Model::sm_ModelCache` 与 `Shader::sm_Shaders` 都是无锁 `unordered_map`，而 `Model::ProcessMaterial` 在 `std::async` 里调用 `Shader::Find`。
 6. **纹理加载不生成 mip**。stbi 分支只出 1 级 mip，`MipmapPass` 只被后处理使用，导入路径完全不经过它。
 7. `Docs/ExecPlans/Active/2026-06-27-DeferredRenderPipeline.md` 状态写 `completed` 却仍在 `Active/`，未归档。
+8. **去掉 `-Od` 立刻暴露一个隐藏依赖**：`TaaPass.hlsl:54` 把 `offset` 当函数参数传给 `SampleLevel`，而硬件 offset 要求调用点是立即数。`-Od` 下 DXC 内联后碰巧能过，开优化后直接编译失败，连带 17 个 PSO 创建失败。改为 uv 偏移后解决。
+9. **迁移 `LitPass` 时把 tangent / no-tangent 变体映射写反**，自查时发现：原代码 `LitPS` 带 `USE_TANGENT`、`LitPSNoTangent` 不带，第一版迁移整个反了。若未发现会导致有切线网格的法线贴图失效。
+10. **手写跨队列 wait 恰好等于队列切换点**。两条管线各 4 处（`SSAO` / `Lit` 或 `DeferredLighting` / `PostEffect` / `Final`），正好对应 `G→C→G→C→G` 的 4 次切换，因此帧图自动推导是等价替换，不需要额外依赖声明。
+11. **`--validate-project` 不渲染帧**，只能验证加载与 PSO 创建，P0 的 TaaPass 编译失败就是在这里暴露的；但资源状态、跨队列同步错误抓不到。为此新增 `PBR.exe --smoke-frames N [--deferred] [--debug-layer]`，可真正渲染 N 帧并等待 GPU 空闲。
+12. **非 DDS 分支原有数据布局错误**：`stbi_load(...,4)` 恒返回 4 通道 8-bit（4 B/px），`stbi_is_hdr` 却切到 `RGB32_FLOAT`（12 B/px），`WriteTexture` 会按 12 B/px 读源数据而越界。项目内无 `.hdr` 贴图故未暴露，生成 mip 时一并修正为 `RGBA8_UNORM` / `SRGBA8_UNORM`。
+13. **D3D12 验证消息未进 stdout**：`Device` 只调用 `EnableDebugLayer()` + `SetEnableGPUBasedValidation(true)`，没有注册 `ID3D12InfoQueue` 消息回调，验证消息走调试器。因此 `--debug-layer` 的"零错误"实际含义是「无崩溃、无 device removed」，不是「零验证错误」。
+14. **smoke 首版 Segfault**：直接调 `renderer->Render()` 会跳过 `editor.StartEditor()`，ImGui 上下文未建立，而 `RenderUI` 无条件调 `ImGui::Begin`。改为走 `DSMEditor::RunFrame()`，且不调 `ShutDownEditor` 以免验证过程写回项目文件。
+15. **`assert` 里放有副作用的调用是致命的**。`Executed()` 把
+    `ReleaseCommandList()` 放进 `assert`；release 下 `NDEBUG` 让表达式不求值，命令列表
+    泄漏。排查方法是逐层分段计时：CPU 更新段稳定 → 帧图段劣化 → 逐 pass 计时发现
+    **所有**创建 cmdlist 的 pass 同步变慢、唯独不创建 cmdlist 的 `FinalPass` 稳定
+    （0.05 ms），据此锁定命令列表池而非某个具体 pass。
+    **全仓排查（139 处原生 assert）后确认同类共 2 处**：另一处是
+    `PlacedResourceAllocator::ReleaseResource` 里的 `assert(page->ReleaseResource(...))`
+    （release 下资源永不从 page 释放、page 永不回收），已同样修复。该类是全仓无调用方
+    的死代码，暂无实际影响；`DSM_ASSERT` / `DSM_CORE_ASSERT` 宏永远求值，无此问题。
+16. **给贴图加 mip 会波及所有复用 `GetDesc()` 的下游**。`SkyboxPass` 用第一张源贴图的
+    desc 构造 cubemap，`mipLevels` 被连带改成完整链但只拷 mip0。以后改 `TextureDesc`
+    默认值要先 grep 所有 `GetDesc()` 复用点。
+17. **`Project::LoadProject()` 会无条件 `SaveProject()`**（`Project.cpp:155`），
+    因此 `--validate-project` / smoke 每次运行都会把场景重新序列化写盘，改变
+    `meshKey` 与 `localBounds`。本轮据此污染过 `Untitled.dsmscene`，已恢复；
+    备份在 `.workbuddy/backup/Untitled.dsmscene.{before-p41,after-smoke}-*.dsmscene`。
+    **以后跑验证前先备份场景文件，跑完检查 `git diff` 并恢复**。
+18. **GPU 侧增量上传不能简单按「内容未变跳过整帧」**：`m_LastFrameMeshBuffer`
+    由每帧 `CopyBuffer(meshBuffer → lastFrame)` 维护，跳过会让 lastFrame 停在旧值，
+    MotionVector 产生虚假运动矢量。需与 `MotionVectorPass` 一起重新设计。
+19. **旧 RayTracing Sponza 已混入无法可靠恢复的 `meshIndex` 数据**：当前模型枚举顺序变化后，
+    `ResolveLegacyMeshIndex` 会正确拒绝名称与局部包围盒指向不同网格的场景。修复方式是重新保存带稳定
+    `meshKey` 的场景，而不是放宽校验；本轮已在保留原 Light 的前提下完成迁移。
+20. **DXC 会在调用 include handler 前改写以 `/` 开头的 include 路径**：它会先把虚拟路径拼到当前
+    shader 所在目录后面，嵌套 include 时甚至会出现多个 `/EngineShaders/` 段。handler 必须从路径中
+    最后一个虚拟根标记开始截取，再交给 VFS。
+21. **DXC 编译失败不一定返回空 `IDxcBlob`**：必须显式检查 `IDxcResult::GetStatus`。之前只打印
+    `DXC_OUT_ERRORS` 仍可能拿到非空字节码，形成“日志报错但项目验证通过”的假阳性；本轮已修复。
 
 ## 决策记录 (Decision Log)
 
@@ -270,6 +385,12 @@ xmake run PBR
 1. P1 的 shader 统一缓存必须先于 P2 帧图的 pass 迁移，否则每迁移一个 pass 都带一份重复编译。
 2. P2 的延迟释放队列必须先于 P3 的资产卸载，否则卸载时机不安全。
 3. P3 的资产层必须先于材质资产的序列化改造，否则材质路径无处保存。
+
+### D7：`TaaPass` 用 uv 偏移替代硬件 offset
+
+决定：`SampleColor` 去掉 `int2 offset` 参数，3×3 邻域改为 `uv + float2(i,j) * gTexelSize`。
+
+原因：硬件 offset 要求立即数，而它经过函数参数传递后不满足；用整纹素 uv 偏移语义等价，且不再受编译优化级别影响。这是去掉 `-Od` 后必须做的配套修复。
 
 ## 结果与复盘 (Outcomes & Retrospective)
 

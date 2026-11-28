@@ -11,7 +11,9 @@
 #include <unordered_map>
 #include <variant>
 
-#include "Runtime/Render/Shader.h"
+#include "Runtime/Graphics/Texture.h"
+#include "Runtime/Math/MathCommon.h"
+#include "Runtime/Render/Shader/Shader.h"
 #include "Shaders/Common/ResourceData.h"
 
 
@@ -21,18 +23,6 @@ namespace DSM {
     public:
         Material(std::shared_ptr<Shader> shader)
             : m_Shader(std::move(shader)) {}
-
-        void EnableKeyword(const std::string& keyword, const std::string& value)
-        { 
-            if (m_Shader != nullptr) 
-                m_Shader->EnableKeyword(keyword, value);
-        }
-        void DisableKeyword(const std::string& keyword) { if (m_Shader) m_Shader->DisableKeyword(keyword); }
-        void FindPass(const std::string& entryPoint, ShaderType type)
-        {
-            if (m_Shader) 
-                m_Shader->GetPass(entryPoint, type);
-        }
 
         const Math::Vector4& GetBaseColor() const noexcept { return m_BaseColor; }
         void SetBaseColor(const Math::Vector4& color) noexcept { m_BaseColor = color; }

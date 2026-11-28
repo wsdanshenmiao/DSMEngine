@@ -73,6 +73,8 @@ foreach ($root in @('Content', 'Shaders')) {
     }
 }
 
+& (Join-Path $PSScriptRoot "CheckShaderIncludes.ps1")
+
 if ($Command -eq "check") {
     Write-Output ("项目检查通过: {0}`n项目根: {1}`n目标: {2}`n启动场景: {3}" -f
         $descriptorPath, $projectRoot, $targetName, $descriptor.startupScene)

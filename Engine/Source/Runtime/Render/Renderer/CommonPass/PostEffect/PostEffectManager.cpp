@@ -45,10 +45,7 @@ namespace DSM{
         cmdList->Open();
         cmdList->CopyTexture(m_Textures[0], {}, colorTex, {});
         cmdList->Close();
-        device->QueueWaitForCommandList(
-            CommandQueueType::Compute, 
-            CommandQueueType::Graphics, 
-            RenderResource::GetInstance().GetRenderPassFinishFence(RenderPass::TAA));
+        // 跨队列等待由 RenderGraph 在队列切换处统一插入。
         device->ExecuteCommandList(cmdList);
 
         for(size_t i = 0; i < std::size(enabledEffects); ++i){

@@ -151,10 +151,6 @@ namespace DSM {
             newScene->SetSceneFilePath(sceneVirtualPath);
         }
 
-        if (!m_FilePath.empty()) {
-            SaveProject(m_FilePath);
-        }
-
         m_Name = loadedProject.m_Name;
         m_StartupTarget = loadedProject.m_StartupTarget;
         m_FilePath = projectPath.string();

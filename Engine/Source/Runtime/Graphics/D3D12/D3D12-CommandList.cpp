@@ -1433,6 +1433,31 @@ namespace DSM::D3D12{
         std::vector<TextureBarrier> texBarrier{};
         std::vector<BufferBarrier> bufferBarrier{};
         m_StateTracker.ConsumeBarriers(texBarrier, bufferBarrier);
+
+        // 同一批 barrier 内同一子资源可能因 graph 进入/退出状态声明被请求多次。
+        // 中间没有 CommitBarriers，因此合并为 firstBefore -> lastAfter，既保持语义
+        // 又避免 D3D12 1008 的重复 barrier 描述警告。
+        std::vector<TextureBarrier> coalescedTextureBarriers{};
+        coalescedTextureBarriers.reserve(texBarrier.size());
+        for (const auto& barrier : texBarrier) {
+            auto existing = std::find_if(
+                coalescedTextureBarriers.begin(), coalescedTextureBarriers.end(),
+                [&barrier](const TextureBarrier& candidate) {
+                    return candidate.texture == barrier.texture &&
+                        candidate.entireTexture == barrier.entireTexture &&
+                        (barrier.entireTexture ||
+                            (candidate.mipLevel == barrier.mipLevel &&
+                                candidate.arraySlice == barrier.arraySlice));
+                });
+            if (existing != coalescedTextureBarriers.end()) {
+                existing->stateAfter = barrier.stateAfter;
+            }
+            else {
+                coalescedTextureBarriers.push_back(barrier);
+            }
+        }
+        texBarrier = std::move(coalescedTextureBarriers);
+
         size_t barrierCount = texBarrier.size() + bufferBarrier.size();
         if(barrierCount == 0) return;
 
@@ -1643,8 +1668,12 @@ namespace DSM::D3D12{
         m_Instance = nullptr;
 
         m_CurrCmdList->lastSubmittedFenceValue = instance->submitFenceValue;
-        // 释放命令列表
-        assert(InternalCommandList::ReleaseCommandList(m_CurrCmdList));
+        // 归还命令列表到复用池。注意：不能把有副作用的调用放进 assert，
+        // release 构建下 NDEBUG 会让整个表达式不求值，命令列表将永不归还，
+        // 导致每帧新建 D3D12 allocator、上传页不回收，帧时间随时间持续劣化。
+        const bool released = InternalCommandList::ReleaseCommandList(m_CurrCmdList);
+        assert(released);
+        (void)released;
         m_CurrCmdList = nullptr;
 
         for (const auto& buffer : instance->refBuffer) {

@@ -3,7 +3,7 @@
 #define __BLOOMPASS_H__
 
 #include "PostEffectManager.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Math/MathCommon.h"
 #include "Runtime/Render/Renderer/CommonPass/GaussianBlurPass.h"
 
@@ -32,17 +32,12 @@ namespace DSM{
                 .AddItem(BindingLayoutItem::Texture_UAV(0))
                 .AddItem(BindingLayoutItem::Texture_SRV(0)));
             
-            auto createShader = [device](const auto& enter, const auto& name){
-                auto extractCSByteCode = ShaderByteCode{ShaderCompileDesc{}
+            auto createShader = [&](const auto& enter, const auto& name){
+                return renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc{}
                     .SetType(ShaderType::Compute)
                     .SetMode(ShaderMode::SM_6_6)
                     .SetFilename("/EngineShaders/Common/Passes/PostEffect/Bloom.hlsl")
-                    .SetEnterPoint(enter)};
-                return device->CreateShader(ShaderDesc()
-                    .SetShaderType(ShaderType::Compute)
-                    .SetDebugName(name)
-                    .SetEntryName(enter), 
-                    extractCSByteCode.GetByteCode(), extractCSByteCode.GetByteCodeSize());
+                    .SetEnterPoint(enter));
             };
         
             m_ExtractPipeline = device->CreateComputePipeline(ComputePipelineDesc{}

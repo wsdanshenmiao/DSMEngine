@@ -11,6 +11,9 @@
 - 文档、Harness 目录或 README 改动：验证文档可读性、路径引用、目录形态和 `git diff --check`，不要伪造运行态结论。
 - C++ 源码或头文件改动：先运行 `xmake` 或 `xmake build PBR`。
 - 渲染、着色器、资源生命周期、场景或编辑器行为改动：先运行 `xmake build PBR`，再运行 `xmake run PBR` 做人工观察。
+- 运行配置、ImGui 布局落点或项目 Saved 目录改动：运行 `xmake run PBR --validate-runtime --project Projects\<名>\<名>.dsmproj`；该入口不注入 UI 输入，只断言窗口标题、`Saved/imgui.ini` 与项目日志路径。
+- Shader include 或 shader 路径约定改动：运行 `.\Tools\CheckShaderIncludes.ps1`；该 gate 要求引擎 shader 只使用 `/EngineShaders/...`，项目 shader 使用 `/GameShaders/...` 或 `/EngineShaders/...`，并检查目标文件存在且不越出挂载根。
+- Shader 编译或缓存改动：运行 `xmake run ShaderCacheTests`；覆盖缓存 key、磁盘格式、损坏回退、并发合并和项目切换。
 - 构建图、目标或工程生成规则变化：运行 `xmake`；需要刷新 Visual Studio 工程时，再运行 `xmake project -k vsxmake2022`。
 - CMake 构建入口或第三方接入变化：运行 `cmake --preset engine` 与对应项目 preset，再运行 `cmake --build <build-dir> --config Debug --target <target>`。
 - 项目锚点或资源路径变化：运行 `Tools\\dsm.ps1 check <project.dsmproj>`，再从仓库根目录和项目目录分别验证同一项目描述。

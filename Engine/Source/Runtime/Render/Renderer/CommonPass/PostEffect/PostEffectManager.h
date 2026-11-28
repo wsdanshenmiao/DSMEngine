@@ -26,6 +26,7 @@ namespace DSM {
 
         void AddPostEffect(std::unique_ptr<IPostEffect> postEffect);
         uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override;
+        CommandQueueType GetQueueType() const noexcept override { return CommandQueueType::Compute; }
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override;
         
     private:

@@ -99,11 +99,6 @@ int Run(int argc, char** argv)
         return 1;
     }
     engine.SetRenderPipeline(std::make_unique<RenderPipeline>());
-    if (!Project::GetInstance().LoadProject(projectDescriptor.string())) {
-        std::fprintf(stderr, "RayTracing 项目加载失败: %s\n", projectDescriptor.string().c_str());
-        engine.ShutDownEngine();
-        return 2;
-    }
 
     DSMEditor editor;
     editor.StartEditor(&engine);

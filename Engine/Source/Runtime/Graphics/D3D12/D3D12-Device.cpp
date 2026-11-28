@@ -100,7 +100,6 @@ namespace DSM::D3D12{
             m_CommandQueue = nullptr;
             return;
         }
-
         hr = context.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(m_Fence.GetAddressOf()));
         if(FAILED(hr)){
             context.Error(std::format("Failed to create fence. Error msg: {}.", GetHRErrorMessage(hr)));
@@ -287,6 +286,21 @@ namespace DSM::D3D12{
         
         // 创建设备相关资源
         m_Context.device = device;
+
+        if (m_Desc.enableDebugLayer) {
+            // 把 D3D12 验证消息接进引擎日志。仅 EnableDebugLayer 时消息只走调试器输出，
+            // 自动化 smoke 无从断言「零验证错误」，必须注册 info queue 回调。
+            if (SUCCEEDED(m_Context.device->QueryInterface(IID_PPV_ARGS(m_DebugInfoQueue.GetAddressOf())))) {
+                HRESULT hrCB = m_DebugInfoQueue->RegisterMessageCallback(
+                    &Device::D3D12MessageCallback, D3D12_MESSAGE_CALLBACK_FLAG_NONE,
+                    this, &m_DebugMessageCookie);
+                if (FAILED(hrCB)) {
+                    m_Context.messageCallback->Message(MessageSeverity::Warning,
+                        "Failed to register D3D12 info queue message callback");
+                    m_DebugInfoQueue = nullptr;
+                }
+            }
+        }
         for(size_t i = 0; i < size_t(CommandQueueType::Count); ++i){
             m_CommandQueues[i] = std::make_unique<CommandQueue>(*this, CommandQueueType(i));
             if(m_CommandQueues[i]->GetCommandQueue() == nullptr){   // 创建队列失败则置空
@@ -359,12 +373,39 @@ namespace DSM::D3D12{
 
     Device::~Device()
     {
+        // 先注销消息回调，避免析构过程中 D3D12 回调访问已销毁的状态
+        if (m_DebugInfoQueue != nullptr && m_DebugMessageCookie != 0) {
+            m_DebugInfoQueue->UnregisterMessageCallback(m_DebugMessageCookie);
+            m_DebugMessageCookie = 0;
+        }
         WaitForIdle();
         if (m_FenceEvent) {
             CloseHandle(m_FenceEvent);
             m_FenceEvent = nullptr;
             m_Context.logBufferLifetime = false;
             m_Context.timerQueryResolveBuffer = nullptr;
+        }
+    }
+
+    void CALLBACK Device::D3D12MessageCallback(
+        D3D12_MESSAGE_CATEGORY, D3D12_MESSAGE_SEVERITY severity,
+        D3D12_MESSAGE_ID, LPCSTR description, void* context)
+    {
+        auto* self = static_cast<Device*>(context);
+        if (self == nullptr || self->m_Context.messageCallback == nullptr || description == nullptr) {
+            return;
+        }
+        switch (severity) {
+        case D3D12_MESSAGE_SEVERITY_CORRUPTION:
+        case D3D12_MESSAGE_SEVERITY_ERROR:
+            self->m_DebugLayerErrorCount.fetch_add(1, std::memory_order_relaxed);
+            self->m_Context.messageCallback->Message(MessageSeverity::Error, description);
+            break;
+        case D3D12_MESSAGE_SEVERITY_WARNING:
+            self->m_Context.messageCallback->Message(MessageSeverity::Warning, description);
+            break;
+        default:
+            break;  // INFO/MESSAGE 级不转发，避免刷屏
         }
     }
 

@@ -1,7 +1,7 @@
-﻿#include "../Common/ResourceData.h"
-#include "../Common/Common.hlsli"
-#include "../Common/Surface.hlsli"
-#include "../Common/Light.hlsli"
+﻿#include "/EngineShaders/Common/ResourceData.h"
+#include "/EngineShaders/Common/Common.hlsli"
+#include "/EngineShaders/Common/Surface.hlsli"
+#include "/EngineShaders/Common/Light.hlsli"
 
 ConstantBuffer<ShaderResource::PassConstants> gPassConstants : register(b0);
 

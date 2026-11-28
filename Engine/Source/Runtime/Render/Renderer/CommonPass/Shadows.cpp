@@ -1,5 +1,5 @@
 #include "Shadows.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Render/Model.h"
 #include "Runtime/Math/Collision/BoundingSphere.h"
 #include "Runtime/Framework/Component/Component.h"
@@ -11,6 +11,8 @@ namespace DSM {
     Shadows::Shadows(GraphicsRenderer &renderer)
         : m_Device(renderer.GetDevice())
     {
+        DSM_CORE_ASSERT(sm_Active == nullptr, "Shadows 只允许存在一个实例（阴影图是帧级全局资源）");
+        sm_Active = this;
         sm_ShadowCB = m_Device->CreateBuffer(BufferDesc()
             .SetByteSize(sizeof(ShaderResource::ShadowConstants))
             .SetIsConstantBuffer(true)
@@ -43,12 +45,7 @@ namespace DSM {
             if(!std::empty(define)){
                 desc.AddDefine(define, "1");
             }
-            ShaderByteCode byteCode{desc};
-            return m_Device->CreateShader(ShaderDesc()
-                .SetEntryName(desc.enterPoint)
-                .SetShaderType(desc.type)
-                .SetDebugName(desc.enterPoint), 
-                byteCode.GetByteCode(), byteCode.GetByteCodeSize());
+            return renderer.GetShaderCache().GetOrThrow(desc);
         };
         auto shadowVS = createShader(ShaderType::Vertex, "ShadowPassVS", std::string{});
         auto shadowVSClip = createShader(ShaderType::Vertex, "ShadowPassVS", "SHADOWS_CLIP");
@@ -57,7 +54,7 @@ namespace DSM {
 
         m_ShadowBindingLayout = m_Device->CreateBindingLayout(BindingLayoutDesc()
             .AddItem(BindingLayoutItem().VolatileConstantBuffer(0))
-            .AddItem(BindingLayoutItem().PushConstants(1, sizeof(int)))
+            .AddItem(BindingLayoutItem().PushConstants(1, sizeof(int) * 2))
             .AddItem(BindingLayoutItem().Sampler(uint32_t(SamplerSlot::AnisoWrap)))
             .AddItem(BindingLayoutItem().StructuredBuffer_SRV(0))
             .AddItem(BindingLayoutItem().StructuredBuffer_SRV(1))
@@ -112,6 +109,7 @@ namespace DSM {
 
     Shadows::~Shadows()
     {
+        if (sm_Active == this) sm_Active = nullptr;
         sm_ShadowCB = nullptr;
         sm_DirectionalShadowMatrixBuffer = nullptr;
         sm_OtherLightShadowDataBuffer = nullptr;
@@ -564,8 +562,13 @@ namespace DSM {
 
                 cmdList->SetGraphicsState(state);
 
-                int objectIndex = int(renderRes.GetObjectIndex().at(obj));
-                cmdList->SetPushConstants(&objectIndex, sizeof(int));
+                // objectIndex 索引 MeshData，materialIndex 索引 MaterialData，
+                // 两者在 GPU 缓冲里是独立的数组，不能混用
+                const int pushConstants[2] = {
+                    int(renderRes.GetObjectIndex().at(obj)),
+                    int(renderRes.GetObjectMaterialIndex().at(obj)[subMeshIndex])
+                };
+                cmdList->SetPushConstants(pushConstants, sizeof(pushConstants));
 
                 cmdList->DrawIndexed(DrawArguments()
                     .SetVertexCount(mesh->GetIndexCount(subMeshIndex))

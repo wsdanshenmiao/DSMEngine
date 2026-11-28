@@ -90,6 +90,10 @@ namespace DSM{
 
         virtual IMessageCallback* GetMessageCallback() = 0;
 
+        // 调试层 ERROR/CORRUPTION 消息计数（未启用 debug layer 的后端恒为 0），
+        // 供自动化 smoke 断言「零验证错误」。
+        virtual uint64_t GetDebugLayerErrorCount() const noexcept { return 0; }
+
         uint64_t ExecuteCommandList(ICommandList* commandList)
         {
             

@@ -9,6 +9,7 @@
 #include "Editor/EditorUI/EditorContentBrowser.h"
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/ContentPaths.h"
+#include "Runtime/Core/Macro.h"
 #include "Runtime/Event/KeyEvent.h"
 #include "Runtime/Framework/Scene.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
@@ -20,21 +21,59 @@
 #include <backends/imgui_impl_glfw.h>
 #include <ImGuizmo.h>
 #include <filesystem>
+#include <string>
 
 namespace DSM {
     EditorUI::EditorUI(DSMEditor* editor)
-        :m_Editor(editor), m_MenuBar(std::make_unique<EditorMenuBar>(this))
+        :m_Editor(editor),
+        m_ProjectRootAtLayoutInit(Project::GetInstance().GetProjectRoot().lexically_normal()),
+        m_MenuBar(std::make_unique<EditorMenuBar>(this))
     {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
 
         ImGuiIO& io = ImGui::GetIO();
+        InitializeLayoutPath();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
         io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
         io.ConfigFlags |= ImGuiConfigFlags_IsSRGB;
         io.ConfigWindowsResizeFromEdges  = true;
-        io.FontDefault = m_Font = ImGui::GetIO().Fonts->AddFontFromFileTTF(ContentPaths::ResolveEngineContent("/Engine/Fonts/Roboto.ttf").string().c_str(), 12.f);
+
+        const auto robotoFontPath =
+            ContentPaths::ResolveEngineContent("/Engine/Fonts/Roboto.ttf");
+        const auto chineseFontPath =
+            ContentPaths::ResolveEngineContent("/Engine/Fonts/STXIHEI.TTF");
+
+        ImFontConfig latinConfig{};
+        latinConfig.OversampleH = 2;
+        latinConfig.OversampleV = 2;
+        latinConfig.PixelSnapH = true;
+
+        m_Font = io.Fonts->AddFontFromFileTTF(
+            robotoFontPath.string().c_str(),
+            12.0f,
+            &latinConfig,
+            io.Fonts->GetGlyphRangesDefault());
+        if (m_Font == nullptr) {
+            DSM_CORE_WARN("无法加载字体: {}", robotoFontPath.generic_string());
+            m_Font = io.Fonts->AddFontDefault();
+        }
+
+        ImFontConfig chineseConfig{};
+        chineseConfig.MergeMode = true;
+        chineseConfig.OversampleH = 2;
+        chineseConfig.OversampleV = 2;
+        chineseConfig.PixelSnapH = true;
+        if (io.Fonts->AddFontFromFileTTF(
+                chineseFontPath.string().c_str(),
+                12.0f,
+                &chineseConfig,
+                io.Fonts->GetGlyphRangesChineseFull()) == nullptr) {
+            DSM_CORE_WARN("无法加载中文字体: {}", chineseFontPath.generic_string());
+        }
+
+        io.FontDefault = m_Font;
         
         ImGui_ImplGlfw_InitForOther(DSMEngine::sm_GlobalContext.window->GetNativeWindow(), true);
 
@@ -49,6 +88,45 @@ namespace DSM {
         m_Widgets.push_back(std::make_unique<EditorContentBrowser>(this));
     }
 
+    bool EditorUI::NeedsProjectLayoutRebuild() const
+    {
+        return Project::GetInstance().GetProjectRoot().lexically_normal() !=
+            m_ProjectRootAtLayoutInit;
+    }
+
+    void EditorUI::InitializeLayoutPath()
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (m_ProjectRootAtLayoutInit.empty()) {
+            m_IniFilenameStorage.clear();
+            io.IniFilename = nullptr;
+            return;
+        }
+
+        auto& project = Project::GetInstance();
+        std::error_code error;
+        std::filesystem::create_directories(project.GetSavedDirectory(), error);
+        if (error) {
+            DSM_CORE_WARN("无法创建项目 Saved 目录 {}: {}",
+                project.GetSavedDirectory().generic_string(), error.message());
+        }
+
+        m_IniFilenameStorage = (project.GetSavedDirectory() / "imgui.ini").generic_string();
+        io.IniFilename = m_IniFilenameStorage.c_str();
+    }
+
+    void EditorUI::SaveCurrentLayout()
+    {
+        if (ImGui::GetCurrentContext() == nullptr) {
+            return;
+        }
+
+        const char* iniFilename = ImGui::GetIO().IniFilename;
+        if (iniFilename != nullptr && iniFilename[0] != '\0') {
+            ImGui::SaveIniSettingsToDisk(iniFilename);
+        }
+    }
+
     EditorUI::~EditorUI()
     {
         DSMEngine::sm_GlobalContext.renderer->DestroyWindowUI();
@@ -60,7 +138,7 @@ namespace DSM {
     {
         auto& project = Project::GetInstance();
         if(project.IsProjectOpen()) {
-            return false;
+            return NeedsProjectLayoutRebuild();
         }
 
         auto projectFilters = std::vector<Utility::FileDialogs::FilterOption>{
@@ -113,15 +191,16 @@ namespace DSM {
                 auto projPath = Utility::FileDialogs::OpenFile(projectFilters, "Load Project");
                 if(!projPath.empty()) {
                     applyProjectPathAndEnsureFolders(std::filesystem::path(projPath[0]));
-                    project.LoadProject(projPath[0]);
-                    ImGui::CloseCurrentPopup();
+                    if (project.LoadProject(projPath[0])) {
+                        ImGui::CloseCurrentPopup();
+                    }
                 }
             }
 
             ImGui::EndPopup();
         }
 
-        return !project.IsProjectOpen();
+        return !project.IsProjectOpen() || NeedsProjectLayoutRebuild();
     }
 
     void EditorUI::OnGUI()

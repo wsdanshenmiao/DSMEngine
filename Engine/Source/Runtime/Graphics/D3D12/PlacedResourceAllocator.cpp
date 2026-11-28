@@ -114,7 +114,10 @@ namespace DSM::D3D12 {
         if (m_CurrPage != nullptr && !m_CurrPage->ReleaseResource(resource) && 
             m_ResourceMappings.contains(resource)) {
             auto it = m_FullPages.find(m_ResourceMappings[resource]);
-            assert((*it)->ReleaseResource(resource));
+            // 注意：不能写成 assert(page->ReleaseResource(...))，
+            // release 构建下 assert 表达式不求值，会导致资源永不释放、page 无法回收。
+            const bool released = (*it)->ReleaseResource(resource);
+            assert(released);
             if ((*it)->Empty()) {
                 (*it)->Cleanup();
                 m_AvailablePages.push(*it);

@@ -1,6 +1,6 @@
-﻿#include "../Common/ResourceData.h"
-#include "../Common/Light.hlsli"
-#include "../Common/Common.hlsli"
+﻿#include "/EngineShaders/Common/ResourceData.h"
+#include "/EngineShaders/Common/Light.hlsli"
+#include "/EngineShaders/Common/Common.hlsli"
 
 StructuredBuffer<ShaderResource::MeshData> gMeshBuffer : register(t0);
 StructuredBuffer<ShaderResource::MaterialData> gMaterialBuffer : register(t1);

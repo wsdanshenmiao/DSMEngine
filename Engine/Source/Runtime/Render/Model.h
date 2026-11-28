@@ -2,8 +2,11 @@
 #ifndef __MODEL_H__
 #define __MODEL_H__
 
+#include "Runtime/Graphics/Device.h"
+#include "Runtime/Math/Collision/BoundingBox.h"
 #include "Runtime/Render/Material.h"
 #include <filesystem>
+#include <mutex>
 #include "Shaders/Common/ResourceData.h"
 
 struct aiScene;
@@ -45,6 +48,8 @@ namespace DSM {
     private:
         inline static IDevice* sm_Device{};
     	inline static std::array<TextureHandle, ShaderResource::kNumTextures> sm_CommonTextures{};
+        // 模型可能被多个场景对象并发加载，缓存读写需要保护。
+        inline static std::mutex sm_ModelCacheMutex{};
         inline static std::unordered_map<std::string, std::shared_ptr<Model>> sm_ModelCache{};
     };
 

@@ -53,7 +53,7 @@ namespace DSM {
         glfwMakeContextCurrent(m_Window);
 
         glfwSetWindowUserPointer(m_Window, &m_Desc);
-        SetVSync(true);
+        SetVSync(winProps.m_VSync);
 
         glfwSetWindowCloseCallback(m_Window, [](GLFWwindow* window) {
             auto data = static_cast<WindowData*>(glfwGetWindowUserPointer(window));

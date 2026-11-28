@@ -72,6 +72,11 @@ namespace DSM {
         Shadows(GraphicsRenderer& renderer);
         ~Shadows();
 
+        // 阴影图是帧级全局资源（两张 CommonTexture），全引擎只应存在一个 Shadows 实例。
+        // 拆成 LightCullPass / ShadowsPass 两个 graph pass 后，前者需要访问后者的实例来
+        // 分配阴影槽位（Reserve*），因此提供这个访问点；构造时注册、析构时清除。
+        static Shadows* GetActive() noexcept { return sm_Active; }
+
         void Setup();
         void SetShadowSetting(const ShadowSetting& setting) { sm_Setting = setting; }
 
@@ -137,6 +142,8 @@ namespace DSM {
     private:
         using ShadowMatrixArray = std::array<Math::Matrix4, sm_MaxShadowedDirectionalLightCount * ShadowSetting::sm_MaxCascadeCount>;
         using PipelineArray = std::array<GraphicsPipelineHandle, (AllOptions + 1) * ShadowSetting::FilterMode::Count>;
+
+        inline static Shadows* sm_Active{ nullptr };
 
         IDevice* m_Device{nullptr};
 

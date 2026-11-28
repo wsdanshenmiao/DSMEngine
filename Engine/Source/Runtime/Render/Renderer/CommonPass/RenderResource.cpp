@@ -51,17 +51,21 @@ namespace DSM{
         renderRes.m_MaterialBuffer = nullptr;
         renderRes.m_Textures.clear();
 
-        renderRes.m_TextureBindlessLayout = nullptr;
-        renderRes.m_TextureBindlessTable = nullptr;
+        renderRes.m_MeshData.clear();
+        renderRes.m_MaterialData.clear();
+        renderRes.m_MaterialMap.clear();
+        renderRes.m_AliveObjects.clear();
+        renderRes.m_NodesToErase.clear();
 
         renderRes.m_TextureBindlessLayout = nullptr;
         renderRes.m_TextureBindlessTable = nullptr;
-        renderRes.m_RenderPassFinishFence.fill(0);
     }
 
     void RenderResource::UpdateRenderResource(const Camera& camera)
     {
-        m_LastFrameObjectIndex = m_ObjectIndex;
+        // swap 而不是赋值：把上一帧索引表整体转交给 lastFrame，避免每帧复制
+        // 381 项的 unordered_map；随后 m_ObjectIndex 复用旧 lastFrame 的桶内存。
+        m_LastFrameObjectIndex.swap(m_ObjectIndex);
 
         m_ObjectIndex.clear();
         m_ObjInFrustum.clear();
@@ -69,6 +73,8 @@ namespace DSM{
         m_TransparentObjects.clear();
         m_ObjectMaterialIndex.clear();
         m_NoBoundsObjects.clear();
+        m_AliveObjects.clear();
+        m_NodesToErase.clear();
 
         auto scene = DSMEngine::sm_GlobalContext.scene;
         if (scene == nullptr) {
@@ -81,13 +87,17 @@ namespace DSM{
             return;
         }
 
-        // 保存需要从 BVH 中删除的物体，当当前物体在 BVH 中存在时，从 BVH 中删除
-        auto objShouldBeErase = m_BVH.GetLeafNodes();
-        std::vector<ShaderResource::MeshData> meshDataArr{};
-        std::vector<ShaderResource::MaterialData> matDataArr{};
-        std::unordered_map<std::shared_ptr<Material>, size_t> matMap{};
+        // 不再按值复制整张 BVH 叶子表。改为记录本帧「有有效包围盒」的存活物体，
+        // 帧末遍历真实叶子表做差集，收集待删节点后统一删除。
+        auto& meshDataArr = m_MeshData;
+        auto& matDataArr = m_MaterialData;
+        auto& matMap = m_MaterialMap;
+        meshDataArr.clear();
+        matDataArr.clear();
+        matMap.clear();
         meshDataArr.reserve(objView.size_hint());
         matDataArr.reserve(objView.size_hint());
+        m_AliveObjects.reserve(objView.size_hint());
         for(auto [id, meshRenderer, transform] : objView.each()){
             auto obj = scene->GetObjectByID(id).lock();
             auto mesh = meshRenderer.GetMesh();
@@ -99,13 +109,9 @@ namespace DSM{
             // 仅有效世界盒进入 BVH，其余对象由无包围盒路径处理
             auto bounds = meshRenderer.GetBounds();
             if (bounds.IsValid()) {
-                if (auto it = objShouldBeErase.find(obj); it != objShouldBeErase.end()) {
-                    m_BVH.UpdateNode(it->second);
-                    objShouldBeErase.erase(it);
-                }
-                else {
-                    m_BVH.InsertNode(obj);
-                }
+                m_AliveObjects.insert(obj);
+                // InsertNode 内部已对「已存在」走 UpdateNode，无需外部判断
+                m_BVH.InsertNode(obj);
             }
             else {
                 m_ObjInFrustum.push_back(obj);
@@ -164,8 +170,14 @@ namespace DSM{
             objects.push_back(obj);
         }
 
-        // 移除不在场景中的物体
-        for(const auto& [obj, node] : objShouldBeErase) {
+        // 移除不在本帧存活集合中的叶子节点。
+        // 先收集再删除，避免在遍历 m_LeafNodes 时修改它。
+        for (const auto& [obj, node] : m_BVH.GetLeafNodes()) {
+            if (!m_AliveObjects.contains(obj)) {
+                m_NodesToErase.push_back(node);
+            }
+        }
+        for (const auto& node : m_NodesToErase) {
             m_BVH.RemoveNode(node);
         }
 

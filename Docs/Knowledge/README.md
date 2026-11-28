@@ -28,3 +28,8 @@
 - [SIGGRAPH 2023 ReSTIR 课程中文学习指南（PDF）](AGentleIntroductionToReSTIRSIGGRAPH2023CourseNotesZH精翻版.pdf)：课程笔记的原创学习提纲与实现提示。
 
 原始论文请从 [NVIDIA Research 官方页面](https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct) 获取。中间翻译 PDF、页面图片、缓存和生成脚本不纳入仓库知识库；本地整理副本位于 `D:\Notes\ReSTIR\archive`。
+
+## Shader
+
+- [Shader Include 约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler 行为和静态检查入口。
+- [UE 5.7.4 Shader 系统源码分析](UE57ShaderSystemAnalysis.md)：从 ShaderType、permutation、ShaderMap、DDC、Worker、参数绑定到 ShaderCodeLibrary 与 PSO cache 的源码级分析。

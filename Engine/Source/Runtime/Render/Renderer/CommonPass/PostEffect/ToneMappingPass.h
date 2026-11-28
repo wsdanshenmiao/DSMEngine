@@ -3,7 +3,7 @@
 #define __TONEMAPPINGPASS_H__
 
 #include "PostEffectManager.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Math/MathCommon.h"
 #include "Shaders/Common/ResourceData.h"
 
@@ -53,12 +53,7 @@ namespace DSM {
                 if(i < (size_t)ToneMappingType::ToneMappingCount){
                     byteCodeDesc.AddDefine("TONEMAP_APPLY_GAMMA", "1");
                 }
-                auto csByteCode = ShaderByteCode{byteCodeDesc};
-				auto cs = device->CreateShader(ShaderDesc()
-					.SetShaderType(ShaderType::Compute)
-					.SetDebugName("Tone Mapping Compute Shader " + std::to_string(i))
-					.SetEntryName("ToneMappingCS"),
-					csByteCode.GetByteCode(), csByteCode.GetByteCodeSize());
+                auto cs = renderer.GetShaderCache().GetOrThrow(byteCodeDesc);
 
 				m_Pipelines[i] = device->CreateComputePipeline(ComputePipelineDesc{}
 					.AddBindingLayout(bindingLayout, 0)

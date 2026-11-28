@@ -9,6 +9,7 @@
 #include <span>
 #include <queue>
 #include <mutex>
+#include <atomic>
 
 namespace DSM::D3D12 {
     class RootSignature;
@@ -234,6 +235,13 @@ namespace DSM::D3D12 {
 
         IDescriptorHeap* GetDescriptorHeap(DescriptorHeapType heapType) override;
 
+        // 调试层 ERROR/CORRUPTION 消息的累计计数（仅在 enableDebugLayer 且
+        // info queue 回调注册成功后会增长），供自动化 smoke 断言「零验证错误」。
+        uint64_t GetDebugLayerErrorCount() const noexcept override
+        {
+            return m_DebugLayerErrorCount.load(std::memory_order_relaxed);
+        }
+
         CommandQueue* GetQueue(CommandQueueType type) { return m_CommandQueues[size_t(type)].get(); }
         Context& GetContext() noexcept { return m_Context; }
         RefPtr<RootSignature> GetRootSignature(const BindingLayoutVector& pipelineLayouts, bool allowInputLayout);
@@ -274,6 +282,16 @@ namespace DSM::D3D12 {
         D3D12_FEATURE_DATA_D3D12_OPTIONS5 m_Options5 = {};
         D3D12_FEATURE_DATA_D3D12_OPTIONS6 m_Options6 = {};
         D3D12_FEATURE_DATA_D3D12_OPTIONS7 m_Options7 = {};
+
+        // D3D12 验证消息回调。info queue 消息默认只走调试器输出，
+        // 注册回调后转发进引擎日志，使「零验证错误」可以被自动化断言。
+        static void CALLBACK D3D12MessageCallback(
+            D3D12_MESSAGE_CATEGORY category, D3D12_MESSAGE_SEVERITY severity,
+            D3D12_MESSAGE_ID id, LPCSTR description, void* context);
+
+        RefPtr<ID3D12InfoQueue1> m_DebugInfoQueue{};
+        DWORD m_DebugMessageCookie = 0;
+        std::atomic<uint64_t> m_DebugLayerErrorCount{0};
     };
 
 

@@ -1,9 +1,9 @@
 #ifndef __LIGHT_HLSLI__
 #define __LIGHT_HLSLI__
 
-#include "Surface.hlsli"
-#include "BRDF.hlsli"
-#include "Shadow.hlsli"
+#include "/EngineShaders/Common/Surface.hlsli"
+#include "/EngineShaders/Common/BRDF.hlsli"
+#include "/EngineShaders/Common/Shadow.hlsli"
 
 struct Light
 {

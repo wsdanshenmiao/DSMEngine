@@ -1,9 +1,9 @@
 #ifndef __SHADOW_HLSLI__
 #define __SHADOW_HLSLI__
 
-#include "Common.hlsli"
-#include "ResourceData.h"
-#include "Surface.hlsli"
+#include "/EngineShaders/Common/Common.hlsli"
+#include "/EngineShaders/Common/ResourceData.h"
+#include "/EngineShaders/Common/Surface.hlsli"
 
 #if defined(DIRECTIONAL_PCF3)
     #define DIRECTIONAL_FILTER_SAMPLES 3
@@ -104,7 +104,8 @@ float PCF(Texture2D<float> shadowMap, float3 posSS, float invSize, float3 bounds
     }
     return visibility / area;
 #else
-    return shadowMap.SampleCmpLevelZero(gShadowSampler, posSS.xy, posSS.z);
+    float2 uv = clamp(posSS.xy, bounds.xy, bounds.xy + bounds.z);
+    return shadowMap.SampleCmpLevelZero(gShadowSampler, uv, posSS.z, int2(0, 0));
 #endif
 }
 

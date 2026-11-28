@@ -141,7 +141,8 @@ namespace DSM::D3D12{
                 D3D12_MAX_SHADER_VISIBLE_SAMPLER_HEAP_SIZE :
                 D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1;
             
-            newSize = std::max(newSize, maxSize);
+            // 新的堆大小不能超过 D3D12 的可见堆上限，超出的请求由下面的检查报错
+            newSize = std::min(newSize, maxSize);
             if(newSize < requireSize){
                 m_Context.Error("DescriptorHeap out of memory");
                 return;

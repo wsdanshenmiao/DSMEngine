@@ -8,5 +8,4 @@ target("PBR")
     add_files("Source/PBR/**.cpp")
     add_headerfiles("Source/PBR/**.h")
 
-    add_rules("Imguiini")
 target_end()

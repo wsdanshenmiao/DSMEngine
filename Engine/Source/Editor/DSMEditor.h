@@ -29,6 +29,9 @@ namespace DSM {
         }
 
     private:
+        void RebuildEditorUIForProjectChange();
+
+    private:
         std::unique_ptr<EditorUI> m_EditorUI;
         DSMEngine* m_Engine;
         bool m_ShouldResizeRenderer = false;

@@ -1,4 +1,4 @@
-#include "RestirDICommon.hlsli"
+#include "/GameShaders/RestirDI/RestirDICommon.hlsli"
 
 bool PixelInBounds(uint2 pixel)
 {

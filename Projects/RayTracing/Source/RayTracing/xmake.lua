@@ -7,5 +7,4 @@ target(targetName)
     add_files("**.cpp")
     add_headerfiles("**.h")
 
-    add_rules("Imguiini")
 target_end()

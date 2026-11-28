@@ -1,0 +1,11 @@
+{
+    // DSMEngine 引擎默认配置（Base 层，对齐 UE 的 Engine/Config/Base*.ini）
+    // 项目层 <项目>/Config/DefaultEngine.json 可逐键覆盖；
+    // 此文件允许 // 注释（解析启用 ignore_comments）。
+    "window": {
+        "width": 1600,
+        "height": 1024,
+        "title": "DSMEngine",
+        "vsync": true
+    }
+}

@@ -4,6 +4,9 @@
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/InstrumentorTimer.h"
 #include "Runtime/Core/InstrumentorMacro.h"
+#include "Runtime/Core/ContentPaths.h"
+#include "Runtime/Render/Shader/Detail/ShaderDiskCache.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 
 namespace DSM{
 
@@ -23,6 +26,16 @@ namespace DSM{
             return;
         }
 
+        ShaderCacheDetail::ShaderDiskCacheConfig diskConfig{};
+        const auto derivedRoot = ContentPaths::GetUserDerivedDataRoot();
+        if (!derivedRoot.empty()) {
+            diskConfig.engineCacheRoot = derivedRoot / "ShaderCache";
+        }
+        if (const auto& projectRoot = ContentPaths::GetProjectRoot(); !projectRoot.empty()) {
+            diskConfig.projectIntermediateRoot = projectRoot / "Intermediate";
+        }
+        m_ShaderCache = std::make_unique<ShaderCache>(*m_Internal->device, diskConfig);
+
         ResizeFrameBuffer(renderDesc.window->GetWidth(), renderDesc.window->GetHeight());
         ResizeRenderTexture(renderDesc.window->GetWidth(), renderDesc.window->GetHeight());
     }
@@ -30,6 +43,7 @@ namespace DSM{
     GraphicsRenderer::~GraphicsRenderer()
     {
         m_RenderPipeline = nullptr;
+        m_ShaderCache = nullptr;
         m_Internal = nullptr;
     }
 

@@ -146,22 +146,65 @@ namespace DSM::TextureManager {
 		int width, height, components;
 		imgData = stbi_load(filename.c_str(), &width, &height, &components, 4);
 		if (imgData == nullptr) return nullptr;
-		
-		bool isHDR = stbi_is_hdr(filename.c_str());
-		texDesc.format = isHDR ? Format::RGB32_FLOAT : Format::RGBA8_UNORM;
+
+		// stbi_load 强制 4 通道 8-bit，源数据恒为 4 B/px。原实现用 stbi_is_hdr
+		// 切到 RGB32_FLOAT (12 B/px)，会让 WriteTexture 按 12 B/px 读源数据而越界。
+		// 这里统一按 8-bit 布局，forceSRGB 决定采样时是否由 GPU 做 sRGB 解码。
+		texDesc.format = forceSRGB ? Format::SRGBA8_UNORM : Format::RGBA8_UNORM;
 		texDesc.width = static_cast<uint32_t>(width);
 		texDesc.height = static_cast<uint32_t>(height);
 		texDesc.debugName = texName;
 		texDesc.initialState = ResourceStates::CopyDest;
+
+		// 生成完整 mip 链。原实现只出 1 级，远处采样会走 mip0 导致闪烁。
+		// 采用 CPU 端 2x2 box filter：加载期可能在 std::async 中并发执行，
+		// 不引入 GPU compute pass，避免与帧渲染的命令队列耦合。
+		constexpr uint32_t kChannels = 4;
+		uint32_t mipLevels = 1;
+		for (uint32_t maxDim = std::max(texDesc.width, texDesc.height); maxDim > 1; maxDim >>= 1) {
+			++mipLevels;
+		}
+		texDesc.SetMipLevels(mipLevels);
+
+		struct MipLevel { uint32_t width, height; std::vector<std::uint8_t> pixels; };
+		std::vector<MipLevel> mips{};
+		mips.push_back(MipLevel{texDesc.width, texDesc.height,
+			std::vector<std::uint8_t>(imgData, imgData + size_t(width) * height * kChannels)});
+		for (uint32_t level = 1; level < mipLevels; ++level) {
+			const auto& prev = mips.back();
+			const uint32_t mipW = std::max(1u, texDesc.width >> level);
+			const uint32_t mipH = std::max(1u, texDesc.height >> level);
+			std::vector<std::uint8_t> pixels(size_t(mipW) * mipH * kChannels);
+			for (uint32_t y = 0; y < mipH; ++y) {
+				for (uint32_t x = 0; x < mipW; ++x) {
+					const uint32_t sx0 = std::min(x * 2, prev.width - 1);
+					const uint32_t sx1 = std::min(x * 2 + 1, prev.width - 1);
+					const uint32_t sy0 = std::min(y * 2, prev.height - 1);
+					const uint32_t sy1 = std::min(y * 2 + 1, prev.height - 1);
+					for (uint32_t c = 0; c < kChannels; ++c) {
+						const uint32_t sum =
+							prev.pixels[(size_t(sy0) * prev.width + sx0) * kChannels + c] +
+							prev.pixels[(size_t(sy0) * prev.width + sx1) * kChannels + c] +
+							prev.pixels[(size_t(sy1) * prev.width + sx0) * kChannels + c] +
+							prev.pixels[(size_t(sy1) * prev.width + sx1) * kChannels + c];
+						pixels[(size_t(y) * mipW + x) * kChannels + c] =
+							static_cast<std::uint8_t>((sum + 2) / 4);
+					}
+				}
+			}
+			mips.push_back(MipLevel{mipW, mipH, std::move(pixels)});
+		}
 
 		texture = s_GraphicsDevice->CreateTexture(texDesc);
 		if(texture != nullptr) {
 			auto debugName = "Init Texture: " + texName;
 			auto cmdList = s_GraphicsDevice->CreateCommandList(CommandListParameters().SetDebugName(debugName));
 			cmdList->Open();
-			uint32_t rowPitch = GetRowPitch(texDesc.format, texDesc.width);
-			uint32_t slicePitch = GetSlicePitch(texDesc.format, texDesc.width, texDesc.height);
-			cmdList->WriteTexture(texture, 0, 0, imgData, rowPitch, slicePitch);
+			for (uint32_t level = 0; level < mipLevels; ++level) {
+				const auto& mip = mips[level];
+				cmdList->WriteTexture(texture, 0, level, mip.pixels.data(),
+					size_t(mip.width) * kChannels);
+			}
 			cmdList->SetTextureState(texture, AllSubresources, ResourceStates::ShaderResource);
 			cmdList->Close();
 			s_GraphicsDevice->ExecuteCommandList(cmdList);
@@ -226,6 +269,24 @@ namespace DSM::TextureManager {
 		}
 
 		TextureHandle texture = CreateTextureFromFile(key, resolvedFileName, forceSRGB);
+
+		// 加载失败不要把空句柄留在缓存里：否则后续所有请求都会命中这个空值，
+		// 且永远没有重试机会。改为移除条目，并回退到洋红占位纹理。
+		if (texture == nullptr) {
+			{
+				std::lock_guard lock{s_Mutex};
+				s_Textures.erase(key);
+			}
+			{
+				std::lock_guard entryLock(entry->mutex);
+				entry->texture = GetDefaultTexture(kMagenta2D);
+				entry->ready = true;
+			}
+			entry->cv.notify_all();
+			DSM_CORE_WARN("纹理加载失败，回退默认纹理: {}", fileName);
+			return GetDefaultTexture(kMagenta2D);
+		}
+
 		{
 			std::lock_guard entryLock(entry->mutex);
 			entry->texture = texture;

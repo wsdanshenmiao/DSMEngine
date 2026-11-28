@@ -28,3 +28,14 @@ target_include_directories(TemporalAATests PRIVATE
 target_link_libraries(TemporalAATests PRIVATE DSMEngine)
 set_target_properties(TemporalAATests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/temporal-aa/$<CONFIG>")
+
+add_executable(ShaderCacheTests ShaderCache/ShaderCacheTests.cpp)
+dsm_stage_dxc(ShaderCacheTests)
+target_compile_features(ShaderCacheTests PRIVATE cxx_std_23)
+target_compile_options(ShaderCacheTests PRIVATE /utf-8)
+target_include_directories(ShaderCacheTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/Source"
+    "${CMAKE_SOURCE_DIR}/Engine")
+target_link_libraries(ShaderCacheTests PRIVATE DSMEngine)
+set_target_properties(ShaderCacheTests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/shader-cache/$<CONFIG>")

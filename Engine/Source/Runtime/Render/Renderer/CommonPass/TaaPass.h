@@ -4,7 +4,9 @@
 
 #include "RenderResource.h"
 #include "Runtime/Math/MathCommon.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
 
 namespace DSM {
     class TaaPass : public IRenderPass
@@ -33,7 +35,7 @@ namespace DSM {
                 .AddItem(BindingLayoutItem::Sampler((uint32_t)SamplerSlot::LinearClamp))
                 .AddItem(BindingLayoutItem::Sampler((uint32_t)SamplerSlot::PointClamp)));
 
-            auto createShader = [device](ShaderType type, const std::string& entryPoint, const std::vector<std::string>& defines) {
+            auto createShader = [&](ShaderType type, const std::string& entryPoint, const std::vector<std::string>& defines) {
                 auto compileDesc = ShaderCompileDesc()
                     .SetType(type)
                     .SetMode(ShaderMode::SM_6_6)
@@ -42,12 +44,7 @@ namespace DSM {
                 for(const auto& define : defines) {
                     compileDesc.AddDefine(define, "1");
                 }
-                auto byteCode = ShaderByteCode{compileDesc};
-                return device->CreateShader(ShaderDesc()
-                    .SetShaderType(type)
-                    .SetDebugName("TAA " + entryPoint)
-                    .SetEntryName(entryPoint),
-                    byteCode.GetByteCode(), byteCode.GetByteCodeSize());
+                return renderer.GetShaderCache().GetOrThrow(compileDesc);
             };
 
             m_TaaVS = createShader(ShaderType::Vertex, "TaaPassVS", {});
@@ -74,21 +71,41 @@ namespace DSM {
 
         uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
         {
-            auto device = renderer.GetDevice();
+            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
+            DSM_CORE_ASSERT(false, "TaaPass::Render 是旧路径，迁移后不应被调用");
+            return 0;
+        }
+
+        void Setup(RenderGraphBuilder& builder) override
+        {
+            m_ColorHandle = builder.FindTexture("Color");
+            m_MotionVectorHandle = builder.FindTexture("MotionVector");
+            m_DepthHandle = builder.FindTexture("Depth");
+
+            // TAA 把结果写回颜色目标，并采样运动向量与深度
+            builder.Write(m_ColorHandle, ResourceStates::RenderTarget);
+            builder.Read(m_MotionVectorHandle, ResourceStates::ShaderResource);
+            builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
+            // 下一个消费者 PostEffectManager 仍是「不透明节点」（内部自提交、逐特效开关
+            // command list），graph 推导不到它，会退回 RENDER_TARGET；而它的 compute 列表
+            // 既无法从 RENDER_TARGET 出发做转换，也无法表达带 PIXEL_SHADER_RESOURCE 的目标状态。
+            // 跨队列交接的标准做法就是先落到 COMMON：本 pass 在自己的 graphics 列表上做
+            // RENDER_TARGET -> COMMON（合法），消费方再从 COMMON 出发（compute 侧同样合法）。
+            builder.SetExitState(m_ColorHandle, ResourceStates::Common);
+        }
+
+        void ExecutePass(RenderGraphContext& ctx) override
+        {
+            auto& renderer = ctx.GetRenderer();
+            auto& cmdList = ctx.GetCommandList();
             auto& renderRes = RenderResource::GetInstance();
             auto colorTex = renderRes.GetCommonTexture(CommonTextureSlot::Color);
             if (colorTex == nullptr || m_HistoryColorTex == nullptr || m_CurrTex == nullptr) {
-                return 0;
+                return;
             }
-
-            auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName("TAA Command List"));
-            cmdList->Open();
             // 首帧也要重建到固定像素网格，不能直接保存带 jitter 的原始颜色。
-            ExecuteTaaPass(renderer, cmdList, colorTex);
-            cmdList->Close();
-
+            ExecuteTaaPass(renderer, &cmdList, colorTex.Get());
             m_ResetHistory = false;
-            return device->ExecuteCommandList(cmdList);
         }
 
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
@@ -259,6 +276,11 @@ namespace DSM {
 
         ShaderHandle m_TaaVS{};
         std::array<ShaderHandle, AllOptions + 1> m_TaaPS{};
+
+        // 本 pass 声明的资源句柄（Setup 赋值）
+        RGTextureHandle m_ColorHandle{};
+        RGTextureHandle m_MotionVectorHandle{};
+        RGTextureHandle m_DepthHandle{};
 
         // 缓存的历史帧
         TextureHandle m_HistoryColorTex{};

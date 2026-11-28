@@ -1,7 +1,7 @@
 ﻿#ifndef __TAAPASS_HLSL__
 #define __TAAPASS_HLSL__
 
-#include "../Common.hlsli"
+#include "/EngineShaders/Common/Common.hlsli"
 
 
 struct Varyings
@@ -49,9 +49,10 @@ float3 InverseToneMap(float3 toneMappedColor)
     return toneMappedColor / (1.0f - toneMappedColor);
 }
 
-float4 SampleColor(Texture2D<float4> texture, float2 uv, int2 offset = 0)
+// 用 uv 偏移表达整纹素偏移，避免 SampleLevel 的 offset 参数要求立即数
+float4 SampleColor(Texture2D<float4> texture, float2 uv)
 {
-    float4 color = texture.SampleLevel(gLinearClampSampler, uv, 0, offset);
+    float4 color = texture.SampleLevel(gLinearClampSampler, uv, 0, int2(0, 0));
     // 应用色调映射以获得更稳定的颜色空间
     color.rgb = ToneMap(color.rgb);
 #if defined(USE_YCOCG)
@@ -83,7 +84,7 @@ void GetColorMinMax(float3 color, float3 historyCol, float2 uv, out float3 color
         for(int j = -1; j <= 1; ++j){
             if(i == 0 && j == 0) 
                 continue;
-            float3 color = SampleColor(gCurrColor, uv, int2(i, j)).rgb;
+            float3 color = SampleColor(gCurrColor, uv + float2(i, j) * gTexelSize).rgb;
             colorMin = min(colorMin, color);
             colorMax = max(colorMax, color);
         }

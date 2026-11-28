@@ -3,6 +3,7 @@
 #define __GEOMETRYPASS_H__
 
 #include "Runtime/Render/Model.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 #include "Shaders/Common/ResourceData.h"
 #include "Runtime/Core/InstrumentorTimer.h"
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
@@ -10,6 +11,8 @@
 #include "Runtime/Render/Renderer/CommonPass/SSAOPass.h"
 #include "Runtime/Render/Renderer/CommonPass/LightingPass.h"
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
+#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
 
 namespace DSM {
     // 绘制所有模型
@@ -66,6 +69,30 @@ namespace DSM {
 
         uint64_t Render(DSM::GraphicsRenderer& renderer, float deltaTime) override
         {
+            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
+            DSM_CORE_ASSERT(false, "LitPass::Render 是旧路径，迁移后不应被调用");
+            return 0;
+        }
+
+        void Setup(RenderGraphBuilder& builder) override
+        {
+            m_ColorHandle = builder.FindTexture("Color");
+            m_DepthHandle = builder.FindTexture("Depth");
+            m_SSAOHandle = builder.FindTexture("SSAO");
+            m_DirShadowHandle = builder.FindTexture("DirectionalShadowMap");
+            m_OtherShadowHandle = builder.FindTexture("OtherShadowMap");
+
+            builder.Write(m_ColorHandle, ResourceStates::RenderTarget);
+            builder.Write(m_DepthHandle, ResourceStates::DepthWrite);
+            builder.Read(m_SSAOHandle, ResourceStates::ShaderResource);
+            builder.Read(m_DirShadowHandle, ResourceStates::ShaderResource);
+            builder.Read(m_OtherShadowHandle, ResourceStates::ShaderResource);
+        }
+
+        void ExecutePass(RenderGraphContext& ctx) override
+        {
+            auto& renderer = ctx.GetRenderer();
+            auto& cmdList = ctx.GetCommandList();
             auto device = renderer.GetDevice();
             auto& renderRes = RenderResource::GetInstance();
 
@@ -90,14 +117,10 @@ namespace DSM {
                 CreateBindingSet(device);
             }
 
-            auto cmdListName = std::string{m_IsTransparentPass ? "Transparent" : "Opaque"} +"Lit Pass Command List";
-            auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName(cmdListName));
-            cmdList->Open();
-
             // 使用了 PreZ Pass 无需清除深度
             const auto& rendertarget = fb->GetDesc().colorAttachments[0];
             if(!m_IsTransparentPass){
-                cmdList->ClearTextureFloat(rendertarget.texture, AllSubresources, Color{0.0f, 0.0f, 0.0f, 1.0f});
+                cmdList.ClearTextureFloat(rendertarget.texture, AllSubresources, Color{0.0f, 0.0f, 0.0f, 1.0f});
             }
 
             float cameraNear = renderer.GetCamera().GetNearZ();
@@ -109,11 +132,11 @@ namespace DSM {
             passCB.proj = Math::Matrix4::Transpose(proj);
             passCB.projInv = Math::Matrix4::Inverse(passCB.proj);
             passCB.cameraPos = renderer.GetCamera().GetPosition();
-            passCB.deltaTime = deltaTime;
+            passCB.deltaTime = ctx.GetFrame().deltaTime;
             passCB.renderTargetSize = Math::Vector4{ width, height, 1.0f / width, 1.0f / height };
             passCB.nearFarZ = Math::Vector4{ cameraNear, cameraFar, 1.0f / cameraNear, 1.0f / cameraFar };
 
-            cmdList->WriteBuffer(m_PassCB, &passCB, sizeof(ShaderResource::PassConstants));
+            cmdList.WriteBuffer(m_PassCB, &passCB, sizeof(ShaderResource::PassConstants));
 
             auto state = GraphicsState{}
                 .SetFramebuffer(fb)
@@ -157,33 +180,22 @@ namespace DSM {
                         state.AddVertexBuffer(mesh->GetVertexBufferBinding(slot));
                     }
 
-                    cmdList->SetGraphicsState(state);
+                    cmdList.SetGraphicsState(state);
                     
                     pushConstants.materialIndex = materialIndex[subMeshIndex];
-                    cmdList->SetPushConstants(&pushConstants, sizeof(pushConstants));
+                    cmdList.SetPushConstants(&pushConstants, sizeof(pushConstants));
 
                     // 绘制
-                    cmdList->DrawIndexed(DrawArguments{}
+                    cmdList.DrawIndexed(DrawArguments{}
                         .SetStartIndexLocation(mesh->GetIndexOffset(subMeshIndex))
                         .SetStartVertexLocation(mesh->GetVertexOffset(subMeshIndex))
                         .SetVertexCount(mesh->GetIndexCount(subMeshIndex)));
                 }
             }
 
-            if (m_IsTransparentPass) {
-                cmdList->SetTextureState(renderRes.GetCommonTexture(CommonTextureSlot::Color), AllSubresources, ResourceStates::ShaderResource);
-            }
-
-            cmdList->Close();
-
-            // 等待 ssao 计算完成
-            if(!m_IsTransparentPass){
-                device->QueueWaitForCommandList(
-                    CommandQueueType::Graphics, 
-                    CommandQueueType::Compute, 
-                    RenderResource::GetInstance().GetRenderPassFinishFence(RenderPass::Lighting));
-            }
-            return device->ExecuteCommandList(cmdList);
+            // 原先透明 pass 结尾手写的 Color -> ShaderResource 已删除：
+            // 退出状态由 graph 按「下一个访问者（TaaPass）的期望状态」自动推导并在本 pass 的
+            // graphics 列表上完成转换。
         }
 
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
@@ -277,46 +289,40 @@ namespace DSM {
 
         void CreateShader(GraphicsRenderer& renderer)
         {
-            // 创建着色器
+            // 全部经 ShaderCache 去重：不透明与透明两个 LitPass 实例共享同一批已编译 shader
             ShaderCompileDesc litVSDesc{};
             litVSDesc.SetType(ShaderType::Vertex)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetFilename("/EngineShaders/ForwardShader/LitPass.hlsl")
                 .SetEnterPoint("LitPassVS");
-            ShaderByteCode litVSNoTangent{litVSDesc};
-            ShaderByteCode litVS{litVSDesc.AddDefine("USE_TANGENT", "1")};
 
             ShaderCompileDesc litPSDesc{};
             litPSDesc.SetType(ShaderType::Pixel)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetFilename("/EngineShaders/ForwardShader/LitPass.hlsl")
                 .SetEnterPoint("LitPassPS");
-            ShaderByteCode litPSNoTangent{litPSDesc};
-            ShaderByteCode litPSNoTangentPCF3{ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF3", "1")};
-            ShaderByteCode litPSNoTangentPCF5{ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF5", "1")};
-            ShaderByteCode litPSNoTangentPCF7{ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF7", "1")};
-            ShaderByteCode litPS{litPSDesc.AddDefine("USE_TANGENT", "1")};
-            ShaderByteCode litPSPCF3{ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF3", "1")};
-            ShaderByteCode litPSPCF5{ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF5", "1")};
-            ShaderByteCode litPSPCF7{ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF7", "1")};
 
-            auto createShader = [&](const ShaderByteCode& byteCode, const auto& name) {
-                return renderer.GetDevice()->CreateShader(ShaderDesc()
-                    .SetEntryName(byteCode.GetDesc().enterPoint)
-                    .SetShaderType(byteCode.GetDesc().type)
-                    .SetDebugName(name), 
-                    byteCode.GetByteCode(), byteCode.GetByteCodeSize());
-            };
-            m_Shaders[ShaderSlot::LitVS] = createShader(litVS, "LitPassVS");
-            m_Shaders[ShaderSlot::LitVSNoTangent] = createShader(litVSNoTangent, "LitPassVSNoTangent");
-            m_Shaders[ShaderSlot::LitPS] = createShader(litPS, "LitPassPS");
-            m_Shaders[ShaderSlot::LitPSPCF3] = createShader(litPSPCF3, "LitPassPSPCF3");
-            m_Shaders[ShaderSlot::LitPSPCF5] = createShader(litPSPCF5, "LitPassPSPCF5");
-            m_Shaders[ShaderSlot::LitPSPCF7] = createShader(litPSPCF7, "LitPassPSPCF7");
-            m_Shaders[ShaderSlot::LitPSNoTangent] = createShader(litPSNoTangent, "LitPassPSNoTangent");
-            m_Shaders[ShaderSlot::LitPSNoTangentPCF3] = createShader(litPSNoTangentPCF3, "LitPassPSNoTangentPCF3");
-            m_Shaders[ShaderSlot::LitPSNoTangentPCF5] = createShader(litPSNoTangentPCF5, "LitPassPSNoTangentPCF5");
-            m_Shaders[ShaderSlot::LitPSNoTangentPCF7] = createShader(litPSNoTangentPCF7, "LitPassPSNoTangentPCF7");
+            // 无切线变体
+            m_Shaders[ShaderSlot::LitVSNoTangent] = renderer.GetShaderCache().GetOrThrow(litVSDesc);
+            m_Shaders[ShaderSlot::LitPSNoTangent] = renderer.GetShaderCache().GetOrThrow(litPSDesc);
+            m_Shaders[ShaderSlot::LitPSNoTangentPCF3] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF3", "1"));
+            m_Shaders[ShaderSlot::LitPSNoTangentPCF5] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF5", "1"));
+            m_Shaders[ShaderSlot::LitPSNoTangentPCF7] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litPSDesc}.AddDefine("DIRECTIONAL_PCF7", "1"));
+
+            // 带切线变体：USE_TANGENT 必须加在 PCF 变体之前
+            m_Shaders[ShaderSlot::LitVS] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litVSDesc}.AddDefine("USE_TANGENT", "1"));
+            m_Shaders[ShaderSlot::LitPS] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litPSDesc}.AddDefine("USE_TANGENT", "1"));
+            m_Shaders[ShaderSlot::LitPSPCF3] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litPSDesc}.AddDefine("USE_TANGENT", "1").AddDefine("DIRECTIONAL_PCF3", "1"));
+            m_Shaders[ShaderSlot::LitPSPCF5] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litPSDesc}.AddDefine("USE_TANGENT", "1").AddDefine("DIRECTIONAL_PCF5", "1"));
+            m_Shaders[ShaderSlot::LitPSPCF7] = renderer.GetShaderCache().GetOrThrow(
+                ShaderCompileDesc{litPSDesc}.AddDefine("USE_TANGENT", "1").AddDefine("DIRECTIONAL_PCF7", "1"));
         }
 
         void CreateBindingSet(IDevice* device)
@@ -329,9 +335,9 @@ namespace DSM {
                 .AddItem(BindingSetItem::Texture_SRV(3, renderRes.GetCommonTexture(CommonTextureSlot::SSAO)))
                 .AddItem(BindingSetItem::ConstantBuffer(0, m_PassCB))
                 .AddItem(BindingSetItem::PushConstants(1, sizeof(PushConstants)))
-                .AddItem(BindingSetItem::ConstantBuffer(2, LightingPass::sm_LightDataBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(4, LightingPass::sm_DirLightDataBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(5, LightingPass::sm_OtherLightDataBuffer))
+                .AddItem(BindingSetItem::ConstantBuffer(2, LightCullPass::sm_LightDataBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(4, LightCullPass::sm_DirLightDataBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(5, LightCullPass::sm_OtherLightDataBuffer))
                 .AddItem(BindingSetItem::ConstantBuffer(3, Shadows::sm_ShadowCB))
                 .AddItem(BindingSetItem::Texture_SRV(6, m_CacheDirectionalShadowMap))
                 .AddItem(BindingSetItem::Texture_SRV(7, m_CacheOtherShadowMap))
@@ -359,6 +365,13 @@ namespace DSM {
         
         BindingLayoutHandle m_BindingLayout{};
         BindingSetHandle m_BindingSet{};
+
+        // 本 pass 声明的资源句柄（Setup 赋值）
+        RGTextureHandle m_ColorHandle{};
+        RGTextureHandle m_DepthHandle{};
+        RGTextureHandle m_SSAOHandle{};
+        RGTextureHandle m_DirShadowHandle{};
+        RGTextureHandle m_OtherShadowHandle{};
         
         std::vector<GraphicsPipelineHandle> m_Pipelines{};
 

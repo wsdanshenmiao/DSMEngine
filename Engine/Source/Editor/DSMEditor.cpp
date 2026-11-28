@@ -1,5 +1,6 @@
 #include "DSMEditor.h"
 #include "Runtime/DSMEngine.h"
+#include "Runtime/Core/Macro.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/Input/InputSystem.h"
@@ -26,6 +27,10 @@ namespace DSM{
             return false;
         }
 
+        if (m_EditorUI != nullptr && m_EditorUI->NeedsProjectLayoutRebuild()) {
+            RebuildEditorUIForProjectChange();
+        }
+
         if(m_ShouldResizeRenderer && m_ResizeWidth > 0 && m_ResizeHeight > 0) {
             if (auto renderer = DSMEngine::sm_GlobalContext.renderer) {
                 renderer->ResizeRenderTexture(m_ResizeWidth, m_ResizeHeight);
@@ -50,6 +55,31 @@ namespace DSM{
             input->SetCameraInputOverride(state);
         }
         return m_Engine->IsRunning();
+    }
+
+    void DSMEditor::RebuildEditorUIForProjectChange()
+    {
+        std::string previousLayoutPath;
+        if (ImGui::GetCurrentContext() != nullptr) {
+            if (const char* iniFilename = ImGui::GetIO().IniFilename; iniFilename != nullptr) {
+                previousLayoutPath = iniFilename;
+            }
+        }
+
+        m_EditorUI->SaveCurrentLayout();
+        if (auto renderer = DSMEngine::sm_GlobalContext.renderer; renderer != nullptr) {
+            if (auto device = renderer->GetDevice(); device != nullptr) {
+                device->WaitForIdle();
+            }
+        }
+
+        m_EditorUI.reset();
+        m_EditorUI = std::make_unique<EditorUI>(this);
+
+        const char* newLayoutPath = ImGui::GetIO().IniFilename;
+        DSM_CORE_INFO("项目根变化，已重建 EditorUI。布局: '{}' -> '{}'",
+            previousLayoutPath.empty() ? "<disabled>" : previousLayoutPath,
+            newLayoutPath != nullptr ? newLayoutPath : "<disabled>");
     }
 
     void DSMEditor::Run()

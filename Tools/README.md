@@ -13,4 +13,4 @@
 
 - `PBR` 构建与运行包装脚本。
 - 日志收集脚本。
-- 着色器验证或资源检查工具。
+- `CheckShaderIncludes.ps1`：检查 shader include 是否使用合法虚拟根、目标是否存在且未越界。

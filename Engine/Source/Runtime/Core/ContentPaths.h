@@ -15,10 +15,27 @@ namespace DSM::ContentPaths
 
     const std::filesystem::path& GetRepositoryRoot() noexcept;
     const std::filesystem::path& GetProjectRoot() noexcept;
+    // 项目上下文代次。项目根、挂载或配置来源发生有效变化时递增。
+    uint64_t GetProjectGeneration() noexcept;
     std::filesystem::path GetEngineContentRoot();
     std::filesystem::path GetEngineShaderRoot();
     std::filesystem::path GetProjectContentRoot();
     std::filesystem::path GetProjectShaderRoot();
+
+    // 引擎级派生数据（shader 缓存等）的根目录，语义对应 UE 的 DDC 根
+    // （%LOCALAPPDATA%/UnrealEngine/Common/DerivedDataCache）。
+    // 返回 %LOCALAPPDATA%/DSMEngine；环境变量缺失时返回空路径，调用方应退化为不落盘。
+    std::filesystem::path GetUserDerivedDataRoot();
+
+    enum class ShaderOrigin
+    {
+        Engine,
+        Project
+    };
+
+    // 按解析后的物理路径判定 shader 来源。空路径或无法归类时返回 Engine，
+    // 与 ResolveShader 对裸文件名回退 /EngineShaders/ 的行为一致。
+    ShaderOrigin ClassifyShaderFile(const std::filesystem::path& resolvedShaderPath);
 
     VirtualFileSystem& GetFileSystem() noexcept;
 

@@ -3,6 +3,8 @@
 #define __SSAOPASS_H__
 
 #include "RenderResource.h"
+#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
 #include "TaaPass.h"
 
 namespace DSM {
@@ -61,30 +63,20 @@ namespace DSM {
             );
 
 
-            ShaderByteCode csByteCode{ShaderCompileDesc()
+            auto cs = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
                 .SetType(ShaderType::Compute)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint("SSAOCS")
-                .SetFilename("/EngineShaders/Common/Passes/SSAO.hlsl")};
-            auto cs = device->CreateShader(ShaderDesc()
-                .SetShaderType(ShaderType::Compute)
-                .SetEntryName("SSAOCS")
-                .SetDebugName("SSAO Compute Shader"),
-                csByteCode.GetByteCode(), csByteCode.GetByteCodeSize());
+                .SetFilename("/EngineShaders/Common/Passes/SSAO.hlsl"));
             m_SSAOPipeline = device->CreateComputePipeline(ComputePipelineDesc()
                 .SetComputeShader(cs)
                 .AddBindingLayout(m_SSAOBindingLayout, 0));
 
-            ShaderByteCode blurCsByteCode{ShaderCompileDesc()
+            auto blurCs = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
                 .SetType(ShaderType::Compute)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint("SSAOBlurCS")
-                .SetFilename("/EngineShaders/Common/Passes/SSAOBlur.hlsl")};
-            auto blurCs = device->CreateShader(ShaderDesc()
-                .SetShaderType(ShaderType::Compute)
-                .SetEntryName("SSAOBlurCS")
-                .SetDebugName("SSAO Blur Compute Shader"),
-                blurCsByteCode.GetByteCode(), blurCsByteCode.GetByteCodeSize());
+                .SetFilename("/EngineShaders/Common/Passes/SSAOBlur.hlsl"));
             m_BlurPipeline = device->CreateComputePipeline(ComputePipelineDesc()
                 .SetComputeShader(blurCs)
                 .AddBindingLayout(m_BlurBindingLayout, 0));
@@ -96,11 +88,27 @@ namespace DSM {
 
         uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
         {
-            auto cmdList = renderer.GetDevice()->CreateCommandList(CommandListParameters()
-                .SetDebugName("SSAO Command List")
-                .SetQueueType(CommandQueueType::Compute));
+            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
+            DSM_CORE_ASSERT(false, "SSAOPass::Render 是旧路径，迁移后不应被调用");
+            return 0;
+        }
 
-            cmdList->Open();
+        void Setup(RenderGraphBuilder& builder) override
+        {
+            m_SSAOHandle = builder.FindTexture("SSAO");
+            m_NormalHandle = builder.FindTexture("Normal");
+            m_DepthHandle = builder.FindTexture("Depth");
+            m_NoiseHandle = builder.FindTexture("Noise");
+            builder.Write(m_SSAOHandle, ResourceStates::UnorderedAccess);
+            builder.Read(m_NormalHandle, ResourceStates::ShaderResource);
+            builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
+            builder.Read(m_NoiseHandle, ResourceStates::ShaderResource);
+        }
+
+        void ExecutePass(RenderGraphContext& ctx) override
+        {
+            auto& renderer = ctx.GetRenderer();
+            auto& cmdList = ctx.GetCommandList();
 
             if(sm_Settings.enable){
                 ShaderResource::SSAOConstants ssaoConstants{};
@@ -112,30 +120,25 @@ namespace DSM {
                 ssaoConstants.ssaoThreshold = sm_Settings.occlusionThreshold;
                 ssaoConstants.fadeEnd = sm_Settings.fadeEnd;
                 ssaoConstants.contrast = sm_Settings.contrast;
-                cmdList->WriteBuffer(m_SSAOConstants, &ssaoConstants, sizeof(ssaoConstants));
+                cmdList.WriteBuffer(m_SSAOConstants, &ssaoConstants, sizeof(ssaoConstants));
 
-                cmdList->SetTextureState(m_SSAOTex, AllSubresources, ResourceStates::UnorderedAccess);
-                cmdList->SetComputeState(ComputeState()
+                // SSAO 的 UnorderedAccess 状态由 graph 按 Setup 声明在其录制前 Require
+                cmdList.SetComputeState(ComputeState()
                     .SetPipeline(m_SSAOPipeline)
                     .AddBindingSet(m_SSAOBindingSet));
                 auto groupX = Math::DivideByMultiple(m_SSAOTex->GetDesc().width, 16u);
                 auto groupY = Math::DivideByMultiple(m_SSAOTex->GetDesc().height, 16u);
-                cmdList->Dispatch(groupX, groupY, 1);
+                cmdList.Dispatch(groupX, groupY, 1);
 
-                BlurSSAO(renderer, cmdList);
+                BlurSSAO(renderer, &cmdList);
             }
             else if(m_PreEnable){
-                cmdList->ClearTextureFloat(m_SSAOTex, AllSubresources, Color{1,1,1,1});
+                cmdList.ClearTextureFloat(m_SSAOTex, AllSubresources, Color{1,1,1,1});
             }
             m_PreEnable = sm_Settings.enable;
-
-            cmdList->Close();
-            renderer.GetDevice()->QueueWaitForCommandList(
-                CommandQueueType::Compute, 
-                CommandQueueType::Graphics, 
-                RenderResource::GetInstance().GetRenderPassFinishFence(RenderPass::Geometry));
-            return renderer.GetDevice()->ExecuteCommandList(cmdList);
         }
+
+        CommandQueueType GetQueueType() const noexcept override { return CommandQueueType::Compute; }
 
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
         {
@@ -278,6 +281,11 @@ namespace DSM {
 
         bool m_PreEnable = true;
         uint32_t m_PreBlurRadius = 0;
+
+        RGTextureHandle m_SSAOHandle{};
+        RGTextureHandle m_NormalHandle{};
+        RGTextureHandle m_DepthHandle{};
+        RGTextureHandle m_NoiseHandle{};
     };
 
 } // namespace DSM

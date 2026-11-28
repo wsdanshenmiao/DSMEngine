@@ -4,6 +4,8 @@
 
 #include "spdlog/spdlog.h"
 
+#include <filesystem>
+
 namespace DSM {
     class LogSystem
     {
@@ -60,6 +62,10 @@ namespace DSM {
         std::shared_ptr<spdlog::logger> GetCoreLogger() { return m_CoreLogger; }
         std::shared_ptr<spdlog::logger> GetClientLogger() { return m_ClientLogger; }
 
+        // 追加文件 sink（幂等）。路径变化（切换项目）时先摘除旧 sink，
+        // 避免旧项目的日志文件继续收到新项目的消息。
+        void AttachFileSink(const std::filesystem::path& logFile);
+
     private:
         void Log(std::shared_ptr<spdlog::logger> logger, LogLevel level, const std::string& msg);
 
@@ -67,8 +73,15 @@ namespace DSM {
         std::shared_ptr<spdlog::logger> m_CoreLogger = nullptr;
         std::shared_ptr<spdlog::logger> m_ClientLogger = nullptr;
 
+        std::filesystem::path m_AttachedLogFile{};
+        spdlog::sink_ptr m_FileSink{};
+
         LogFunc m_LogFunc{};
     };
+
+    // 把文件日志挂到 <项目根>/Saved/Logs/DSMEngine-YYYYMMDD.log。
+    // 项目根为空时不做事；幂等，可在项目根变化与引擎启动时重复调用。
+    void AttachProjectFileSink(LogSystem& logSystem);
 
 } // namespace DSM 
 

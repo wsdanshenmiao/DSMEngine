@@ -4,7 +4,7 @@
 
 #include "RenderResource.h"
 #include "Runtime/Math/MathCommon.h"
-#include "Runtime/Render/ShaderCompiler.h"
+#include "Runtime/Render/Shader/ShaderCache.h"
 
 namespace DSM {
 	class MipmapPass : public IRenderPass
@@ -27,16 +27,11 @@ namespace DSM {
 				.AddItem(BindingLayoutItem::Texture_SRV(0))
 				.AddItem(BindingLayoutItem::Sampler(uint32_t(SamplerSlot::LinearClamp))));
 
-			ShaderByteCode csByteCode{ShaderCompileDesc()
+			auto cs = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
 				.SetType(ShaderType::Compute)
 				.SetMode(ShaderMode::SM_6_6)
 				.SetEnterPoint("GenerateMipmapCS")
-				.SetFilename("/EngineShaders/Common/Passes/MipmapPass.hlsl")};
-			auto cs = device->CreateShader(ShaderDesc()
-				.SetShaderType(ShaderType::Compute)
-				.SetEntryName("GenerateMipmapCS")
-				.SetDebugName("Mipmap Compute Shader"),
-				csByteCode.GetByteCode(), csByteCode.GetByteCodeSize());
+				.SetFilename("/EngineShaders/Common/Passes/MipmapPass.hlsl"));
 
 			m_Pipeline = device->CreateComputePipeline(ComputePipelineDesc()
 				.SetComputeShader(cs)

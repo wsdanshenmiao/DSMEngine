@@ -1,6 +1,7 @@
 #include "DSMEngine.h"
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/ContentPaths.h"
+#include "Runtime/Core/Config/EngineConfig.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
 #include "Runtime/Event/ApplicationEvent.h"
 #include "Runtime/Core/Input/InputSystem.h"
@@ -19,7 +20,17 @@ namespace DSM {
         try {
             ContentPaths::Initialize();
             sm_GlobalContext.loggerSystem = std::make_shared<LogSystem>();
-            sm_GlobalContext.window = std::make_shared<Window>(WindowProps{});
+            // 项目根若先于引擎启动就位（如 RestirDI），立即挂项目文件日志
+            AttachProjectFileSink(*sm_GlobalContext.loggerSystem);
+            // 分层配置：Engine/Config/BaseEngine.json + 项目 Config/DefaultEngine.json；
+            // 读取回退 WindowProps 默认值，无配置文件时行为与硬编码一致
+            EngineConfig::LoadBase();
+            WindowProps windowProps{};
+            windowProps.m_Title = EngineConfig::Get<std::string>("window.title", windowProps.m_Title);
+            windowProps.m_Width = EngineConfig::Get<uint32_t>("window.width", windowProps.m_Width);
+            windowProps.m_Height = EngineConfig::Get<uint32_t>("window.height", windowProps.m_Height);
+            windowProps.m_VSync = EngineConfig::Get<bool>("window.vsync", windowProps.m_VSync);
+            sm_GlobalContext.window = std::make_shared<Window>(windowProps);
             sm_GlobalContext.inputSystem = std::make_shared<InputSystem>(sm_GlobalContext.window.get());
 
             RenderParameters renderParams{};

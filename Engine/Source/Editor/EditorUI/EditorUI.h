@@ -2,7 +2,9 @@
 #ifndef __EDITORUI_H__
 #define __EDITORUI_H__
 
+#include <filesystem>
 #include <memory>
+#include <string>
 
 #include <imgui.h>
 
@@ -51,11 +53,16 @@ namespace DSM {
 
     private:
         bool DrawProjectGateModal();
+        bool NeedsProjectLayoutRebuild() const;
+        void InitializeLayoutPath();
+        void SaveCurrentLayout();
         void OnScenePlay();
         void OnSceneStop();
 
     private:
         DSMEditor* m_Editor;
+        std::filesystem::path m_ProjectRootAtLayoutInit;
+        std::string m_IniFilenameStorage;
 
         std::vector<std::unique_ptr<Widget>> m_Widgets;
         std::unique_ptr<EditorMenuBar> m_MenuBar;

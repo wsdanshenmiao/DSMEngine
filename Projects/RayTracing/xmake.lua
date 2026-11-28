@@ -8,5 +8,4 @@ target("RayTracing")
     add_files("Source/RayTracing/**.cpp")
     add_headerfiles("Source/RayTracing/**.h")
 
-    add_rules("Imguiini")
 target_end()

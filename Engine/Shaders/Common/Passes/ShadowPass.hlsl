@@ -1,5 +1,5 @@
-﻿#include "../ResourceData.h"
-#include "../Common.hlsli"
+﻿#include "/EngineShaders/Common/ResourceData.h"
+#include "/EngineShaders/Common/Common.hlsli"
 
 struct Attributes
 {
@@ -26,6 +26,7 @@ cbuffer gShadowPassConstants : register(b0)
 cbuffer gObjectConstants : register(b1)
 {
     int gObjectIndex;
+    int gMaterialIndex;
 }
 
 Varyings ShadowPassVS(Attributes input)
@@ -43,7 +44,7 @@ Varyings ShadowPassVS(Attributes input)
 
 void ShadowPassPS(Varyings input)
 {
-    ShaderResource::MaterialData matData = gMaterialBuffer[gObjectIndex];
+    ShaderResource::MaterialData matData = gMaterialBuffer[gMaterialIndex];
     Texture2D baseColTex = gBaseColorTex[matData.textureIndex[ShaderResource::kBaseColor]];
     float4 baseCol = baseColTex.Sample(gAnisoWrapSampler, input.uv);
     baseCol *= matData.baseColor;
