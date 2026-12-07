@@ -7,7 +7,7 @@
 #include "Runtime/Render/Shader/ShaderCache.h"
 
 namespace DSM {
-	class MipmapPass : public IRenderPass
+	class MipmapPass
 	{
 	public:
 		explicit MipmapPass(GraphicsRenderer& renderer)
@@ -87,24 +87,7 @@ namespace DSM {
 			}
 		}
 
-		uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
-		{
-			if (m_TargetTexture == nullptr) {
-				return 0;
-			}
-
-			auto cmdList = renderer.GetDevice()->CreateCommandList(CommandListParameters()
-				.SetDebugName("MipmapPass Command List")
-				.SetQueueType(CommandQueueType::Compute));
-			cmdList->Open();
-
-			GenerateMips(renderer, cmdList, m_TargetTexture);
-
-			cmdList->Close();
-			return renderer.GetDevice()->ExecuteCommandList(cmdList);
-		}
-
-		void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override { }
+		void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) { }
 
 	private:
 		void InvalidateBindingSetCache()

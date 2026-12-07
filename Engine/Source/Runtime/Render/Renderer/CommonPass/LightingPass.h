@@ -4,9 +4,11 @@
 
 #include "RenderResource.h"
 #include "LightCullPass.h"
+#include "ShadowsPass.h"
 #include "TaaPass.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 #include "Runtime/Math/MathCommon.h"
 #include "Shaders/Common/ResourceData.h"
 
@@ -16,10 +18,10 @@ namespace DSM {
     // 基于瓦片的光照计算 pass（compute）。
     //
     // 光源收集 + 阴影槽位分配已拆到 LightCullPass，阴影图渲染拆到 ShadowsPass：
-    //   LightCullPass(C) -> ShadowsPass(G) -> LightingPass(C)
+    //   LightCullPass(G) -> ShadowsPass(G) -> LightingPass(C)
     // 三者原本是同一个 LightingPass 的内部顺序，拆开是为了让 Shadows 成为独立 graph 节点，
     // 从而由 graph 的队列分段自动插入跨队列等待。
-    class LightingPass : public IRenderPass
+    class LightingPass
     {
     public:
         struct LightSettings
@@ -34,7 +36,14 @@ namespace DSM {
             TileSize tileSize = TileSize::_16;
         };
 
-        explicit LightingPass(GraphicsRenderer& renderer)
+        LightingPass(
+            GraphicsRenderer& renderer,
+            const ISceneGeometryProvider& geometry,
+            const ShadowsPass& shadows,
+            const LightCullPass& lightCull)
+            : m_Geometry(geometry)
+            , m_Shadows(shadows)
+            , m_LightCull(lightCull)
         {
             auto device = renderer.GetDevice();
 
@@ -65,32 +74,63 @@ namespace DSM {
 
         virtual ~LightingPass()
         {
-            sm_TileInfoBuffer = nullptr;
         }
 
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "LightingPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
-        }
+            const auto& frame = builder.GetFrame();
+            const uint32_t width = std::max(frame.viewportWidth, 1u);
+            const uint32_t height = std::max(frame.viewportHeight, 1u);
+            const uint32_t tileSize = static_cast<uint32_t>(sm_Settings.tileSize);
+            const uint32_t tileCountX = Math::DivideByMultiple(width, tileSize);
+            const uint32_t tileCountY = Math::DivideByMultiple(height, tileSize);
 
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            m_DepthHandle = builder.FindTexture("Depth");
-            m_DirShadowHandle = builder.FindTexture("DirectionalShadowMap");
-            m_OtherShadowHandle = builder.FindTexture("OtherShadowMap");
+            m_DepthHandle = m_Geometry.GetDepthHandle();
+            m_DirShadowHandle = m_Shadows.GetDirectionalShadowHandle();
+            m_OtherShadowHandle = m_Shadows.GetOtherShadowHandle();
+            m_LightBoundsBuffer = m_LightCull.GetLightBoundsHandle();
+            m_TileInfoBuffer = builder.GetPersistentBuffer(
+                "Lighting.TileInfo",
+                BufferDesc()
+                    .SetByteSize(sizeof(ShaderResource::TileInfo) * tileCountX * tileCountY)
+                    .SetStructStride(sizeof(ShaderResource::TileInfo))
+                    .SetCanHaveUAVs(true)
+                    .SetInitialState(ResourceStates::Common)
+                    .SetDebugName("FrameGraph.TileInfo"));
             builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
             builder.Read(m_DirShadowHandle, ResourceStates::ShaderResource);
             builder.Read(m_OtherShadowHandle, ResourceStates::ShaderResource);
+            builder.Read(m_LightBoundsBuffer, ResourceStates::ShaderResource);
+            builder.Write(m_TileInfoBuffer, ResourceStates::UnorderedAccess);
+            builder.NeverCull();
         }
 
-        void ExecutePass(RenderGraphContext& ctx) override
+        RGBufferHandle GetTileInfoHandle() const noexcept { return m_TileInfoBuffer; }
+        RGBufferHandle GetLightDataHandle() const noexcept
+        {
+            return m_LightCull.GetLightDataHandle();
+        }
+        RGBufferHandle GetDirectionalLightDataHandle() const noexcept
+        {
+            return m_LightCull.GetDirectionalLightDataHandle();
+        }
+        RGBufferHandle GetOtherLightDataHandle() const noexcept
+        {
+            return m_LightCull.GetOtherLightDataHandle();
+        }
+
+        void ExecutePass(RenderGraphContext& ctx)
         {
             auto& renderer = ctx.GetRenderer();
             auto& cmdList = ctx.GetCommandList();
             auto device = renderer.GetDevice();
             const auto& camera = renderer.GetCamera();
+            auto depthTex = ctx.GetTexture(m_DepthHandle);
+            auto tileInfoBuffer = ctx.GetBuffer(m_TileInfoBuffer);
+            auto lightBoundsBuffer = ctx.GetBuffer(m_LightBoundsBuffer);
+            if (depthTex == nullptr || tileInfoBuffer == nullptr || lightBoundsBuffer == nullptr) {
+                return;
+            }
 
             auto width = camera.GetViewPort().Width();
             auto height = camera.GetViewPort().Height();
@@ -99,18 +139,11 @@ namespace DSM {
             if (tileCountX == 0 || tileCountY == 0)
                 return;
 
-            size_t tileInfoSize = sizeof(ShaderResource::TileInfo);
-            if (auto tileCount = tileCountX * tileCountY; sm_TileInfoBuffer == nullptr ||
-                sm_TileInfoBuffer->GetDesc().byteSize < tileCount * tileInfoSize)
-            {
-                sm_TileInfoBuffer = device->CreateBuffer(BufferDesc()
-                    .SetInitialState(ResourceStates::UnorderedAccess)
-                    .SetByteSize(tileCount * tileInfoSize)
-                    .SetDebugName("Tile Info Buffer")
-                    .SetStructStride(tileInfoSize)
-                    .SetKeepInitialState(true)
-                    .SetCanHaveUAVs(true));
-                CreateBindingSet(device);
+            if (m_CachedDepthTexture != depthTex
+                || m_CachedTileInfoBuffer != tileInfoBuffer
+                || m_CachedLightBoundsBuffer != lightBoundsBuffer
+                || m_BindingSet == nullptr) {
+                CreateBindingSet(device, depthTex, tileInfoBuffer, lightBoundsBuffer);
             }
 
             ShaderResource::TileBasedLightingConstants tileBasedLightCBData{};
@@ -118,7 +151,7 @@ namespace DSM {
             tileBasedLightCBData.proj = Math::Matrix4::Transpose(
                 TaaPass::GetJitteredProjection(camera, renderer.GetFrameIndex()));
             tileBasedLightCBData.screenSizeAndCameraNearFar = Math::Vector4{width, height, camera.GetNearZ(), camera.GetFarZ()};
-            // 注意：lightBounds 缓冲由 LightCullPass 写入（同帧、其所在 compute 提交先于本 pass）
+            // lightBounds 由 LightCullPass 写入；跨队列 fence 保证本 Pass 读取时已完成。
             cmdList.WriteBuffer(m_TileBasedLightCB, &tileBasedLightCBData, sizeof(tileBasedLightCBData));
 
             size_t baseIndex = std::countr_zero(uint32_t(LightSettings::TileSize::_8));
@@ -128,37 +161,50 @@ namespace DSM {
             cmdList.Dispatch(tileCountX, tileCountY);
         }
 
-        CommandQueueType GetQueueType() const noexcept override { return CommandQueueType::Compute; }
+        CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Compute; }
 
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
         {
-            CreateBindingSet(renderer.GetDevice());
+            m_BindingSet = nullptr;
+            m_CachedDepthTexture = nullptr;
+            m_CachedTileInfoBuffer = nullptr;
+            m_CachedLightBoundsBuffer = nullptr;
         }
 
         void SetLightSettings(const LightSettings& settings) { sm_Settings = settings; }
 
     private:
-        void CreateBindingSet(IDevice* device)
+        void CreateBindingSet(
+            IDevice* device,
+            ITexture* depthTex,
+            IBuffer* tileInfoBuffer,
+            IBuffer* lightBoundsBuffer)
         {
-            auto depthTex = RenderResource::GetInstance().GetCommonTexture(CommonTextureSlot::Depth);
             m_BindingSet = device->CreateBindingSet(BindingSetDesc()
-                .AddItem(BindingSetItem::StructuredBuffer_UAV(0, sm_TileInfoBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(0, LightCullPass::sm_LightBoundsBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_UAV(0, tileInfoBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(0, lightBoundsBuffer))
                 .AddItem(BindingSetItem::Texture_SRV(1, depthTex))
                 .AddItem(BindingSetItem::ConstantBuffer(0, m_TileBasedLightCB))
                 , m_BindingLayout);
+            m_CachedDepthTexture = depthTex;
+            m_CachedTileInfoBuffer = tileInfoBuffer;
+            m_CachedLightBoundsBuffer = lightBoundsBuffer;
         }
 
     public:
         inline static LightSettings sm_Settings;
 
-        inline static BufferHandle sm_TileInfoBuffer{};
-
     private:
+        const ISceneGeometryProvider& m_Geometry;
+        const ShadowsPass& m_Shadows;
+        const LightCullPass& m_LightCull;
+
         // 本 pass 声明的资源句柄（Setup 赋值，ExecutePass 解析为物理纹理）
         RGTextureHandle m_DepthHandle{};
         RGTextureHandle m_DirShadowHandle{};
         RGTextureHandle m_OtherShadowHandle{};
+        RGBufferHandle m_LightBoundsBuffer{};
+        RGBufferHandle m_TileInfoBuffer{};
 
         std::array<ComputePipelineHandle, 3> m_TileBasedLightPipelines;
 
@@ -166,6 +212,9 @@ namespace DSM {
 
         BindingLayoutHandle m_BindingLayout;
         BindingSetHandle m_BindingSet{};
+        ITexture* m_CachedDepthTexture = nullptr;
+        IBuffer* m_CachedTileInfoBuffer = nullptr;
+        IBuffer* m_CachedLightBoundsBuffer = nullptr;
     };
 }
 

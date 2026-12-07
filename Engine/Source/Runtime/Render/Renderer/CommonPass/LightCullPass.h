@@ -18,67 +18,79 @@ namespace DSM {
     //
     // 为什么它必须从 LightingPass 里拆出来：
     //   原来的 LightingPass 内部顺序是「收集光源并 Reserve -> Shadows::Render -> 瓦片光照」。
-    //   把 Shadows 提成独立 graph pass 后，Reserve 必须发生在 Shadows::Render **之前**，
-    //   而瓦片光照又必须发生在它**之后**，同一个 pass 无法同时满足，只能拆成三段：
-    //     LightCullPass(C) -> ShadowsPass(G) -> LightingPass(C)
-    //   本 pass 不读写任何纹理，只用 graph 的 cmdlist 写缓冲，故用 UseGraphPath() 显式
-    //   声明「走 graph 路径但不产生纹理依赖」，避免被当作不透明节点又走回旧 Render()。
-    class LightCullPass : public IRenderPass
+    //   Reserve 必须发生在 Shadows::Render 之前，瓦片光照在其后：
+    //     LightCullPass(G) -> ShadowsPass(G) -> LightingPass(C)
+    //   LightCull 只有缓冲上传和槽位预留，没有 Compute Dispatch，因此放在 Graphics
+    //   队列并与 Shadows 合并批次，避免无意义的 G->C->G 队列往返。
+    //   本 pass 不读写纹理，但会更新光照缓冲和图外可见状态，因此显式标记 NeverCull。
+    class LightCullPass
     {
     public:
         explicit LightCullPass(GraphicsRenderer& renderer)
         {
-            auto device = renderer.GetDevice();
-            sm_LightDataBuffer = device->CreateBuffer(BufferDesc()
-                .SetInitialState(ResourceStates::ShaderResource)
-                .SetByteSize(sizeof(ShaderResource::LightData))
-                .SetDebugName("Light Data Buffer")
-                .SetKeepInitialState(true)
-                .SetIsConstantBuffer(true));
-            sm_DirLightDataBuffer = device->CreateBuffer(BufferDesc()
-                .SetByteSize(sm_MaxDirLightCount * sizeof(ShaderResource::DirectionalLightData))
-                .SetStructStride(sizeof(ShaderResource::DirectionalLightData))
-                .SetInitialState(ResourceStates::ShaderResource)
-                .SetDebugName("Directional Light Data Buffer")
-                .SetKeepInitialState(true));
-            sm_OtherLightDataBuffer = device->CreateBuffer(BufferDesc()
-                .SetByteSize(sm_MaxOtherLightCount * sizeof(ShaderResource::OtherLightData))
-                .SetStructStride(sizeof(ShaderResource::OtherLightData))
-                .SetInitialState(ResourceStates::ShaderResource)
-                .SetDebugName("Other Light Data Buffer")
-                .SetKeepInitialState(true));
-
-            sm_LightBoundsBuffer = device->CreateBuffer(BufferDesc()
-                .SetByteSize(sm_MaxOtherLightCount * sizeof(Math::AxisAlignedBox))
-                .SetStructStride(sizeof(Math::AxisAlignedBox))
-                .SetDebugName("Light Bounds Buffer"));
+            (void)renderer;
         }
 
         virtual ~LightCullPass()
         {
-            sm_LightDataBuffer = nullptr;
-            sm_DirLightDataBuffer = nullptr;
-            sm_OtherLightDataBuffer = nullptr;
-            sm_LightBoundsBuffer = nullptr;
         }
 
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "LightCullPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
+            m_PassHandle = builder.GetPassHandle();
+            m_LightDataBuffer = builder.GetPersistentBuffer(
+                "LightCull.LightData",
+                BufferDesc()
+                    .SetByteSize(sizeof(ShaderResource::LightData))
+                    .SetIsConstantBuffer(true)
+                    .SetInitialState(ResourceStates::ShaderResource)
+                    .SetDebugName("FrameGraph.LightData"));
+            m_DirLightDataBuffer = builder.GetPersistentBuffer(
+                "LightCull.DirectionalLights",
+                BufferDesc()
+                    .SetByteSize(sizeof(ShaderResource::DirectionalLightData) * sm_MaxDirLightCount)
+                    .SetStructStride(sizeof(ShaderResource::DirectionalLightData))
+                    .SetInitialState(ResourceStates::ShaderResource)
+                    .SetDebugName("FrameGraph.DirectionalLightData"));
+            m_OtherLightDataBuffer = builder.GetPersistentBuffer(
+                "LightCull.OtherLights",
+                BufferDesc()
+                    .SetByteSize(sizeof(ShaderResource::OtherLightData) * sm_MaxOtherLightCount)
+                    .SetStructStride(sizeof(ShaderResource::OtherLightData))
+                    .SetInitialState(ResourceStates::ShaderResource)
+                    .SetDebugName("FrameGraph.OtherLightData"));
+            m_LightBoundsBuffer = builder.GetPersistentBuffer(
+                "LightCull.Bounds",
+                BufferDesc()
+                    .SetByteSize(sizeof(Math::AxisAlignedBox) * sm_MaxOtherLightCount)
+                    .SetStructStride(sizeof(Math::AxisAlignedBox))
+                    .SetInitialState(ResourceStates::ShaderResource)
+                    .SetDebugName("FrameGraph.LightBounds"));
+            builder.Write(m_LightDataBuffer, ResourceStates::ShaderResource);
+            builder.Write(m_DirLightDataBuffer, ResourceStates::ShaderResource);
+            builder.Write(m_OtherLightDataBuffer, ResourceStates::ShaderResource);
+            builder.Write(m_LightBoundsBuffer, ResourceStates::ShaderResource);
+            builder.NeverCull();
         }
 
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            // 无纹理依赖，但必须在 graph 内执行（需要 graph 队列分段带来的跨队列等待）
-            builder.UseGraphPath();
-        }
+        RGPassHandle GetPassHandle() const noexcept { return m_PassHandle; }
+        RGBufferHandle GetLightDataHandle() const noexcept { return m_LightDataBuffer; }
+        RGBufferHandle GetDirectionalLightDataHandle() const noexcept { return m_DirLightDataBuffer; }
+        RGBufferHandle GetOtherLightDataHandle() const noexcept { return m_OtherLightDataBuffer; }
+        RGBufferHandle GetLightBoundsHandle() const noexcept { return m_LightBoundsBuffer; }
 
-        void ExecutePass(RenderGraphContext& ctx) override
+        void ExecutePass(RenderGraphContext& ctx)
         {
             auto& renderer = ctx.GetRenderer();
             auto& cmdList = ctx.GetCommandList();
+            auto lightDataBuffer = ctx.GetBuffer(m_LightDataBuffer);
+            auto dirLightDataBuffer = ctx.GetBuffer(m_DirLightDataBuffer);
+            auto otherLightDataBuffer = ctx.GetBuffer(m_OtherLightDataBuffer);
+            auto lightBoundsBuffer = ctx.GetBuffer(m_LightBoundsBuffer);
+            if (lightDataBuffer == nullptr || dirLightDataBuffer == nullptr
+                || otherLightDataBuffer == nullptr || lightBoundsBuffer == nullptr) {
+                return;
+            }
             auto shadows = Shadows::GetActive();
             DSM_CORE_ASSERT(shadows != nullptr, "LightCullPass 需要 Shadows 实例，ShadowsPass 必须排在本 pass 之后构造");
             if (shadows == nullptr) return;
@@ -127,18 +139,18 @@ namespace DSM {
             ShaderResource::LightData lightData;
             lightData.dirLightCount = std::min(directionalLightCount, sm_MaxDirLightCount);
             lightData.otherLightCount = std::min(otherLightCount, sm_MaxOtherLightCount);
-            cmdList.WriteBuffer(sm_LightDataBuffer, &lightData, sizeof(lightData));
-            cmdList.WriteBuffer(sm_DirLightDataBuffer, dirLightData.data(), lightData.dirLightCount * sizeof(ShaderResource::DirectionalLightData));
-            cmdList.WriteBuffer(sm_OtherLightDataBuffer, otherLightData.data(), lightData.otherLightCount * sizeof(ShaderResource::OtherLightData));
-            cmdList.WriteBuffer(sm_LightBoundsBuffer, lightBounds.data(), lightData.otherLightCount * sizeof(Math::AxisAlignedBox));
+            cmdList.WriteBuffer(lightDataBuffer, &lightData, sizeof(lightData));
+            cmdList.WriteBuffer(dirLightDataBuffer, dirLightData.data(), lightData.dirLightCount * sizeof(ShaderResource::DirectionalLightData));
+            cmdList.WriteBuffer(otherLightDataBuffer, otherLightData.data(), lightData.otherLightCount * sizeof(ShaderResource::OtherLightData));
+            cmdList.WriteBuffer(lightBoundsBuffer, lightBounds.data(), lightData.otherLightCount * sizeof(Math::AxisAlignedBox));
 
             // 供 LightingPass 的瓦片光照使用（同帧、同队列，无竞态）
             sm_LastLightData = lightData;
         }
 
-        CommandQueueType GetQueueType() const noexcept override { return CommandQueueType::Compute; }
+        CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Graphics; }
 
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override {}
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) {}
 
     private:
         /// @brief 
@@ -194,10 +206,11 @@ namespace DSM {
         static constexpr size_t sm_MaxDirLightCount = 4;
         static constexpr size_t sm_MaxOtherLightCount = 128;
 
-        inline static BufferHandle sm_LightDataBuffer{};
-        inline static BufferHandle sm_DirLightDataBuffer{};
-        inline static BufferHandle sm_OtherLightDataBuffer{};
-        inline static BufferHandle sm_LightBoundsBuffer{};
+        RGBufferHandle m_LightDataBuffer{};
+        RGBufferHandle m_DirLightDataBuffer{};
+        RGBufferHandle m_OtherLightDataBuffer{};
+        RGBufferHandle m_LightBoundsBuffer{};
+        RGPassHandle m_PassHandle{};
 
         // 本帧上传的光源数量，供后续 pass（瓦片光照、Lit）读取
         inline static ShaderResource::LightData sm_LastLightData{};

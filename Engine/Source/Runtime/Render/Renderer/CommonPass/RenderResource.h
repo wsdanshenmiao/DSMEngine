@@ -15,48 +15,8 @@
 #include <unordered_set>
 
 namespace DSM {
-
-class RenderGraphBuilder;
-class RenderGraphContext;
-
-struct IRenderPass
-{
-    virtual ~IRenderPass() = default;
-
-    // pass 自行创建并录制 command list，返回本次提交的 fence（0 表示未提交）。
-    // 旧路径：未迁移到 RenderGraph 的 pass 走这里（不透明节点）。
-    virtual uint64_t Render(DSM::GraphicsRenderer& renderer, float deltaTime) = 0;
-
-    // RenderGraph 声明阶段：通过 builder 声明本 pass 读写的纹理与期望状态。
-    // 默认空实现 = 不透明节点：不参与 culling 与自动屏障，走旧 Render 路径。
-    // 覆写本方法的 pass 必须同时覆写 ExecutePass。
-    virtual void Setup(RenderGraphBuilder&) {}
-
-    // RenderGraph 执行阶段：在 graph 提供的 cmdlist 上录制命令。
-    // 资源一律经 ctx.GetTexture() 解析，只能使用 Setup 声明过的句柄。
-    virtual void ExecutePass(RenderGraphContext&) {}
-
-    // 声明本 pass 提交所用的命令队列。帧图据此按「连续同队列」分段，
-    // 在队列切换处自动插入跨队列等待，取代原先各 pass 内手写的 fence 同步。
-    virtual CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Graphics; }
-
-    virtual void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) = 0;
-};
-
-enum class CommonTextureSlot : uint32_t
-{
-	Color = 0,
-	Depth,
-	Normal,             // 视图空间下的法线，octahedral 编码 (RG16_SNORM)
-	Noise,
-	SSAO,
-	DirectionalShadowMap,
-	OtherShadowMap,
-	MotionVector,
-	AlbedoMetallic,     // Deferred GBuffer: albedo.rgb (R11G11B10_FLOAT)
-	MaterialAttributes, // Deferred GBuffer: roughness.r, occlusion.g, emissiveLuma.b, metallic.a (RGBA8_UNORM)
-	Count
-};
+    class RenderGraphBuilder;
+    class RenderGraphContext;
 
     enum class SamplerSlot : uint8_t
     {
@@ -72,6 +32,8 @@ enum class CommonTextureSlot : uint32_t
         Count
     };
 
+    // 场景级长期资源容器：Sampler、Bindless、BVH、Mesh/Material 上传等。
+    // 帧内 Color/Depth/GBuffer 等资源必须由图创建和持有。
     class RenderResource : public Singleton<RenderResource>
     {
     public:
@@ -87,22 +49,11 @@ enum class CommonTextureSlot : uint32_t
             assert(slot < (size_t)SamplerSlot::Count);
             return m_CommonSamplers[slot];
         }
-        inline TextureHandle& GetCommonTexture(CommonTextureSlot slot)
-        {
-            return m_CommonTextures[static_cast<size_t>(slot)];
-        }
-        inline TextureHandle& GetCommonTexture(size_t slot)
-        {
-            assert(slot < (size_t)CommonTextureSlot::Count);
-            return m_CommonTextures[slot];
-        }
-
         inline BufferHandle& GetMeshBuffer() noexcept { return m_MeshBuffer; }
         inline BufferHandle& GetLastFrameMeshBuffer() noexcept { return m_LastFrameMeshBuffer; }
         inline BufferHandle& GetMaterialBuffer() noexcept { return m_MaterialBuffer; }
 
-        inline FramebufferHandle& GetFramebuffer() noexcept { return m_Framebuffer; }
-        inline FramebufferHandle& GetGBufferFramebuffer() noexcept { return m_GBufferFramebuffer; }
+        inline TextureHandle& GetNoiseTexture() noexcept { return m_NoiseTexture; }
 
         inline BindingLayoutHandle& GetTextureBindlessLayout() noexcept { return m_TextureBindlessLayout; }
         inline DescriptorTableHandle& GetTextureBindlessTable() noexcept { return m_TextureBindlessTable; }
@@ -121,14 +72,7 @@ enum class CommonTextureSlot : uint32_t
         {
             m_CommonSamplers[(size_t)slot] = sampler;
         }
-        inline void SetCommonTexture(CommonTextureSlot slot, TextureHandle texture)
-        {
-            m_CommonTextures[(size_t)slot] = texture;
-        }
-
         void UpdateRenderResource(const Camera& camera);
-
-        void OnResize(DSM::GraphicsRenderer& renderer, uint32_t width, uint32_t height);
 
 
     private:
@@ -138,10 +82,7 @@ enum class CommonTextureSlot : uint32_t
     private:
         IDevice* m_Device = nullptr;
 
-	FramebufferHandle m_Framebuffer{};
-	FramebufferHandle m_GBufferFramebuffer{};
-
-	std::array<TextureHandle, (size_t)CommonTextureSlot::Count> m_CommonTextures;
+        TextureHandle m_NoiseTexture{};
         std::array<SamplerHandle, (size_t)SamplerSlot::Count> m_CommonSamplers;
 
         // BVH 树，包含场景中所有的 MeshRenderer 组件对应的物体

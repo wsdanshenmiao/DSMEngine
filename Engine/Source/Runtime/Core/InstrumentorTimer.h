@@ -27,6 +27,7 @@
 #include <thread>
 #include <mutex>
 #include <algorithm>
+#include <atomic>
 
 struct ProfileResult {
     std::string Name;
@@ -40,7 +41,7 @@ private:
     std::ofstream m_OutputStream;
     int m_ProfileCount;
     std::mutex m_Lock;
-    bool m_ActiveSession;
+    std::atomic_bool m_ActiveSession;
 
 public:
 
@@ -62,6 +63,10 @@ public:
         GetInstance().WriteProfileImlp(result);
     }
 
+    static bool IsActiveSession() {
+        return GetInstance().m_ActiveSession.load(std::memory_order_relaxed);
+    }
+
 private:
 
     Instrumentor()
@@ -75,10 +80,10 @@ private:
     }
 
     void BeginSessionImpl(const std::string &name, const std::string &filepath = "Results.json") {
-        if (m_ActiveSession) {
+        if (m_ActiveSession.load(std::memory_order_relaxed)) {
             EndSession();
         }
-        m_ActiveSession = true;
+        m_ActiveSession.store(true, std::memory_order_relaxed);
         m_SessionName = name;
 
         // filepath 即完整输出路径（含目录与文件名），不再拼接会话名，
@@ -88,10 +93,9 @@ private:
     }
 
     void EndSessionImpl() {
-        if (!m_ActiveSession) {
+        if (!m_ActiveSession.exchange(false, std::memory_order_relaxed)) {
             return;
         }
-        m_ActiveSession = false;
         m_ProfileCount = 0;
 
         WriteFooter();
@@ -109,6 +113,10 @@ private:
     }
 
     void WriteProfileImlp(const ProfileResult &result) {
+        if (!m_ActiveSession.load(std::memory_order_relaxed)) {
+            return;
+        }
+
         std::lock_guard<std::mutex> lockGuard(m_Lock);
 
         if (m_ProfileCount++ > 0)
@@ -140,8 +148,11 @@ private:
 
 public:
     explicit InstrumentationTimer(const char *name)
-            : m_Name(name), m_Stopped(false) {
-        m_StartTimepoint = std::chrono::high_resolution_clock::now();
+            : m_Name(name)
+            , m_Stopped(!Instrumentor::IsActiveSession()) {
+        if (!m_Stopped) {
+            m_StartTimepoint = std::chrono::high_resolution_clock::now();
+        }
     }
 
     ~InstrumentationTimer() {
@@ -151,6 +162,14 @@ public:
     }
 
     void Stop() {
+        if (m_Stopped) {
+            return;
+        }
+        if (!Instrumentor::IsActiveSession()) {
+            m_Stopped = true;
+            return;
+        }
+
         auto endTimepoint = std::chrono::high_resolution_clock::now();
 
         long long start = std::chrono::time_point_cast<std::chrono::microseconds>(

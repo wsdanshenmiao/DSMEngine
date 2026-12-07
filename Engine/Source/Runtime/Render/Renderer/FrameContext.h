@@ -7,14 +7,15 @@
 #include <cstdint>
 
 namespace DSM {
-    // 每帧可变的渲染输入。
-    // 目前 pass 仍直接读 GraphicsRenderer，这个结构先作为帧图 (P2) 的输入载体存在，
-    // 后续逐步让 pass 从这里取相机、视口和帧序号，避免每个 pass 各自从全局对象上抓。
+    // 每帧可变的渲染输入，由 RenderGraph 在 NewFrame 时捕获。
+    // Pass 可从这里获取相机、视口、帧序号和资源池所需的在途帧数量。
     struct FrameContext
     {
         const Camera* camera = nullptr;
         float deltaTime = 0.0f;
         uint64_t frameIndex = 0;
+        // 决定图资源池的帧槽数量，必须与交换链在途帧数一致。
+        uint32_t framesInFlight = 1;
         uint32_t viewportWidth = 0;
         uint32_t viewportHeight = 0;
 

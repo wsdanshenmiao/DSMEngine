@@ -127,7 +127,6 @@ namespace DSM {
         inline TextureDesc& SetDebugName(const std::string& value) { debugName = value; return *this; }
    };
 
-
    // 描述纹理的一个切片，或一个mipmap层级
    struct TextureSlice
    {

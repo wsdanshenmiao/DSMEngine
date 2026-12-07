@@ -13,27 +13,11 @@ namespace DSM {
     {
         DSM_CORE_ASSERT(sm_Active == nullptr, "Shadows 只允许存在一个实例（阴影图是帧级全局资源）");
         sm_Active = this;
-        sm_ShadowCB = m_Device->CreateBuffer(BufferDesc()
-            .SetByteSize(sizeof(ShaderResource::ShadowConstants))
-            .SetIsConstantBuffer(true)
-            .SetDebugName("Shadow Constants Buffer"));
-        sm_DirectionalShadowMatrixBuffer = m_Device->CreateBuffer(BufferDesc()
-            .SetByteSize(sizeof(Math::Matrix4) * sm_MaxShadowedDirectionalLightCount * ShadowSetting::sm_MaxCascadeCount)
-            .SetStructStride(sizeof(Math::Matrix4))
-            .SetDebugName("Directional Shadow Matrices Buffer"));
-        sm_OtherLightShadowDataBuffer = m_Device->CreateBuffer(BufferDesc()
-            .SetByteSize(sizeof(ShaderResource::OtherLightShadowData) * sm_MaxShadowedOtherLightCount)
-            .SetStructStride(sizeof(ShaderResource::OtherLightShadowData))
-            .SetDebugName("Other Shadow Matrices Buffer"));
-
-
         m_PassCB = m_Device->CreateBuffer(BufferDesc()
             .SetDebugName("Shadow Pass PassConstants Buffer")
             .SetByteSize(sizeof(Math::Matrix4))
             .SetIsConstantBuffer(true)
             .SetIsVolatile(true));
-
-        ResizeShadowMap();
 
         // 编译 ShadowPass 的着色器
         auto createShader = [&](ShaderType type, const std::string& entryPoint, const auto& define) {
@@ -47,10 +31,10 @@ namespace DSM {
             }
             return renderer.GetShaderCache().GetOrThrow(desc);
         };
-        auto shadowVS = createShader(ShaderType::Vertex, "ShadowPassVS", std::string{});
-        auto shadowVSClip = createShader(ShaderType::Vertex, "ShadowPassVS", "SHADOWS_CLIP");
-        auto shadowPS = createShader(ShaderType::Pixel, "ShadowPassPS", std::string{});
-        auto shadowPSClip = createShader(ShaderType::Pixel, "ShadowPassPS", "SHADOWS_CLIP");
+        m_ShadowVS = createShader(ShaderType::Vertex, "ShadowPassVS", std::string{});
+        m_ShadowVSClip = createShader(ShaderType::Vertex, "ShadowPassVS", "SHADOWS_CLIP");
+        m_ShadowPS = createShader(ShaderType::Pixel, "ShadowPassPS", std::string{});
+        m_ShadowPSClip = createShader(ShaderType::Pixel, "ShadowPassPS", "SHADOWS_CLIP");
 
         m_ShadowBindingLayout = m_Device->CreateBindingLayout(BindingLayoutDesc()
             .AddItem(BindingLayoutItem().VolatileConstantBuffer(0))
@@ -60,7 +44,7 @@ namespace DSM {
             .AddItem(BindingLayoutItem().StructuredBuffer_SRV(1))
         );
 
-        std::array<VertexAttributeDesc, 2> vertexDescs = {
+        m_VertexDescs = {
             VertexAttributeDesc()
                 .SetName("POSITION")
                 .SetFormat(Format::RGB32_FLOAT)
@@ -73,46 +57,11 @@ namespace DSM {
                 .SetElementStride(sizeof(Math::Vector2))
         };
 
-        // 为不同的 PCF 选项创建 PSO
-        auto createPipeline = [&](IShader* vsHandle, IShader* psHandle, bool clip, const auto& renderState) {
-            auto pipelineDesc = GraphicsPipelineDesc()
-                .SetVertexShader(vsHandle)
-                .SetInputLayout(m_Device->CreateInputLayout(vertexDescs, vsHandle))
-                .SetRenderState(renderState)
-                .AddBindingLayout(m_ShadowBindingLayout, 0);
-            if(psHandle != nullptr){
-                pipelineDesc.SetPixelShader(psHandle)
-                    .AddBindingLayout(RenderResource::GetInstance().GetTextureBindlessLayout(), 1);
-            }
-            auto pso = m_Device->CreateGraphicsPipeline(pipelineDesc, m_DirectionalShadowFB);
-            return pso;
-        };
-        size_t filterModeCount = size_t(ShadowSetting::FilterMode::Count);
-        for(size_t i = 0; i < m_ShadowPipeline.size(); ++i){
-            ShadowSetting::FilterMode filterMode = ShadowSetting::FilterMode(i % filterModeCount);
-            ShadowOption option = ShadowOption(i / ShadowSetting::FilterMode::Count);
-            bool clip = HasFlags(option, ShadowOption::AlphaClip);
-            bool enableDepthClip = HasFlags(option, ShadowOption::EnableDepthClip);
-            ShaderHandle vs = clip ? shadowVSClip : shadowVS;
-            ShaderHandle ps = clip ? shadowPSClip : nullptr;
-            auto renderState = RenderState{};
-            float scale = (i % filterModeCount) + 1;
-            // 点光源和聚光灯需要开启深度裁剪确保远平面外的物体被裁剪，平行光则需关闭，保证深度正确
-            renderState.rasterState
-                .SetSlopeScaleDepthBias(1.5f * scale)
-                .SetDepthBias(100 * scale)
-                .SetDepthClipEnable(enableDepthClip);
-            auto pso = createPipeline(vs, ps, clip, renderState);
-            m_ShadowPipeline[i] = pso;
-        }
     }
 
     Shadows::~Shadows()
     {
         if (sm_Active == this) sm_Active = nullptr;
-        sm_ShadowCB = nullptr;
-        sm_DirectionalShadowMatrixBuffer = nullptr;
-        sm_OtherLightShadowDataBuffer = nullptr;
     }
 
     void Shadows::Setup()
@@ -122,14 +71,17 @@ namespace DSM {
         m_OtherLightShadowCount = 0;
     }
 
-    uint64_t Shadows::Render(GraphicsRenderer &renderer, float deltaTime)
+    void Shadows::Record(
+        GraphicsRenderer& renderer,
+        ICommandList& commandList,
+        TextureHandle directionalShadowMap,
+        TextureHandle otherShadowMap,
+        BufferHandle shadowConstants,
+        BufferHandle directionalMatrices,
+        BufferHandle otherLightShadowData)
     {
         auto& renderRes = RenderResource::GetInstance();
-
-        // 检测是否要调整阴影图大小
-        ResizeShadowMap();
-
-        auto dirLightCount = std::min(m_ReservedDirectionalLights.size(), sm_MaxShadowedDirectionalLightCount);
+        EnsureShadowTargets(directionalShadowMap, otherShadowMap);
 
         if(m_CacheMeshBuffer != renderRes.GetMeshBuffer() ||
               m_CacheMaterialBuffer != renderRes.GetMaterialBuffer())
@@ -146,22 +98,13 @@ namespace DSM {
                 , m_ShadowBindingLayout);
         }
 
-        auto cmdList = m_Device->CreateCommandList(CommandListParameters{}.SetDebugName("Shadow Render Command List"));
-        cmdList->Open();
+        commandList.ClearDepthStencilTexture(
+            directionalShadowMap, AllSubresources, true, 1, false, 0);
+        commandList.ClearDepthStencilTexture(
+            otherShadowMap, AllSubresources, true, 1, false, 0);
 
-        cmdList->ClearDepthStencilTexture(renderRes.GetCommonTexture(CommonTextureSlot::DirectionalShadowMap), AllSubresources, true, 1, false, 0);
-        cmdList->ClearDepthStencilTexture(renderRes.GetCommonTexture(CommonTextureSlot::OtherShadowMap), AllSubresources, true, 1, false, 0);
-        
-        cmdList->Close();
-        m_Device->ExecuteCommandList(cmdList);
-
-        RenderDirectionalShadow(m_ReservedDirectionalLights, renderer.GetCamera());
-        RenderOtherShadow(m_ReservedOtherLights, renderer.GetCamera());
-
-        cmdList->Open();
-        // 转换为着色器资源以供后续 Pass 使用
-        cmdList->SetTextureState(renderRes.GetCommonTexture(CommonTextureSlot::DirectionalShadowMap), AllSubresources, ResourceStates::ShaderResource);
-        cmdList->SetTextureState(renderRes.GetCommonTexture(CommonTextureSlot::OtherShadowMap), AllSubresources, ResourceStates::ShaderResource);
+        RenderDirectionalShadow(commandList, m_ReservedDirectionalLights, renderer.GetCamera());
+        RenderOtherShadow(commandList, m_ReservedOtherLights);
 
         const auto& dirSetting = sm_Setting.directionalSetting;
         float zRange = m_CameraFrustum.GetFarPlane() - m_CameraFrustum.GetNearPlane();
@@ -169,30 +112,27 @@ namespace DSM {
         uint32_t cascadeCount = dirSetting.cascadeCount;
 
         // 写入阴影变换矩阵
-        ShaderResource::ShadowConstants shadowConstants{};
-        shadowConstants.directionalShadowMapSize = Math::Vector2{float(dirSetting.size), 1.f / float(dirSetting.size)};
-        shadowConstants.otherShadowMapSize = Math::Vector2{float(sm_Setting.otherSetting.size), 1.f / float(sm_Setting.otherSetting.size)};
-        shadowConstants.recMaxDistance = 1.0f / sm_Setting.distance;
-        shadowConstants.recDistanceFade = 1.0f / sm_Setting.distanceFade;
+        ShaderResource::ShadowConstants shadowConstantsData{};
+        shadowConstantsData.directionalShadowMapSize = Math::Vector2{float(dirSetting.size), 1.f / float(dirSetting.size)};
+        shadowConstantsData.otherShadowMapSize = Math::Vector2{float(sm_Setting.otherSetting.size), 1.f / float(sm_Setting.otherSetting.size)};
+        shadowConstantsData.recMaxDistance = 1.0f / sm_Setting.distance;
+        shadowConstantsData.recDistanceFade = 1.0f / sm_Setting.distanceFade;
         auto cascadeFade = 1 - dirSetting.cascadeFace;
-        shadowConstants.cascadeFade = 1.f / (1 - cascadeFade * cascadeFade);
-        shadowConstants.cascadeCount = cascadeCount;
-        for(size_t i = 0; i < shadowConstants.cascadeCount; ++i) {
-            float distance = (i == shadowConstants.cascadeCount - 1) ?
+        shadowConstantsData.cascadeFade = 1.f / (1 - cascadeFade * cascadeFade);
+        shadowConstantsData.cascadeCount = cascadeCount;
+        for(size_t i = 0; i < shadowConstantsData.cascadeCount; ++i) {
+            float distance = (i == shadowConstantsData.cascadeCount - 1) ?
                 m_CameraFrustum.GetFarPlane() : float(m_CameraFrustum.GetNearPlane() + zRange * cascadeRatios.Get(i));
-            shadowConstants.cascadeFarPlaneDist.Set(i, distance);
+            shadowConstantsData.cascadeFarPlaneDist.Set(i, distance);
         }
 
-        cmdList->WriteBuffer(sm_ShadowCB, &shadowConstants, sizeof(ShaderResource::ShadowConstants));
-        cmdList->WriteBuffer(sm_DirectionalShadowMatrixBuffer, 
+        commandList.WriteBuffer(shadowConstants, &shadowConstantsData, sizeof(ShaderResource::ShadowConstants));
+        commandList.WriteBuffer(directionalMatrices,
             m_DirectionalShadowMatrices.data(), 
             sizeof(Math::Matrix4) * m_DirectionalShadowMatrices.size());
-        cmdList->WriteBuffer(sm_OtherLightShadowDataBuffer, 
+        commandList.WriteBuffer(otherLightShadowData,
             m_OtherLightShadowData.data(), 
             sizeof(ShaderResource::OtherLightShadowData) * m_OtherLightShadowData.size());
-
-        cmdList->Close();
-        return m_Device->ExecuteCommandList(cmdList);
     }
 
     Math::Vector4 Shadows::ReserveDirectionalShadows(const Light &light)
@@ -224,7 +164,10 @@ namespace DSM {
         return Math::Vector4{1, index, lightType == LightType::Point ? 1.f : 0, 0};
     }
 
-    void Shadows::RenderDirectionalShadow(std::span<const Light *> directionalLights, const Camera &camera)
+    void Shadows::RenderDirectionalShadow(
+        ICommandList& commandList,
+        std::span<const Light *> directionalLights,
+        const Camera &camera)
     {
         InstrumentationTimer timer("Render Directional Shadows");
         if(directionalLights.empty())
@@ -259,11 +202,13 @@ namespace DSM {
         size_t split = tilesCount <= 1 ? 1 : (tilesCount <= 4 ? 2 : 4);
         size_t tileSize = sm_Setting.directionalSetting.size / split;
         for(size_t i = 0; i < dirLightCount; ++i){
-            RenderDirectionalShadow(boundingSphere, *directionalLights[i], i, split, tileSize);
+            RenderDirectionalShadow(
+                commandList, boundingSphere, *directionalLights[i], i, split, tileSize);
         }
     }
 
     void Shadows::RenderDirectionalShadow(
+        ICommandList& commandList,
         const Math::BoundingSphere &boundingSphere,
         const Light& light,
         size_t index, size_t split, size_t tileSize)
@@ -347,12 +292,14 @@ namespace DSM {
             Math::Vector2 offset{float(tileIndex % split), float(tileIndex / split)};
             m_DirectionalShadowMatrices[tileIndex] = ConvertToAtlasMatrix(viewProj, offset, 1.f / split);
 
-            DrawShadowObjects(m_DirectionalShadowFB, viewProj,
+            DrawShadowObjects(commandList, m_DirectionalShadowFB, viewProj,
                 GetTileViewport(tileIndex, split, tileSize), true, std::span{visibleObjects});
         }
     }
 
-    void Shadows::RenderOtherShadow(std::span<const Light *> otherLights, const Camera &camera)
+    void Shadows::RenderOtherShadow(
+        ICommandList& commandList,
+        std::span<const Light *> otherLights)
     {
         InstrumentationTimer timer("Render Other Shadows");
 
@@ -371,11 +318,11 @@ namespace DSM {
             InstrumentationTimer lightTimer(lightTimerName.c_str());
             switch (light.GetType()) {
                 case LightType::Point:
-                    RenderPointLightShadow(light, shadowedLightCount);
+                    RenderPointLightShadow(commandList, light, shadowedLightCount);
                     shadowedLightCount += 6;
                     break;
                 case LightType::Spot:
-                    RenderSpotLightShadow(light, shadowedLightCount);
+                    RenderSpotLightShadow(commandList, light, shadowedLightCount);
                     ++shadowedLightCount;
                     break;
                 default:
@@ -384,7 +331,7 @@ namespace DSM {
         }
     }
     
-    void Shadows::RenderPointLightShadow(const Light &light, size_t index)
+    void Shadows::RenderPointLightShadow(ICommandList& commandList, const Light &light, size_t index)
     {
         Camera lightCamera{};
         lightCamera.SetPosition(light.GetPosition());
@@ -420,11 +367,17 @@ namespace DSM {
             m_OtherLightShadowData[tileIndex] = GetOtherLightShadowData(
                 ConvertToAtlasMatrix(viewProj, offset, 1.f / split),
                 offset, 1.f / split, 1.f / atlasSize * 0.5f);
-            DrawModelShadow(m_OtherShadowFB, viewProj, GetTileViewport(tileIndex, split, tileSize), false, light.GetBounds());
+            DrawModelShadow(
+                commandList,
+                m_OtherShadowFB,
+                viewProj,
+                GetTileViewport(tileIndex, split, tileSize),
+                false,
+                light.GetBounds());
         }
     }
 
-    void Shadows::RenderSpotLightShadow(const Light &light, size_t index)
+    void Shadows::RenderSpotLightShadow(ICommandList& commandList, const Light &light, size_t index)
     {
         Camera lightCamera{};
         lightCamera.SetPosition(light.GetPosition());
@@ -453,10 +406,17 @@ namespace DSM {
         m_OtherLightShadowData[index] = GetOtherLightShadowData(
             ConvertToAtlasMatrix(viewProj, offset, 1.f / split),
             offset, 1.f / split, 1.f / atlasSize * 0.5f);
-        DrawModelShadow(m_OtherShadowFB, viewProj, GetTileViewport(index, split, tileSize), false, light.GetBounds());
+        DrawModelShadow(
+            commandList,
+            m_OtherShadowFB,
+            viewProj,
+            GetTileViewport(index, split, tileSize),
+            false,
+            light.GetBounds());
     }
 
     void Shadows::DrawModelShadow(
+        ICommandList& commandList,
         IFramebuffer* framebuffer,
         const Math::Matrix4 &viewProj,
         Viewport viewport,
@@ -498,22 +458,25 @@ namespace DSM {
             }
         }
 
-        DrawShadowObjects(framebuffer, viewProj, viewport, isDirectionalLightShadow, std::span{visibleObjects});
+        DrawShadowObjects(
+            commandList,
+            framebuffer,
+            viewProj,
+            viewport,
+            isDirectionalLightShadow,
+            std::span{visibleObjects});
     }
 
     void Shadows::DrawShadowObjects(
+        ICommandList& commandList,
         IFramebuffer* framebuffer,
         const Math::Matrix4 &viewProj,
         Viewport viewport,
         bool isDirectionalLightShadow,
         std::span<const std::shared_ptr<GameObject>> objects)
     {
-        auto cmdListName = isDirectionalLightShadow ? "Draw Directional Light Shadow" : "Draw Other Light Shadow";
-        auto cmdList = m_Device->CreateCommandList(CommandListParameters{}.SetDebugName(cmdListName));
-        cmdList->Open();
-
         auto& renderRes = RenderResource::GetInstance();
-        cmdList->WriteBuffer(m_PassCB, &viewProj, sizeof(Math::Matrix4));
+        commandList.WriteBuffer(m_PassCB, &viewProj, sizeof(Math::Matrix4));
 
         auto state = GraphicsState{}
             .AddBindingSet(m_ShadowBindingSet, 0)
@@ -560,7 +523,7 @@ namespace DSM {
                     state.AddBindingSet(renderRes.GetTextureBindlessTable(), 1);
                 }
 
-                cmdList->SetGraphicsState(state);
+                commandList.SetGraphicsState(state);
 
                 // objectIndex 索引 MeshData，materialIndex 索引 MaterialData，
                 // 两者在 GPU 缓冲里是独立的数组，不能混用
@@ -568,17 +531,15 @@ namespace DSM {
                     int(renderRes.GetObjectIndex().at(obj)),
                     int(renderRes.GetObjectMaterialIndex().at(obj)[subMeshIndex])
                 };
-                cmdList->SetPushConstants(pushConstants, sizeof(pushConstants));
+                commandList.SetPushConstants(pushConstants, sizeof(pushConstants));
 
-                cmdList->DrawIndexed(DrawArguments()
+                commandList.DrawIndexed(DrawArguments()
                     .SetVertexCount(mesh->GetIndexCount(subMeshIndex))
                     .SetStartIndexLocation(mesh->GetIndexOffset(subMeshIndex))
                     .SetStartVertexLocation(mesh->GetVertexOffset(subMeshIndex)));
             }
         }
 
-        cmdList->Close();
-        m_Device->ExecuteCommandList(cmdList);
     }
 
     Viewport Shadows::GetTileViewport(size_t index, size_t split, size_t tileSize) const
@@ -601,39 +562,65 @@ namespace DSM {
         return atlasTransform * m;
     }
     
-    void Shadows::ResizeShadowMap()
+    void Shadows::EnsureShadowTargets(
+        TextureHandle directionalShadowMap,
+        TextureHandle otherShadowMap)
     {
-        auto& renderRes = RenderResource::GetInstance();
-        auto dirShadowMapSize = sm_Setting.directionalSetting.size;
-        auto dirShadowMap = renderRes.GetCommonTexture(CommonTextureSlot::DirectionalShadowMap);
-        if(dirShadowMap == nullptr || dirShadowMap->GetDesc().width != dirShadowMapSize || 
-            dirShadowMap->GetDesc().height != dirShadowMapSize)
-        {
-            dirShadowMap = m_Device->CreateTexture(TextureDesc()
-                .SetWidth(dirShadowMapSize)
-                .SetHeight(dirShadowMapSize)
-                .SetClearValue(Color{1,1,1,1})
-                .SetFormat(Format::D32)
-                .SetIsRenderTarget(true)
-                .SetDebugName("Directional Shadow Map"));
-            renderRes.SetCommonTexture(CommonTextureSlot::DirectionalShadowMap, dirShadowMap);
-            m_DirectionalShadowFB = m_Device->CreateFramebuffer(FramebufferDesc().SetDepthAttachment(dirShadowMap));
+        if (m_CachedDirectionalShadowMap != directionalShadowMap) {
+            // 同一逻辑 ShadowMap 会随 frame slot 切换物理对象，每个对象保留自己的 FB。
+            auto& framebuffer = m_DirectionalShadowFramebuffers[directionalShadowMap.Get()];
+            if (framebuffer == nullptr) {
+                framebuffer = m_Device->CreateFramebuffer(
+                    FramebufferDesc().SetDepthAttachment(directionalShadowMap));
+            }
+            m_DirectionalShadowFB = framebuffer;
+            m_CachedDirectionalShadowMap = directionalShadowMap;
         }
+        if (m_CachedOtherShadowMap != otherShadowMap) {
+            // 其他光源阴影图使用独立缓存，避免和方向光缓存互相驱逐。
+            auto& framebuffer = m_OtherShadowFramebuffers[otherShadowMap.Get()];
+            if (framebuffer == nullptr) {
+                framebuffer = m_Device->CreateFramebuffer(
+                    FramebufferDesc().SetDepthAttachment(otherShadowMap));
+            }
+            m_OtherShadowFB = framebuffer;
+            m_CachedOtherShadowMap = otherShadowMap;
+        }
+        if (m_ShadowPipeline[0] == nullptr && m_DirectionalShadowFB != nullptr) {
+            CreateShadowPipelines(m_DirectionalShadowFB);
+        }
+    }
 
-        auto otherShadowMapSize = sm_Setting.otherSetting.size;
-        auto otherShadowMap = renderRes.GetCommonTexture(CommonTextureSlot::OtherShadowMap);
-        if(otherShadowMap == nullptr || otherShadowMap->GetDesc().width != otherShadowMapSize || 
-            otherShadowMap->GetDesc().height != otherShadowMapSize)
-        {
-            otherShadowMap = m_Device->CreateTexture(TextureDesc()
-                .SetWidth(otherShadowMapSize)
-                .SetHeight(otherShadowMapSize)
-                .SetClearValue(Color{1,1,1,1})
-                .SetFormat(Format::D32)
-                .SetIsRenderTarget(true)
-                .SetDebugName("Other Shadow Map"));
-            renderRes.SetCommonTexture(CommonTextureSlot::OtherShadowMap, otherShadowMap);
-            m_OtherShadowFB = m_Device->CreateFramebuffer(FramebufferDesc().SetDepthAttachment(otherShadowMap));
+    void Shadows::CreateShadowPipelines(IFramebuffer* framebuffer)
+    {
+        auto createPipeline = [&](IShader* vsHandle, IShader* psHandle, const auto& renderState) {
+            auto pipelineDesc = GraphicsPipelineDesc()
+                .SetVertexShader(vsHandle)
+                .SetInputLayout(m_Device->CreateInputLayout(m_VertexDescs, vsHandle))
+                .SetRenderState(renderState)
+                .AddBindingLayout(m_ShadowBindingLayout, 0);
+            if (psHandle != nullptr) {
+                pipelineDesc.SetPixelShader(psHandle)
+                    .AddBindingLayout(RenderResource::GetInstance().GetTextureBindlessLayout(), 1);
+            }
+            return m_Device->CreateGraphicsPipeline(pipelineDesc, framebuffer);
+        };
+
+        const size_t filterModeCount = size_t(ShadowSetting::FilterMode::Count);
+        for (size_t i = 0; i < m_ShadowPipeline.size(); ++i) {
+            const ShadowOption option = ShadowOption(i / filterModeCount);
+            const bool clip = HasFlags(option, ShadowOption::AlphaClip);
+            const bool enableDepthClip = HasFlags(option, ShadowOption::EnableDepthClip);
+            auto renderState = RenderState{};
+            const float scale = (i % filterModeCount) + 1;
+            renderState.rasterState
+                .SetSlopeScaleDepthBias(1.5f * scale)
+                .SetDepthBias(100 * scale)
+                .SetDepthClipEnable(enableDepthClip);
+            m_ShadowPipeline[i] = createPipeline(
+                clip ? m_ShadowVSClip : m_ShadowVS,
+                clip ? m_ShadowPSClip : nullptr,
+                renderState);
         }
     }
     

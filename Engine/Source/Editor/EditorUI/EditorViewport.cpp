@@ -40,8 +40,13 @@ namespace DSM {
             m_EditorUI->GetEditor()->SetShouldResizeRenderer(width, height);
         }
 
-        // 设置渲染图像
-        auto colorTex = renderer->GetColorTexture();
+        // Viewport 必须显示当前帧图导出的最终颜色，不能继续绑定旧 Renderer::ColorTexture。
+        const auto& frameOutput = renderer->GetFrameGraphOutput();
+        auto colorTex = frameOutput.finalColorPhysical;
+        if (colorTex == nullptr) {
+            ImGui::TextUnformatted("No rendered frame");
+            return;
+        }
         // TODO: 后续更换为跨平台接口
         auto gpuHandle = colorTex->GetNativeView(ObjectTypes::D3D12_ShaderResourceViewGpuDescriptor);
         ImGui::Image(ImTextureRef{gpuHandle}, viewportSize);

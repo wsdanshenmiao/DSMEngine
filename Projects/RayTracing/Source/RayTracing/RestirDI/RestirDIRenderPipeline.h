@@ -29,7 +29,7 @@ namespace DSM::RestirDI {
         explicit RenderPipeline(bool enableUI = true);
         ~RenderPipeline() override;
 
-        void Render(GraphicsRenderer& renderer, float deltaTime) override;
+        FrameGraphOutput Render(GraphicsRenderer& renderer, float deltaTime) override;
         void RenderUI(GraphicsRenderer& renderer) override;
         void OnResizeFrameBuffer(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override;
         void OnResizeRenderTexture(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override;

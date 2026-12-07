@@ -4,13 +4,18 @@
 #include "RenderResource.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 #include "TaaPass.h"
 
+#include <algorithm>
+
 namespace DSM {
-    class MotionVectorPass : public IRenderPass
+    // 全屏速度阶段：读取上一帧/当前帧矩阵和 Depth SRV，不绑定 DSV。
+    class MotionVectorPass final : public IMotionVectorProvider
     {
     public:
-        MotionVectorPass(GraphicsRenderer& renderer)
+        MotionVectorPass(GraphicsRenderer& renderer, const ISceneGeometryProvider& geometry)
+            : m_Geometry(geometry)
         {
             auto device = renderer.GetDevice();
 
@@ -36,52 +41,76 @@ namespace DSM {
             };
             m_MotionVecVS = createShader(ShaderType::Vertex, "MotionVectorFullScreenVS");
             m_MotionVecPS = createShader(ShaderType::Pixel, "MotionVectorFullScreenPS");
-            m_MotionVecObjectVS = createShader(ShaderType::Vertex, "MotionVectorVS");
-            m_MotionVecObjectPS = createShader(ShaderType::Pixel, "MotionVectorPS");
-
-            auto& vertexAttr = Mesh::GetVertexAttribute(Mesh::VertexAttributeSlot::Position);
-            m_InputLayout = device->CreateInputLayout({&vertexAttr, 1}, m_MotionVecObjectVS);
 
             const auto& viewport = renderer.GetCamera().GetViewPort();
             OnResize(renderer, viewport.Width(), viewport.Height());
         }
 
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "MotionVectorPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
-        }
-
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            m_DepthHandle = builder.FindTexture("Depth");
-            m_MotionVecHandle = builder.FindTexture("MotionVector");
+            const auto& frame = builder.GetFrame();
+            m_DepthHandle = m_Geometry.GetDepthHandle();
+            m_MotionVecHandle = builder.CreateTexture({
+                TextureDesc()
+                    .SetWidth(std::max(frame.viewportWidth, 1u))
+                    .SetHeight(std::max(frame.viewportHeight, 1u))
+                    .SetFormat(Format::RG16_FLOAT)
+                    .SetInitialState(ResourceStates::RenderTarget)
+                    .SetIsRenderTarget(true)
+                    .SetClearValue({})
+                    .SetDebugName("FrameGraph.MotionVector"),
+                "MotionVector",
+                RGResourceKind::Transient,
+                ResourceStates::RenderTarget,
+                ResourceStates::Unknown });
+            RGRenderTargetInfo targets{};
+            targets.AddColor(RGRenderTargetBinding{}.SetTexture(m_MotionVecHandle));
+            builder.SetRenderTargets(targets);
             builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
-            builder.Write(m_MotionVecHandle, ResourceStates::RenderTarget);
         }
 
-        void ExecutePass(RenderGraphContext& ctx) override
+        RGTextureHandle GetMotionVectorHandle() const noexcept override
+        {
+            return m_MotionVecHandle;
+        }
+
+        void ExecutePass(RenderGraphContext& ctx)
         {
             auto& renderer = ctx.GetRenderer();
             auto& cmdList = ctx.GetCommandList();
             auto& renderRes = RenderResource::GetInstance();
-            if (ctx.GetTexture(m_MotionVecHandle) == nullptr) {
+            auto motionVectorTexture = ctx.GetTexture(m_MotionVecHandle);
+            auto depthTexture = ctx.GetTexture(m_DepthHandle);
+            auto framebuffer = ctx.GetFramebuffer();
+            if (motionVectorTexture == nullptr || depthTexture == nullptr || framebuffer == nullptr) {
                 return;
             }
 
             auto device = renderer.GetDevice();
-            if(m_CachedMeshBuffer != renderRes.GetMeshBuffer() ||
-                m_CachedLastFrameMeshBuffer != renderRes.GetLastFrameMeshBuffer())
-            {
-                m_MotionVecObjectBindingSet = device->CreateBindingSet(BindingSetDesc()
-                    .AddItem(BindingSetItem::ConstantBuffer(0, m_Constants))
-                    .AddItem(BindingSetItem::PushConstants(1, sizeof(MotionVecObjConstants)))
-                    .AddItem(BindingSetItem::StructuredBuffer_SRV(0, renderRes.GetMeshBuffer()))
-                    .AddItem(BindingSetItem::StructuredBuffer_SRV(1, renderRes.GetLastFrameMeshBuffer()))
-                    , m_BindingLayout);
-                m_CachedMeshBuffer = renderRes.GetMeshBuffer();
-                m_CachedLastFrameMeshBuffer = renderRes.GetLastFrameMeshBuffer();
+            EnsurePipelines(device, framebuffer);
+            if (m_CachedDepthTexture != depthTexture) {
+                // 瞬态 Depth 会随 frame slot 轮换，因此缓存完整物理组合而非只缓存一份。
+                const auto cached = std::find_if(
+                    m_DepthBindingSetCache.begin(),
+                    m_DepthBindingSetCache.end(),
+                    [&](const DepthBindingCacheEntry& entry) {
+                        return entry.depth == depthTexture;
+                    });
+                if (cached != m_DepthBindingSetCache.end()) {
+                    m_MotionVecBindingSet = cached->bindingSet;
+                }
+                else {
+                    auto pointClampSampler = renderRes.GetCommonSampler(SamplerSlot::PointClamp);
+                    auto bindingSet = device->CreateBindingSet(BindingSetDesc()
+                        .AddItem(BindingSetItem::ConstantBuffer(0, m_Constants))
+                        .AddItem(BindingSetItem::PushConstants(1, sizeof(MotionVecObjConstants)))
+                        .AddItem(BindingSetItem::Texture_SRV(0, depthTexture))
+                        .AddItem(BindingSetItem::Sampler((uint32_t)SamplerSlot::PointClamp, pointClampSampler)),
+                        m_BindingLayout);
+                    m_MotionVecBindingSet = bindingSet;
+                    m_DepthBindingSetCache.push_back({ depthTexture, bindingSet });
+                }
+                m_CachedDepthTexture = depthTexture;
             }
 
             auto viewport = renderer.GetCamera().GetViewPort();
@@ -102,101 +131,200 @@ namespace DSM {
             cmdList.SetGraphicsState(GraphicsState()
                 .SetPipeline(m_MotionVecPipeline)
                 .AddBindingSet(m_MotionVecBindingSet, 0)
-                .SetFramebuffer(m_MotionVecFB)
+                .SetFramebuffer(framebuffer)
                 .SetViewport(ViewportState().AddViewportAndScissorRect(viewport)));
             cmdList.SetPushConstants(&objConstants, sizeof(objConstants));
             cmdList.Draw(DrawArguments().SetVertexCount(3));
+        }
 
+        void OnResize(GraphicsRenderer&, uint32_t, uint32_t)
+        {
+            m_MotionVecPipeline = nullptr;
+            m_MotionVecBindingSet = nullptr;
+            m_CachedDepthTexture = nullptr;
+            m_DepthBindingSetCache.clear();
+        }
 
+    private:
+        void EnsurePipelines(IDevice* device, IFramebuffer* framebuffer)
+        {
+            if (m_MotionVecPipeline == nullptr) {
+                m_MotionVecPipeline = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
+                    .SetVertexShader(m_MotionVecVS)
+                    .SetPixelShader(m_MotionVecPS)
+                    .AddBindingLayout(m_BindingLayout, 0)
+                    .SetRenderState(RenderState()
+                        .SetDepthStencilState(DepthStencilState()
+                            .SetDepthWriteEnable(false)
+                            .SetDepthTestEnable(false))
+                        .SetRasterState(RasterState().SetCullMode(RasterCullMode::None))),
+                    framebuffer);
+            }
+        }
+
+        struct MotionVecFullScreenConstants
+        {
+            Math::Matrix4 currMatrix;
+            Math::Matrix4 prevMatrix;
+            Math::Vector4 cameraPosition;
+        };
+
+        struct MotionVecObjConstants
+        {
+            int objectIndex;
+            int lastFrameObjectIndex;
+        };
+
+        BindingLayoutHandle m_BindingLayout{};
+        BindingSetHandle m_MotionVecBindingSet{};
+        struct DepthBindingCacheEntry
+        {
+            ITexture* depth = nullptr;
+            BindingSetHandle bindingSet{};
+        };
+        std::vector<DepthBindingCacheEntry> m_DepthBindingSetCache{};
+
+        BufferHandle m_Constants{};
+
+        ITexture* m_CachedDepthTexture = nullptr;
+
+        ShaderHandle m_MotionVecVS{};
+        ShaderHandle m_MotionVecPS{};
+
+        GraphicsPipelineHandle m_MotionVecPipeline{};
+
+        Math::Matrix4 m_PreViewProjMatrix = Math::Matrix4::Identity;
+
+        const ISceneGeometryProvider& m_Geometry;
+        RGTextureHandle m_DepthHandle{};
+        RGTextureHandle m_MotionVecHandle{};
+    };
+
+    // 对象速度阶段只把 Depth 当只读 DSV，不再与全屏阶段的 Depth SRV 冲突。
+    // 目标颜色以 load=true 写入，保留全屏阶段已经生成的速度。
+    class MotionVectorObjectPass final : public IMotionVectorProvider
+    {
+    public:
+        MotionVectorObjectPass(
+            GraphicsRenderer& renderer,
+            const ISceneGeometryProvider& geometry,
+            const MotionVectorPass& motionVectorSource)
+            : m_Geometry(geometry)
+            , m_MotionVectorSource(motionVectorSource)
+        {
+            auto device = renderer.GetDevice();
+            m_Constants = device->CreateBuffer(BufferDesc{}
+                .SetIsVolatile(true)
+                .SetIsConstantBuffer(true)
+                .SetByteSize(sizeof(MotionVecFullScreenConstants))
+                .SetDebugName("Motion Vector Object Constants"));
+
+            m_BindingLayout = device->CreateBindingLayout(BindingLayoutDesc{}
+                .AddItem(BindingLayoutItem::VolatileConstantBuffer(0))
+                .AddItem(BindingLayoutItem::PushConstants(1, sizeof(MotionVecObjConstants)))
+                .AddItem(BindingLayoutItem::StructuredBuffer_SRV(0))
+                .AddItem(BindingLayoutItem::StructuredBuffer_SRV(1)));
+
+            auto createShader = [&](ShaderType type, const std::string& entryPoint) {
+                return renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
+                    .SetType(type)
+                    .SetMode(ShaderMode::SM_6_6)
+                    .SetFilename("/EngineShaders/Common/Passes/MotionVectorPass.hlsl")
+                    .SetEnterPoint(entryPoint));
+            };
+            m_VertexShader = createShader(ShaderType::Vertex, "MotionVectorVS");
+            m_PixelShader = createShader(ShaderType::Pixel, "MotionVectorPS");
+
+            auto& vertexAttr = Mesh::GetVertexAttribute(Mesh::VertexAttributeSlot::Position);
+            m_InputLayout = device->CreateInputLayout({&vertexAttr, 1}, m_VertexShader);
+            const auto& viewport = renderer.GetCamera().GetViewPort();
+            OnResize(renderer, viewport.Width(), viewport.Height());
+        }
+
+        void Setup(RenderGraphBuilder& builder)
+        {
+            m_MotionVectorHandle = m_MotionVectorSource.GetMotionVectorHandle();
+            m_DepthHandle = m_Geometry.GetDepthHandle();
+            RGRenderTargetInfo targets{};
+            targets.AddColor(RGRenderTargetBinding{}
+                .SetTexture(m_MotionVectorHandle)
+                .SetLoad(true));
+            targets.SetDepth(m_DepthHandle, AllSubresources, true);
+            builder.SetRenderTargets(targets);
+        }
+
+        RGTextureHandle GetMotionVectorHandle() const noexcept override
+        {
+            return m_MotionVectorHandle;
+        }
+
+        void ExecutePass(RenderGraphContext& ctx)
+        {
+            auto& renderer = ctx.GetRenderer();
+            auto& cmdList = ctx.GetCommandList();
+            auto& renderRes = RenderResource::GetInstance();
+            auto framebuffer = ctx.GetFramebuffer();
+            if (framebuffer == nullptr) {
+                return;
+            }
+
+            auto device = renderer.GetDevice();
+            EnsurePipeline(device, framebuffer);
+            EnsureBindingSet(
+                device,
+                renderRes.GetMeshBuffer(),
+                renderRes.GetLastFrameMeshBuffer());
+
+            auto view = renderer.GetCamera().GetViewMatrix();
+            auto proj = TaaPass::GetJitteredProjection(
+                renderer.GetCamera(),
+                renderer.GetFrameIndex());
+            MotionVecFullScreenConstants constants{};
+            constants.prevMatrix = m_PreViewProjMatrix;
+            m_PreViewProjMatrix = Math::Matrix4::Transpose(view * proj);
             constants.currMatrix = m_PreViewProjMatrix;
+            constants.cameraPosition = Math::Vector4{renderer.GetCamera().GetPosition(), 1.f};
             cmdList.WriteBuffer(m_Constants, &constants, sizeof(constants));
-            for(const auto& obj : renderRes.GetObjectInFrustum()){
-                auto objIdx = renderRes.GetObjectIndex().at(obj);
-                auto meshRenderer = obj->GetComponent<MeshRenderer>();
-                if(!renderRes.GetLastFrameObjectIndex().contains(obj) || meshRenderer == nullptr){
+
+            for (const auto& object : renderRes.GetObjectInFrustum()) {
+                if (!renderRes.GetLastFrameObjectIndex().contains(object)) {
                     continue;
                 }
+                auto meshRenderer = object->GetComponent<MeshRenderer>();
+                if (meshRenderer == nullptr || meshRenderer->GetMesh() == nullptr) {
+                    continue;
+                }
+
+                MotionVecObjConstants objConstants{};
+                objConstants.objectIndex = renderRes.GetObjectIndex().at(object);
+                objConstants.lastFrameObjectIndex =
+                    renderRes.GetLastFrameObjectIndex().at(object);
 
                 auto mesh = meshRenderer->GetMesh();
-                if(mesh == nullptr){
-                    continue;
-                }
-
-                auto lastFrameObjIdx = renderRes.GetLastFrameObjectIndex().at(obj);
-                objConstants.objectIndex = objIdx;
-                objConstants.lastFrameObjectIndex = lastFrameObjIdx;
-
-                for(size_t subMeshIndex = 0; subMeshIndex < mesh->GetSubMeshCount(); ++subMeshIndex){
-                    cmdList.SetGraphicsState(GraphicsState()
-                        .SetPipeline(m_MotionVecObjectPipeline)
+                for (size_t subMeshIndex = 0; subMeshIndex < mesh->GetSubMeshCount(); ++subMeshIndex) {
+                    cmdList.SetGraphicsState(GraphicsState{}
+                        .SetPipeline(m_Pipeline)
                         .SetIndexBuffer(mesh->GetIndexBufferBinding(subMeshIndex))
                         .AddVertexBuffer(mesh->GetVertexBufferBinding(Mesh::VertexAttributeSlot::Position))
-                        .AddBindingSet(m_MotionVecObjectBindingSet, 0)
-                        .SetFramebuffer(m_MotionVecFBWithDepth)
-                        .SetViewport(ViewportState().AddViewportAndScissorRect(renderer.GetCamera().GetViewPort())));
-
+                        .AddBindingSet(m_BindingSet, 0)
+                        .SetFramebuffer(framebuffer)
+                        .SetViewport(ViewportState{}.AddViewportAndScissorRect(
+                            renderer.GetCamera().GetViewPort())));
                     cmdList.SetPushConstants(&objConstants, sizeof(objConstants));
-
                     cmdList.DrawIndexed(DrawArguments{}
                         .SetStartIndexLocation(mesh->GetIndexOffset(subMeshIndex))
                         .SetStartVertexLocation(mesh->GetVertexOffset(subMeshIndex))
                         .SetVertexCount(mesh->GetIndexCount(subMeshIndex)));
                 }
             }
-
-            // Depth 在本 pass 内被当作 DSV 使用（m_MotionVecFBWithDepth），离开时的
-            // ShaderResource 状态由后续声明 Read(Depth) 的 SSAO 在 graph 录制前自动 Require，
-            // 不再需要在本 pass 末尾手写转换。
         }
 
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
         {
-            auto device = renderer.GetDevice();
-            auto& renderRes = RenderResource::GetInstance();
-            auto colorTexDesc = renderRes.GetCommonTexture(CommonTextureSlot::Color)->GetDesc();
-            m_MotionVecTex = device->CreateTexture(colorTexDesc
-                .SetDebugName("TAA Motion Vector Texture")
-                .SetFormat(Format::RG16_FLOAT)
-                .SetIsRenderTarget(true));
-            renderRes.SetCommonTexture(CommonTextureSlot::MotionVector, m_MotionVecTex);
-
-            m_MotionVecFB = device->CreateFramebuffer(FramebufferDesc()
-                .AddColorAttachment(m_MotionVecTex, AllSubresources));
-            m_MotionVecFBWithDepth = device->CreateFramebuffer(FramebufferDesc()
-                .AddColorAttachment(m_MotionVecTex, AllSubresources)
-                .SetDepthAttachment(renderRes.GetCommonTexture(CommonTextureSlot::Depth), AllSubresources));
-
-            auto reversedZ = renderer.GetCamera().IsReversedZ();
-            auto depthFunc = reversedZ ? ComparisonFunc::GreaterOrEqual : ComparisonFunc::LessOrEqual;
-            m_MotionVecPipeline = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
-                .SetVertexShader(m_MotionVecVS)
-                .SetPixelShader(m_MotionVecPS)
-                .AddBindingLayout(m_BindingLayout, 0)
-                .SetRenderState(RenderState()
-                    .SetDepthStencilState(DepthStencilState()
-                        .SetDepthWriteEnable(false)
-                        .SetDepthTestEnable(false))
-                    .SetRasterState(RasterState().SetCullMode(RasterCullMode::None)))
-                , m_MotionVecFB);
-            
-            m_MotionVecObjectPipeline = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
-                .SetVertexShader(m_MotionVecObjectVS)
-                .SetPixelShader(m_MotionVecObjectPS)
-                .SetInputLayout(m_InputLayout)
-                .AddBindingLayout(m_BindingLayout, 0)
-                .SetRenderState(RenderState()
-                    .SetDepthStencilState(DepthStencilState()
-                        .SetDepthWriteEnable(false)
-                        .SetDepthFunc(depthFunc)))
-                , m_MotionVecFBWithDepth);
-            
-            auto pointClampSampler = RenderResource::GetInstance().GetCommonSampler(SamplerSlot::PointClamp);
-            m_MotionVecBindingSet = device->CreateBindingSet(BindingSetDesc()
-                .AddItem(BindingSetItem::ConstantBuffer(0, m_Constants))
-                .AddItem(BindingSetItem::PushConstants(1, sizeof(MotionVecObjConstants)))
-                .AddItem(BindingSetItem::Texture_SRV(0, renderRes.GetCommonTexture(CommonTextureSlot::Depth)))
-                .AddItem(BindingSetItem::Sampler((uint32_t)SamplerSlot::PointClamp, pointClampSampler))
-                , m_BindingLayout);
+            m_ReversedZ = renderer.GetCamera().IsReversedZ();
+            m_Pipeline = nullptr;
+            m_BindingSet = nullptr;
+            m_BindingSetCache.clear();
         }
 
     private:
@@ -213,33 +341,71 @@ namespace DSM {
             int lastFrameObjectIndex;
         };
 
-        BindingLayoutHandle m_BindingLayout{};
-        BindingSetHandle m_MotionVecBindingSet{};
-        BindingSetHandle m_MotionVecObjectBindingSet{};
+        struct BindingCacheEntry
+        {
+            IBuffer* mesh = nullptr;
+            IBuffer* lastFrameMesh = nullptr;
+            BindingSetHandle bindingSet{};
+        };
 
-        TextureHandle m_MotionVecTex{};
+        void EnsurePipeline(IDevice* device, IFramebuffer* framebuffer)
+        {
+            if (m_Pipeline != nullptr) {
+                return;
+            }
+            auto depthFunc = m_ReversedZ
+                ? ComparisonFunc::GreaterOrEqual
+                : ComparisonFunc::LessOrEqual;
+            m_Pipeline = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
+                .SetVertexShader(m_VertexShader)
+                .SetPixelShader(m_PixelShader)
+                .SetInputLayout(m_InputLayout)
+                .AddBindingLayout(m_BindingLayout, 0)
+                .SetRenderState(RenderState()
+                    .SetDepthStencilState(DepthStencilState()
+                        .SetDepthWriteEnable(false)
+                        .SetDepthFunc(depthFunc))),
+                framebuffer);
+        }
+
+        void EnsureBindingSet(IDevice* device, IBuffer* mesh, IBuffer* lastFrameMesh)
+        {
+            // Mesh/Layout Buffer 扩容时会换物理对象，因此同样按物理组合缓存。
+            const auto cached = std::find_if(
+                m_BindingSetCache.begin(),
+                m_BindingSetCache.end(),
+                [&](const BindingCacheEntry& entry) {
+                    return entry.mesh == mesh && entry.lastFrameMesh == lastFrameMesh;
+                });
+            if (cached != m_BindingSetCache.end()) {
+                m_BindingSet = cached->bindingSet;
+                return;
+            }
+
+            auto bindingSet = device->CreateBindingSet(BindingSetDesc()
+                .AddItem(BindingSetItem::ConstantBuffer(0, m_Constants))
+                .AddItem(BindingSetItem::PushConstants(1, sizeof(MotionVecObjConstants)))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(0, mesh))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(1, lastFrameMesh)),
+                m_BindingLayout);
+            m_BindingSet = bindingSet;
+            m_BindingSetCache.push_back({ mesh, lastFrameMesh, bindingSet });
+        }
+
+        const ISceneGeometryProvider& m_Geometry;
+        const MotionVectorPass& m_MotionVectorSource;
         BufferHandle m_Constants{};
-
-        IBuffer* m_CachedMeshBuffer = nullptr;
-        IBuffer* m_CachedLastFrameMeshBuffer = nullptr;
-
-        ShaderHandle m_MotionVecVS{};
-        ShaderHandle m_MotionVecPS{};
-        ShaderHandle m_MotionVecObjectVS{};
-        ShaderHandle m_MotionVecObjectPS{};
-
+        BindingLayoutHandle m_BindingLayout{};
+        BindingSetHandle m_BindingSet{};
+        std::vector<BindingCacheEntry> m_BindingSetCache{};
+        ShaderHandle m_VertexShader{};
+        ShaderHandle m_PixelShader{};
         InputLayoutHandle m_InputLayout{};
-        
-        GraphicsPipelineHandle m_MotionVecPipeline{};
-        GraphicsPipelineHandle m_MotionVecObjectPipeline{};
-        
-        FramebufferHandle m_MotionVecFB{};
-        FramebufferHandle m_MotionVecFBWithDepth{};
-
+        GraphicsPipelineHandle m_Pipeline{};
         Math::Matrix4 m_PreViewProjMatrix = Math::Matrix4::Identity;
-
+        bool m_ReversedZ = false;
+        RGTextureHandle m_MotionVectorHandle{};
         RGTextureHandle m_DepthHandle{};
-        RGTextureHandle m_MotionVecHandle{};
     };
 }
 

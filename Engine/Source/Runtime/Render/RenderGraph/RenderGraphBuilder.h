@@ -3,60 +3,114 @@
 #define __RENDER_GRAPH_BUILDER_H__
 
 #include "RenderGraphTypes.h"
-#include "Runtime/Graphics/Texture.h"
+#include "RenderGraphBlackboard.h"
 
 namespace DSM {
     class RenderGraph;
+    struct FrameContext;
 
-    // pass 在 Setup 阶段通过它声明资源读写。
-    // 声明即图的边：culling、生命周期、屏障应用全部由这些声明驱动。
+    // Builder 只在 Pass::Setup 期间有效，并拥有当前 Pass 的临时声明。
+    // Setup 结束后由 RenderGraph 一次性接管声明；它不暴露可直接长期持有的物理 RHI 资源。
     class RenderGraphBuilder
     {
     public:
-        // 引用帧级命名纹理（公共纹理，由管线在每帧 NewFrame 后声明）。
-        // 未声明时返回无效句柄，调用方应检查 Valid()。
-        RGTextureHandle FindTexture(const char* name) const;
+        // 仅用于帧级共享上下文，不应承载整帧资源句柄表。
+        RenderGraphBlackboard& GetBlackboard() const noexcept;
+        // Setup 阶段读取的帧参数与 Graph::NewFrame 捕获值一致。
+        const FrameContext& GetFrame() const noexcept;
+        // 用于建立显式 Pass 依赖。
+        RGPassHandle GetPassHandle() const noexcept;
+        // 取得管线预先声明的最终颜色句柄。
+        RGTextureHandle GetFinalOutput() const noexcept;
+        TextureDesc GetTextureDesc(RGTextureHandle handle) const;
 
-        // pass 私有 transient 纹理，帧内有效
-        RGTextureHandle CreateTexture(const TextureDesc& desc, const char* name);
-
-        // 命名 transient 纹理：同名可被其他 pass 用 FindTexture 引用
-        RGTextureHandle CreateNamedTexture(const char* name, const TextureDesc& desc);
-
-        // 跨帧 persistent 纹理（如 TAA history）。同名已存在且 desc 一致时复用，
-        // desc 变化（如 resize）时重建。
+        RGTextureHandle CreateTexture(const RGTextureResourceDesc& desc);
+        // 按名称取得跨帧持久资源；描述变化时由图重建物理对象。
         RGTextureHandle GetPersistentTexture(const char* name, const TextureDesc& desc);
+        RGTextureHandle ImportTexture(
+            TextureHandle texture,
+            const char* name,
+            ResourceStates initialState = ResourceStates::Common,
+            ResourceStates finalState = ResourceStates::Common);
 
-        // 导入外部创建的纹理（backbuffer、pass 自行管理的纹理等）
-        RGTextureHandle ImportTexture(TextureHandle texture, const char* name);
+        RGBufferHandle CreateBuffer(const RGBufferResourceDesc& desc);
+        // 持久 Buffer 与持久 Texture 一样由图的持久表跨帧持有。
+        RGBufferHandle GetPersistentBuffer(const char* name, const BufferDesc& desc);
+        RGBufferHandle ImportBuffer(
+            BufferHandle buffer,
+            const char* name,
+            ResourceStates initialState = ResourceStates::Common,
+            ResourceStates finalState = ResourceStates::Common);
 
-        // 声明读/写及期望的资源状态。ExecutePass 录制前 graph 会把这些状态
-        // 喂给 ResourceStateTracker（幂等去重，跨 cmdlist 延续）。
-        void Read(RGTextureHandle handle, ResourceStates state);
-        void Write(RGTextureHandle handle, ResourceStates state);
+        // 访问声明既驱动 Producer/Consumer 依赖，也参与剔除和 Barrier 推导。
+        void Read(
+            RGTextureHandle handle,
+            ResourceStates state,
+            TextureSubresourceSet subresources = AllSubresources);
+        void Write(
+            RGTextureHandle handle,
+            ResourceStates state,
+            TextureSubresourceSet subresources = AllSubresources);
+        void ReadWrite(
+            RGTextureHandle handle,
+            ResourceStates state,
+            TextureSubresourceSet subresources = AllSubresources);
+        void Copy(
+            RGTextureHandle source,
+            RGTextureHandle destination);
+        void Resolve(
+            RGTextureHandle source,
+            RGTextureHandle destination);
 
-        // 标记本 pass 有外部副作用（present、GC 等），culling 永不剔除
+        void Read(RGBufferHandle handle, ResourceStates state);
+        void Write(RGBufferHandle handle, ResourceStates state);
+        void ReadWrite(RGBufferHandle handle, ResourceStates state);
+        void Copy(RGBufferHandle source, RGBufferHandle destination);
+
+        // 除记录 Framebuffer 布局外，还会自动登记颜色/深度附件的访问。
+        void SetRenderTargets(const RGRenderTargetInfo& targets);
+        void AddDependency(RGPassHandle producer);
+        // 显式把资源标记为图外输出根；普通图输出优先使用 SetFinalOutput。
+        void MarkExternalOutput(RGTextureHandle handle);
+        void QueueTextureExtraction(
+            RGTextureHandle handle,
+            TextureHandle* output,
+            ResourceStates finalState = ResourceStates::Common);
+
+        // 有图外副作用但没有普通资源读写时使用。
         void NeverCull() noexcept;
-
-        // 显式指定某资源在本 pass 退出后的状态，覆盖 Compile 的自动推导。
-        // 只在「本 pass 的消费者是不可声明的节点（未迁移的老 pass / pass 内部自提交）」
-        // 时才需要——graph 看不到不透明节点的读写，推导会退回到本 pass 自己的状态，
-        // 而消费者所在的队列可能无法从该状态出发做转换（如 compute 无法从 RENDER_TARGET 出发）。
-        // 能用声明表达的关系一律用 Read/Write，不要用这个。
-        void SetExitState(RGTextureHandle handle, ResourceStates state);
-
-        // 声明本 pass 走 graph 执行路径（Setup/ExecutePass + graph 提供的 cmdlist），
-        // 但本身不依赖任何纹理（例如只写常量缓冲的光照剔除 pass）。
-        // 不调用它且没有任何 Read/Write 时，该 pass 会被当作「不透明节点」走旧的 Render() 路径。
-        void UseGraphPath() noexcept;
 
     private:
         friend class RenderGraph;
-        RenderGraphBuilder(RenderGraph& graph, uint32_t passIndex) noexcept
-            : m_Graph(graph), m_PassIndex(passIndex) {}
+        RenderGraphBuilder(
+            RenderGraph& graph,
+            uint32_t passIndex,
+            RGPassFlags flags) noexcept
+            : m_Graph(graph)
+            , m_PassIndex(passIndex)
+        {
+            m_Declaration.flags = flags;
+        }
+
+        RenderGraphBuilder(const RenderGraphBuilder&) = delete;
+        RenderGraphBuilder& operator=(const RenderGraphBuilder&) = delete;
+
+        void AddTextureAccess(
+            RGTextureHandle handle,
+            ResourceStates state,
+            RGAccessType type,
+            TextureSubresourceSet subresources);
+        void AddBufferAccess(
+            RGBufferHandle handle,
+            ResourceStates state,
+            RGAccessType type);
+        void MarkHasDeclaration() noexcept;
+        RGPassDeclaration Finalize();
 
         RenderGraph& m_Graph;
         uint32_t m_PassIndex;
+        RGPassDeclaration m_Declaration{};
+        bool m_Finalized = false;
     };
 }
 

@@ -576,7 +576,7 @@ namespace DSM::RestirDI {
 
     RenderPipeline::~RenderPipeline() = default;
 
-    void RenderPipeline::Render(GraphicsRenderer& renderer, float deltaTime)
+    FrameGraphOutput RenderPipeline::Render(GraphicsRenderer& renderer, float deltaTime)
     {
         // 一帧的独立管线（不经过 Forward/Deferred）如下：
         // Primary DXR -> Initial RIS Compute -> Unbiased Temporal/Spatial Compute ->
@@ -584,7 +584,7 @@ namespace DSM::RestirDI {
         // 每像素维护一个 Reservoir，最终只追踪一条可见性射线。
         auto& implementation = *m_Implementation;
         if (!implementation.initialized && !implementation.Initialize(renderer))
-            return;
+            return {};
 
         if (m_EnableUI && m_Settings.enableCameraControl && ImGui::GetCurrentContext() != nullptr) {
             if (implementation.cameraController == nullptr) {
@@ -612,14 +612,14 @@ namespace DSM::RestirDI {
             implementation.device, m_Settings, syncError);
         if (!syncError.empty()) {
             implementation.error = std::move(syncError);
-            return;
+            return {};
         }
         if (syncResult.topologyRebuilt || syncResult.transformsUpdated ||
             syncResult.lightDistributionUpdated || syncResult.materialDistributionUpdated) {
             implementation.bindingSetCache.clear();
         }
         implementation.historyResetRequested |= syncResult.historyResetRequired;
-        if (!implementation.EnsureTextureTable()) return;
+        if (!implementation.EnsureTextureTable()) return {};
         if (implementation.historyResetRequested) {
             implementation.historyValid = false;
             implementation.surfaceHistory = -1;
@@ -795,6 +795,12 @@ namespace DSM::RestirDI {
         implementation.previousViewProjection = renderer.GetCamera().GetViewProjMatrix();
         implementation.error.clear();
         ++m_RenderedFrameCount;
+        // RayTracing 仍是独立管线，通过统一输出结构把内部颜色交给 Editor。
+        return FrameGraphOutput{
+            {},
+            renderer.GetColorTexture(),
+            implementation.width,
+            implementation.height };
     }
 
     void RenderPipeline::RenderUI(GraphicsRenderer& renderer)

@@ -17,7 +17,7 @@ namespace DSM {
 		uint32_t blurCount = 1;
 	};
 
-	class GaussianBlurPass : public IRenderPass
+	class GaussianBlurPass
 	{
 	public:
 		explicit GaussianBlurPass(GraphicsRenderer& renderer)
@@ -126,22 +126,10 @@ namespace DSM {
             }
 		}
 
-		uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
+		void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
 		{
-			if (m_TargetTexture == nullptr) {
-				return 0;
-			}
-
-			auto cmdList = renderer.GetDevice()->CreateCommandList(CommandListParameters()
-				.SetDebugName("GaussianBlur Command List")
-				.SetQueueType(CommandQueueType::Compute));
-			cmdList->Open();
-			BlurTexture(renderer, cmdList, m_TargetTexture, m_Settings);
-			cmdList->Close();
-			return renderer.GetDevice()->ExecuteCommandList(cmdList);
+			InvalidateCache();
 		}
-
-		void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override {}
 
 	private:
 		struct BlurConstants
@@ -154,11 +142,11 @@ namespace DSM {
 
 		void InvalidateCache()
 		{
-            m_CachedTargetTexture = nullptr;
             m_UAVTexture = nullptr;
 			m_TmpTexture = nullptr;
 			m_BlurToTargetBindingSet = nullptr;
 			m_BlurToTmpBindingSet = nullptr;
+			m_BindingSetCache.clear();
 		}
 
 		void EnsureResources(GraphicsRenderer& renderer, ITexture* targetTexture)
@@ -167,11 +155,19 @@ namespace DSM {
 				return;
 			}
 
-            if(m_CachedTargetTexture == targetTexture && 
-                m_BlurToTmpBindingSet != nullptr && 
-                m_BlurToTargetBindingSet != nullptr &&
-                m_TmpTexture != nullptr && 
-                (!m_UseUAV || m_UAVTexture != nullptr)) {
+			// 临时纹理可复用，但面向不同目标纹理的 BindingSet 需要分别缓存。
+			const auto cached = std::find_if(
+				m_BindingSetCache.begin(),
+				m_BindingSetCache.end(),
+				[&](const BindingCacheEntry& entry) {
+					return entry.target == targetTexture;
+				});
+			if (cached != m_BindingSetCache.end()
+				&& m_TmpTexture != nullptr
+				&& (!cached->useUAV || m_UAVTexture != nullptr)) {
+				m_UseUAV = cached->useUAV;
+				m_BlurToTargetBindingSet = cached->blurToTarget;
+				m_BlurToTmpBindingSet = cached->blurToTmp;
                 return;
             }
 
@@ -185,25 +181,34 @@ namespace DSM {
 			    .SetKeepInitialState(true)
 			    .SetDebugName("Gaussian Blur Tmp")
 			    .SetInitialState(ResourceStates::UnorderedAccess);
-			m_TmpTexture = device->CreateTexture(tmpDesc);
-            if(m_UseUAV){
-                m_UAVTexture = device->CreateTexture(TextureDesc{tmpDesc}.SetDebugName("Gaussian Blur UAV"));
-            }
+			if (m_TmpTexture == nullptr) {
+				m_TmpTexture = device->CreateTexture(tmpDesc);
+			}
+			if (m_UseUAV && m_UAVTexture == nullptr) {
+				m_UAVTexture = device->CreateTexture(
+					TextureDesc{tmpDesc}.SetDebugName("Gaussian Blur UAV"));
+			}
 
-			m_BlurToTargetBindingSet = device->CreateBindingSet(BindingSetDesc()
+			auto blurToTarget = device->CreateBindingSet(BindingSetDesc()
 				.AddItem(BindingSetItem::ConstantBuffer(0, m_BlurConstants))
 				.AddItem(BindingSetItem::Texture_UAV(0, m_UseUAV ? m_UAVTexture.Get() : targetTexture))
 				.AddItem(BindingSetItem::Texture_SRV(0, m_TmpTexture))
 				.AddItem(BindingSetItem::StructuredBuffer_SRV(1, m_BlurWeights)),
 				m_BindingLayout);
-			m_BlurToTmpBindingSet = device->CreateBindingSet(BindingSetDesc()
+			auto blurToTmp = device->CreateBindingSet(BindingSetDesc()
 				.AddItem(BindingSetItem::ConstantBuffer(0, m_BlurConstants))
 				.AddItem(BindingSetItem::Texture_UAV(0, m_TmpTexture))
 				.AddItem(BindingSetItem::Texture_SRV(0, m_UseUAV ? m_UAVTexture.Get() : targetTexture))
 				.AddItem(BindingSetItem::StructuredBuffer_SRV(1, m_BlurWeights)),
 				m_BindingLayout);
 
-            m_CachedTargetTexture = targetTexture;
+			m_BlurToTargetBindingSet = blurToTarget;
+			m_BlurToTmpBindingSet = blurToTmp;
+			m_BindingSetCache.push_back({
+				targetTexture,
+				m_UseUAV,
+				blurToTarget,
+				blurToTmp });
 		}
 
 		float GaussFunction(float x, float sigma) const
@@ -231,7 +236,6 @@ namespace DSM {
         bool m_UseUAV = false;
 
 		uint32_t m_CachedBlurRadius = std::numeric_limits<uint32_t>::max();
-        ITexture* m_CachedTargetTexture = nullptr;
 
 		BufferHandle m_BlurConstants;
 		BufferHandle m_BlurWeights;
@@ -242,6 +246,14 @@ namespace DSM {
 
 		BindingSetHandle m_BlurToTargetBindingSet;
 		BindingSetHandle m_BlurToTmpBindingSet;
+		struct BindingCacheEntry
+		{
+			ITexture* target = nullptr;
+			bool useUAV = false;
+			BindingSetHandle blurToTarget{};
+			BindingSetHandle blurToTmp{};
+		};
+		std::vector<BindingCacheEntry> m_BindingSetCache{};
 
 		BindingLayoutHandle m_BindingLayout;
 

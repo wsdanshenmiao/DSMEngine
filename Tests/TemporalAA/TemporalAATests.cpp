@@ -4,6 +4,7 @@
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
 #include "Runtime/Render/Renderer/CommonPass/MotionVectorPass.h"
 #include "Runtime/Render/RenderGraph/RenderGraph.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 // 同时编译延迟管线，防止共享投影接口只在前向入口中可见。
 #include "Runtime/Render/Renderer/DeferredRenderer/DeferredRenderPipeline.h"
 
@@ -16,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -66,15 +68,123 @@ namespace {
         return passed;
     }
 
-    void ExecuteGraphPass(
+    struct TestGraphTextures
+    {
+        TextureHandle color{};
+        TextureHandle motion{};
+        TextureHandle depth{};
+    };
+
+    class TestGeometryProvider final : public ISceneGeometryProvider
+    {
+    public:
+        TextureHandle depth{};
+        TextureHandle normal{};
+
+        void Setup(RenderGraphBuilder& builder)
+        {
+            m_DepthHandle = builder.ImportTexture(
+                depth,
+                "Test.Depth",
+                ResourceStates::Common,
+                ResourceStates::Common);
+            m_NormalHandle = builder.ImportTexture(
+                normal != nullptr ? normal : depth,
+                "Test.Normal",
+                ResourceStates::Common,
+                ResourceStates::Common);
+        }
+
+        void ExecutePass(RenderGraphContext&) {}
+        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) {}
+
+        RGTextureHandle GetDepthHandle() const noexcept override { return m_DepthHandle; }
+        RGTextureHandle GetNormalHandle() const noexcept override { return m_NormalHandle; }
+
+    private:
+        RGTextureHandle m_DepthHandle{};
+        RGTextureHandle m_NormalHandle{};
+    };
+
+    class TestMotionProvider final : public IMotionVectorProvider
+    {
+    public:
+        TextureHandle motion{};
+
+        void Setup(RenderGraphBuilder& builder)
+        {
+            m_MotionVectorHandle = builder.ImportTexture(
+                motion,
+                "Test.MotionVector",
+                ResourceStates::Common,
+                ResourceStates::Common);
+        }
+
+        void ExecutePass(RenderGraphContext&) {}
+        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) {}
+
+        RGTextureHandle GetMotionVectorHandle() const noexcept override
+        {
+            return m_MotionVectorHandle;
+        }
+
+    private:
+        RGTextureHandle m_MotionVectorHandle{};
+    };
+
+    class TestExtractionPass final
+    {
+    public:
+        explicit TestExtractionPass(RGTextureHandle source, TextureHandle* output)
+            : m_Source(source)
+            , m_Output(output)
+        {
+        }
+
+        void Setup(RenderGraphBuilder& builder)
+        {
+            builder.Read(m_Source, ResourceStates::Common);
+            builder.QueueTextureExtraction(m_Source, m_Output, ResourceStates::Common);
+        }
+
+        void ExecutePass(RenderGraphContext&) {}
+        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) {}
+
+    private:
+        RGTextureHandle m_Source{};
+        TextureHandle* m_Output = nullptr;
+    };
+
+    template <typename PassType>
+    void AddGraphPass(RenderGraph& graph, PassType& pass)
+    {
+        CommandQueueType queue = CommandQueueType::Graphics;
+        if constexpr (requires { pass.GetQueueType(); }) {
+            queue = pass.GetQueueType();
+        }
+
+        RGPassFlags flags = RGPassFlags::None;
+        if constexpr (requires { pass.GetPassFlags(); }) {
+            flags = pass.GetPassFlags();
+        }
+
+        graph.AddPass(
+            typeid(PassType).name(),
+            queue,
+            flags,
+            [&pass](RenderGraphBuilder& builder) { pass.Setup(builder); },
+            [&pass](RenderGraphContext& context) { pass.ExecutePass(context); });
+    }
+
+    void ExecuteTaaGraph(
         GraphicsRenderer& renderer,
-        IRenderPass& pass,
-        TextureHandle color,
-        TextureHandle motion,
-        TextureHandle depth,
+        RenderGraph& graph,
+        TaaPass& pass,
+        TestGeometryProvider& geometry,
+        TestMotionProvider& motionVector,
+        const TestGraphTextures& textures,
         float deltaTime)
     {
-        RenderGraph graph{};
         FrameContext frame{};
         frame.camera = &renderer.GetCamera();
         frame.deltaTime = deltaTime;
@@ -83,13 +193,46 @@ namespace {
         frame.viewportHeight = renderer.GetCamera().GetViewPort().Height();
 
         graph.NewFrame(renderer.GetDevice(), frame);
-        graph.DeclareNamedTexture("Color", color);
-        graph.DeclareNamedTexture("MotionVector", motion);
-        graph.DeclareNamedTexture("Depth", depth);
-        graph.AddPass(pass);
+        const auto color = graph.ImportTexture(
+            textures.color,
+            "Color",
+            ResourceStates::Common,
+            ResourceStates::Common);
+        graph.SetFinalOutput(color);
+        AddGraphPass(graph, geometry);
+        AddGraphPass(graph, motionVector);
+        AddGraphPass(graph, pass);
         graph.Compile();
         graph.Execute(renderer);
         renderer.GetDevice()->WaitForIdle();
+    }
+
+    TextureHandle ExecuteMotionGraph(
+        GraphicsRenderer& renderer,
+        RenderGraph& graph,
+        TestGeometryProvider& geometry,
+        MotionVectorPass& motionVector,
+        float deltaTime)
+    {
+        FrameContext frame{};
+        frame.camera = &renderer.GetCamera();
+        frame.deltaTime = deltaTime;
+        frame.frameIndex = renderer.GetFrameIndex();
+        frame.viewportWidth = renderer.GetCamera().GetViewPort().Width();
+        frame.viewportHeight = renderer.GetCamera().GetViewPort().Height();
+
+        graph.NewFrame(renderer.GetDevice(), frame);
+        AddGraphPass(graph, geometry);
+        AddGraphPass(graph, motionVector);
+        TextureHandle output{};
+        TestExtractionPass extraction{
+            motionVector.GetMotionVectorHandle(),
+            std::addressof(output) };
+        AddGraphPass(graph, extraction);
+        graph.Compile();
+        graph.Execute(renderer);
+        renderer.GetDevice()->WaitForIdle();
+        return output;
     }
 
     std::vector<Pixel> ReadTexture(IDevice* device, ITexture* texture)
@@ -158,14 +301,19 @@ namespace {
         explicit Fixture(GraphicsRenderer& renderer) : renderer(renderer), device(renderer.GetDevice())
         {
             RenderResource::Create(device);
+            geometry = std::make_unique<TestGeometryProvider>();
+            motionProvider = std::make_unique<TestMotionProvider>();
+            pass = std::make_unique<TaaPass>(renderer, *geometry, *motionProvider);
             Resize(48, 32);
-            pass = std::make_unique<TaaPass>(renderer);
         }
 
         ~Fixture()
         {
             device->WaitForIdle();
             pass.reset();
+            motionProvider.reset();
+            geometry.reset();
+            graph.Clear();
             RenderResource::Destroy();
         }
 
@@ -175,15 +323,14 @@ namespace {
             width = w;
             height = h;
             renderer.ResizeRenderTexture(w, h);
-            auto& resources = RenderResource::GetInstance();
             auto desc = TextureDesc().SetWidth(w).SetHeight(h).SetInitialState(ResourceStates::ShaderResource);
             color = device->CreateTexture(TextureDesc(desc).SetFormat(Format::RGBA32_FLOAT).SetIsRenderTarget(true));
             motion = device->CreateTexture(TextureDesc(desc).SetFormat(Format::RG32_FLOAT));
             depth = device->CreateTexture(TextureDesc(desc).SetFormat(Format::R32_FLOAT));
-            resources.SetCommonTexture(CommonTextureSlot::Color, color);
-            resources.SetCommonTexture(CommonTextureSlot::MotionVector, motion);
-            resources.SetCommonTexture(CommonTextureSlot::Depth, depth);
-            resources.GetFramebuffer() = device->CreateFramebuffer(FramebufferDesc().AddColorAttachment(color));
+            geometry->depth = depth;
+            geometry->normal = depth;
+            motionProvider->motion = motion;
+            graph.Clear();
             if (pass) pass->OnResize(renderer, w, h);
             previousJitter = {};
         }
@@ -209,7 +356,18 @@ namespace {
             upload->WriteTexture(depth, 0, 0, depths.data(), width * sizeof(float));
             upload->Close();
             device->ExecuteCommandList(upload);
-            ExecuteGraphPass(renderer, *pass, color, motion, depth, 1.0f / 60.0f);
+            TestGraphTextures textures{};
+            textures.color = color;
+            textures.motion = motion;
+            textures.depth = depth;
+            ExecuteTaaGraph(
+                renderer,
+                graph,
+                *pass,
+                *geometry,
+                *motionProvider,
+                textures,
+                1.0f / 60.0f);
             const auto output = ReadTexture(device, color);
             double error = 0;
             for (uint32_t y = 4; y + 4 < height; ++y) {
@@ -238,6 +396,9 @@ namespace {
         IDevice* device;
         uint32_t width{}, height{};
         TextureHandle color, motion, depth;
+        RenderGraph graph{};
+        std::unique_ptr<TestGeometryProvider> geometry;
+        std::unique_ptr<TestMotionProvider> motionProvider;
         std::unique_ptr<TaaPass> pass;
         Math::Vector2 previousJitter{};
     };
@@ -245,16 +406,26 @@ namespace {
     bool TestSkyMotion(GraphicsRenderer& renderer)
     {
         auto device = renderer.GetDevice();
-        auto& resources = RenderResource::GetInstance();
         RenderResource::Create(device);
         renderer.ResizeRenderTexture(48, 32);
-        resources.OnResize(renderer, 48, 32);
         renderer.GetCamera().SetPosition(0, 0, 0);
         renderer.GetCamera().SetRotation(0, 0, 0);
         renderer.GetCamera().ReverseZ(false);
         bool passed = true;
         {
-            MotionVectorPass pass(renderer);
+            TestGeometryProvider geometry{};
+            MotionVectorPass pass(renderer, geometry);
+            RenderGraph graph{};
+            TextureHandle depth = device->CreateTexture(
+                TextureDesc()
+                    .SetWidth(48)
+                    .SetHeight(32)
+                    .SetFormat(Format::D32)
+                    .SetClearValue(Color{1, 0, 0, 0})
+                    .SetIsRenderTarget(true)
+                    .SetInitialState(ResourceStates::Common));
+            geometry.depth = depth;
+            geometry.normal = depth;
             Math::Vector2 previousJitter{};
             Math::Matrix4 previousViewProj = Math::Matrix4::Identity;
             for (int frame = 0; frame < 5; ++frame) {
@@ -262,32 +433,33 @@ namespace {
                 renderer.GetCamera().SetPosition(frame * 0.25f, frame * -0.125f, frame * 0.5f);
                 if (frame == 3) {
                     renderer.GetCamera().ReverseZ(true);
-                    // 深度约定变化时也更新快速清除元数据，不能用声明为 1 的资源清除为 0。
-                    auto depthDesc = resources.GetCommonTexture(CommonTextureSlot::Depth)->GetDesc();
-                    resources.SetCommonTexture(CommonTextureSlot::Depth,
-                        device->CreateTexture(depthDesc.SetClearValue(Color{0.f, 0.f, 0.f, 0.f})));
+                    depth = device->CreateTexture(
+                        TextureDesc()
+                            .SetWidth(48)
+                            .SetHeight(32)
+                            .SetFormat(Format::D32)
+                            .SetClearValue(Color{0.f, 0.f, 0.f, 0.f})
+                            .SetIsRenderTarget(true)
+                            .SetInitialState(ResourceStates::Common));
+                    geometry.depth = depth;
+                    geometry.normal = depth;
+                    graph.Clear();
                     pass.OnResize(renderer, 48, 32);
                 }
                 if (frame == 4) renderer.GetCamera().SetRotation(-0.05f, 0.1f, 0.f);
                 const float clearDepth = renderer.GetCamera().IsReversedZ() ? 0.f : 1.f;
                 auto clear = device->CreateCommandList();
                 clear->Open();
-                clear->ClearDepthStencilTexture(resources.GetCommonTexture(CommonTextureSlot::Depth),
+                clear->ClearDepthStencilTexture(depth,
                     AllSubresources, true, clearDepth, false, 0);
                 clear->Close();
                 device->ExecuteCommandList(clear);
-                ExecuteGraphPass(
-                    renderer,
-                    pass,
-                    resources.GetCommonTexture(CommonTextureSlot::Color),
-                    resources.GetCommonTexture(CommonTextureSlot::MotionVector),
-                    resources.GetCommonTexture(CommonTextureSlot::Depth),
-                    0.0f);
+                TextureHandle motion = ExecuteMotionGraph(renderer, graph, geometry, pass, 0.0f);
                 const auto jitter = TaaPass::GetJitterUV(renderer.GetCamera(), renderer.GetFrameIndex());
                 const auto expected = jitter - previousJitter;
                 const auto currentViewProj = renderer.GetCamera().GetViewMatrix() *
                     TaaPass::GetJitteredProjection(renderer.GetCamera(), renderer.GetFrameIndex());
-                const auto output = ReadTexture(device, resources.GetCommonTexture(CommonTextureSlot::MotionVector));
+                const auto output = ReadTexture(device, motion);
                 if (frame > 0) {
                     double maxErrorPixels = 0;
                     bool finiteAndQuantized = true;

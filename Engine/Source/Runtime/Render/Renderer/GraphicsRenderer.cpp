@@ -43,6 +43,7 @@ namespace DSM{
     GraphicsRenderer::~GraphicsRenderer()
     {
         m_RenderPipeline = nullptr;
+        m_FrameGraphOutput = {};
         m_ShaderCache = nullptr;
         m_Internal = nullptr;
     }
@@ -71,6 +72,7 @@ namespace DSM{
     void GraphicsRenderer::ResizeRenderTexture(uint32_t width, uint32_t height)
     {
         m_Internal->device->WaitForIdle();
+        m_FrameGraphOutput = {};
 
         const uint32_t clampedWidth = std::max(width, 1u);
         const uint32_t clampedHeight = std::max(height, 1u);
@@ -120,15 +122,17 @@ namespace DSM{
         if(InstrumentationTimer timer{"Begin Frame"}; BeginFrame()){
             timer.Stop();
             callback(beforeRender);
+            // 输出引用需要跨过 UI 提交和 Present；下一帧开始时才释放旧输出。
+            m_FrameGraphOutput = {};
             if(m_RenderPipeline != nullptr){
                 PROFILE_SCOPE("Render Scene");
-                m_RenderPipeline->Render(*this, deltaTime);
+                m_FrameGraphOutput = m_RenderPipeline->Render(*this, deltaTime);
             }
             m_Internal->BeginWindowUI();
             if(m_RenderPipeline != nullptr){
                 m_RenderPipeline->RenderUI(*this);
             }
-            m_Internal->RenderWindowUI();
+            m_Internal->RenderWindowUI(m_FrameGraphOutput.finalColorPhysical);
             callback(afterRender);
 
             callback(beforePresent);

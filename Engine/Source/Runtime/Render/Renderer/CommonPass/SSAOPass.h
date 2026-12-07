@@ -5,6 +5,7 @@
 #include "RenderResource.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 #include "TaaPass.h"
 
 namespace DSM {
@@ -20,11 +21,11 @@ namespace DSM {
         bool enable = true;
     };
 
-    class SSAOPass : public IRenderPass 
+    class SSAOPass
     {
     public:
-        SSAOPass(GraphicsRenderer& renderer)
-            : m_SSAOTex(RenderResource::GetInstance().GetCommonTexture(CommonTextureSlot::SSAO)) 
+        SSAOPass(GraphicsRenderer& renderer, const ISceneGeometryProvider& geometry)
+            : m_Geometry(geometry)
         {
             auto device = renderer.GetDevice();
 
@@ -86,29 +87,77 @@ namespace DSM {
 
         }
 
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "SSAOPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
-        }
+            const auto& frame = builder.GetFrame();
+            const uint32_t width = std::max(frame.viewportWidth / 2u, 1u);
+            const uint32_t height = std::max(frame.viewportHeight / 2u, 1u);
+            m_NormalHandle = m_Geometry.GetNormalHandle();
+            m_DepthHandle = m_Geometry.GetDepthHandle();
 
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            m_SSAOHandle = builder.FindTexture("SSAO");
-            m_NormalHandle = builder.FindTexture("Normal");
-            m_DepthHandle = builder.FindTexture("Depth");
-            m_NoiseHandle = builder.FindTexture("Noise");
+            m_SSAOHandle = builder.CreateTexture({
+                TextureDesc()
+                    .SetWidth(width)
+                    .SetHeight(height)
+                    .SetFormat(Format::R32_FLOAT)
+                    .SetInitialState(ResourceStates::UnorderedAccess)
+                    .SetIsUAV(true)
+                    .SetDebugName("FrameGraph.SSAO"),
+                "SSAO",
+                RGResourceKind::Transient,
+                ResourceStates::UnorderedAccess,
+                ResourceStates::Unknown });
+            m_SSAOTempHandle = builder.CreateTexture({
+                TextureDesc()
+                    .SetWidth(width)
+                    .SetHeight(height)
+                    .SetFormat(Format::R32_FLOAT)
+                    .SetInitialState(ResourceStates::UnorderedAccess)
+                    .SetIsUAV(true)
+                    .SetDebugName("FrameGraph.SSAOTemp"),
+                "SSAOTemp",
+                RGResourceKind::Transient,
+                ResourceStates::UnorderedAccess,
+                ResourceStates::Unknown });
+            m_NoiseHandle = builder.ImportTexture(
+                RenderResource::GetInstance().GetNoiseTexture(),
+                "SSAO.Noise",
+                ResourceStates::Common,
+                ResourceStates::Common);
+
             builder.Write(m_SSAOHandle, ResourceStates::UnorderedAccess);
-            builder.Read(m_NormalHandle, ResourceStates::ShaderResource);
-            builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
-            builder.Read(m_NoiseHandle, ResourceStates::ShaderResource);
+            builder.Write(m_SSAOTempHandle, ResourceStates::UnorderedAccess);
+            // Compute 队列使用 Common 作为只读状态，避免 PIXEL/NON_PIXEL
+            // 组合状态在 D3D12 Compute 列表中被过滤后与跟踪状态分叉。
+            builder.Read(m_NormalHandle, ResourceStates::Common);
+            builder.Read(m_DepthHandle, ResourceStates::Common);
+            builder.Read(m_NoiseHandle, ResourceStates::Common);
         }
 
-        void ExecutePass(RenderGraphContext& ctx) override
+        RGTextureHandle GetSSAOHandle() const noexcept { return m_SSAOHandle; }
+
+        void ExecutePass(RenderGraphContext& ctx)
         {
             auto& renderer = ctx.GetRenderer();
             auto& cmdList = ctx.GetCommandList();
+            cmdList.SetEnableAutomaticBarriers(false);
+            auto ssaoTexture = ctx.GetTexture(m_SSAOHandle);
+            auto tempTexture = ctx.GetTexture(m_SSAOTempHandle);
+            auto normalTexture = ctx.GetTexture(m_NormalHandle);
+            auto depthTexture = ctx.GetTexture(m_DepthHandle);
+            auto noiseTexture = ctx.GetTexture(m_NoiseHandle);
+            if (ssaoTexture == nullptr || tempTexture == nullptr
+                || normalTexture == nullptr || depthTexture == nullptr
+                || noiseTexture == nullptr) {
+                return;
+            }
+            EnsureBindings(
+                renderer.GetDevice(),
+                ssaoTexture,
+                tempTexture,
+                normalTexture,
+                depthTexture,
+                noiseTexture);
 
             if(sm_Settings.enable){
                 ShaderResource::SSAOConstants ssaoConstants{};
@@ -126,45 +175,62 @@ namespace DSM {
                 cmdList.SetComputeState(ComputeState()
                     .SetPipeline(m_SSAOPipeline)
                     .AddBindingSet(m_SSAOBindingSet));
-                auto groupX = Math::DivideByMultiple(m_SSAOTex->GetDesc().width, 16u);
-                auto groupY = Math::DivideByMultiple(m_SSAOTex->GetDesc().height, 16u);
+                auto groupX = Math::DivideByMultiple(ssaoTexture->GetDesc().width, 16u);
+                auto groupY = Math::DivideByMultiple(ssaoTexture->GetDesc().height, 16u);
                 cmdList.Dispatch(groupX, groupY, 1);
 
-                BlurSSAO(renderer, &cmdList);
+                BlurSSAO(renderer, &cmdList, ssaoTexture, tempTexture);
             }
             else if(m_PreEnable){
-                cmdList.ClearTextureFloat(m_SSAOTex, AllSubresources, Color{1,1,1,1});
+                cmdList.ClearTextureFloat(ssaoTexture, AllSubresources, Color{1,1,1,1});
             }
             m_PreEnable = sm_Settings.enable;
+            cmdList.SetEnableAutomaticBarriers(true);
         }
 
-        CommandQueueType GetQueueType() const noexcept override { return CommandQueueType::Compute; }
+        CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Compute; }
 
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
+        {
+            m_SSAOBindingSet = nullptr;
+            m_BlurToSSAOBindingSet = nullptr;
+            m_BlurToTmpBindingSet = nullptr;
+            m_BindingSetCache.clear();
+        }
+
+    private:
+        void EnsureBindings(
+            IDevice* device,
+            ITexture* ssao,
+            ITexture* temp,
+            ITexture* normal,
+            ITexture* depth,
+            ITexture* noise)
         {
             auto& renderRes = RenderResource::GetInstance();
-            auto device = renderer.GetDevice();
+            // SSAO 输入来自多帧瞬态池，按实际物理资源组合缓存三组 BindingSet。
+            const auto cached = std::find_if(
+                m_BindingSetCache.begin(),
+                m_BindingSetCache.end(),
+                [&](const BindingCacheEntry& entry) {
+                    return entry.ssao == ssao
+                        && entry.ssaoTemp == temp
+                        && entry.normal == normal
+                        && entry.depth == depth
+                        && entry.noise == noise;
+                });
+            if (cached != m_BindingSetCache.end()) {
+                m_SSAOBindingSet = cached->ssaoBindingSet;
+                m_BlurToSSAOBindingSet = cached->blurToSSAOBindingSet;
+                m_BlurToTmpBindingSet = cached->blurToTmpBindingSet;
+                return;
+            }
 
-            // 降分辨率生成
-            auto texDesc = TextureDesc()
-                .SetWidth(std::max(width / 2, 1u))
-                .SetHeight(std::max(height / 2, 1u))
-                .SetFormat(Format::R32_FLOAT)
-                .SetIsUAV(true)
-                .SetInitialState(ResourceStates::UnorderedAccess)
-                .SetKeepInitialState(true)
-                .SetDebugName("SSAO Texture");
-            m_SSAOTex = device->CreateTexture(texDesc);
-            m_TmpTexture = device->CreateTexture(texDesc);
-
-            auto& depthTex = renderRes.GetFramebuffer()->GetDesc().depthAttachment.texture;
-            auto& normalTex = renderRes.GetCommonTexture(CommonTextureSlot::Normal);
-            auto& noiseTex = renderRes.GetCommonTexture(CommonTextureSlot::Noise);
-            m_SSAOBindingSet = device->CreateBindingSet(BindingSetDesc()
-                .AddItem(BindingSetItem::Texture_UAV(0, m_SSAOTex))
-                .AddItem(BindingSetItem::Texture_SRV(0, normalTex))
-                .AddItem(BindingSetItem::Texture_SRV(1, depthTex))
-                .AddItem(BindingSetItem::Texture_SRV(2, noiseTex))
+            auto ssaoBindingSet = device->CreateBindingSet(BindingSetDesc()
+                .AddItem(BindingSetItem::Texture_UAV(0, ssao))
+                .AddItem(BindingSetItem::Texture_SRV(0, normal))
+                .AddItem(BindingSetItem::Texture_SRV(1, depth))
+                .AddItem(BindingSetItem::Texture_SRV(2, noise))
                 .AddItem(BindingSetItem::Sampler(size_t(SamplerSlot::PointWrap), renderRes.GetCommonSampler(SamplerSlot::PointWrap)))
                 .AddItem(BindingSetItem::Sampler(size_t(SamplerSlot::LinearBorder), renderRes.GetCommonSampler(SamplerSlot::LinearBorder)))
                 .AddItem(BindingSetItem::ConstantBuffer(0, m_SSAOConstants)),
@@ -172,22 +238,38 @@ namespace DSM {
 
             auto blurBindingSetDesc = BindingSetDesc()
                 .AddItem(BindingSetItem::ConstantBuffer(0, m_BlurConstants))
-                .AddItem(BindingSetItem::Texture_SRV(1, normalTex))
-                .AddItem(BindingSetItem::Texture_SRV(2, depthTex))
+                .AddItem(BindingSetItem::Texture_SRV(1, normal))
+                .AddItem(BindingSetItem::Texture_SRV(2, depth))
                 .AddItem(BindingSetItem::StructuredBuffer_SRV(3, m_BlurWeights))
                 .AddItem(BindingSetItem::Sampler(size_t(SamplerSlot::PointBorder), renderRes.GetCommonSampler(SamplerSlot::PointBorder)));
-            m_BlurToSSAOBindingSet = device->CreateBindingSet(BindingSetDesc(blurBindingSetDesc)
-                .AddItem(BindingSetItem::Texture_UAV(0, m_SSAOTex))
-                .AddItem(BindingSetItem::Texture_SRV(0, m_TmpTexture)),
+            auto blurToSSAOBindingSet = device->CreateBindingSet(BindingSetDesc(blurBindingSetDesc)
+                .AddItem(BindingSetItem::Texture_UAV(0, ssao))
+                .AddItem(BindingSetItem::Texture_SRV(0, temp)),
                 m_BlurBindingLayout);
-            m_BlurToTmpBindingSet = device->CreateBindingSet(BindingSetDesc(blurBindingSetDesc)
-                .AddItem(BindingSetItem::Texture_UAV(0, m_TmpTexture))
-                .AddItem(BindingSetItem::Texture_SRV(0, m_SSAOTex)),
+            auto blurToTmpBindingSet = device->CreateBindingSet(BindingSetDesc(blurBindingSetDesc)
+                .AddItem(BindingSetItem::Texture_UAV(0, temp))
+                .AddItem(BindingSetItem::Texture_SRV(0, ssao)),
                 m_BlurBindingLayout);
+
+            m_SSAOBindingSet = ssaoBindingSet;
+            m_BlurToSSAOBindingSet = blurToSSAOBindingSet;
+            m_BlurToTmpBindingSet = blurToTmpBindingSet;
+            m_BindingSetCache.push_back({
+                ssao,
+                temp,
+                normal,
+                depth,
+                noise,
+                ssaoBindingSet,
+                blurToSSAOBindingSet,
+                blurToTmpBindingSet });
         }
-    
-    private:
-        void BlurSSAO(GraphicsRenderer& renderer, ICommandList* cmdList)
+
+        void BlurSSAO(
+            GraphicsRenderer& renderer,
+            ICommandList* cmdList,
+            ITexture* ssao,
+            ITexture* temp)
         {
             if(sm_Settings.blurRadius < 1) 
                 return;
@@ -207,23 +289,23 @@ namespace DSM {
                 blurConstants.isHorizontal = true;
                 cmdList->WriteBuffer(m_BlurConstants, &blurConstants, sizeof(blurConstants));
                 
-                cmdList->SetTextureState(m_SSAOTex, AllSubresources, ResourceStates::ShaderResource);
-                cmdList->SetTextureState(m_TmpTexture, AllSubresources, ResourceStates::UnorderedAccess);
+                cmdList->SetTextureState(ssao, AllSubresources, ResourceStates::Common);
+                cmdList->SetTextureState(temp, AllSubresources, ResourceStates::UnorderedAccess);
                 cmdList->SetComputeState(ComputeState()
                     .SetPipeline(m_BlurPipeline)
                     .AddBindingSet(m_BlurToTmpBindingSet));
-                uint32_t groupX = Math::Align(m_TmpTexture->GetDesc().width, sm_ThreadSize) / sm_ThreadSize;
-                cmdList->Dispatch(groupX, m_TmpTexture->GetDesc().height, 1);
+                uint32_t groupX = Math::Align(temp->GetDesc().width, sm_ThreadSize) / sm_ThreadSize;
+                cmdList->Dispatch(groupX, temp->GetDesc().height, 1);
 
                 blurConstants.isHorizontal = false;
                 cmdList->WriteBuffer(m_BlurConstants, &blurConstants, sizeof(blurConstants));
-                cmdList->SetTextureState(m_TmpTexture, AllSubresources, ResourceStates::ShaderResource);
-                cmdList->SetTextureState(m_SSAOTex, AllSubresources, ResourceStates::UnorderedAccess);
+                cmdList->SetTextureState(temp, AllSubresources, ResourceStates::Common);
+                cmdList->SetTextureState(ssao, AllSubresources, ResourceStates::UnorderedAccess);
                 cmdList->SetComputeState(ComputeState()
                     .SetPipeline(m_BlurPipeline)
                     .AddBindingSet(m_BlurToSSAOBindingSet));
-                groupX = Math::Align(m_TmpTexture->GetDesc().height, sm_ThreadSize) / sm_ThreadSize;
-                cmdList->Dispatch(groupX, m_SSAOTex->GetDesc().width, 1);
+                groupX = Math::Align(temp->GetDesc().height, sm_ThreadSize) / sm_ThreadSize;
+                cmdList->Dispatch(groupX, ssao->GetDesc().width, 1);
             }
         }
 
@@ -262,9 +344,6 @@ namespace DSM {
     private:
         inline static constexpr uint32_t sm_ThreadSize = 256;
 
-        TextureHandle& m_SSAOTex;
-        TextureHandle m_TmpTexture{};
-
         BufferHandle m_SSAOConstants;
         BufferHandle m_BlurConstants;
         BufferHandle m_BlurWeights;
@@ -282,10 +361,25 @@ namespace DSM {
         bool m_PreEnable = true;
         uint32_t m_PreBlurRadius = 0;
 
+        const ISceneGeometryProvider& m_Geometry;
         RGTextureHandle m_SSAOHandle{};
+        RGTextureHandle m_SSAOTempHandle{};
         RGTextureHandle m_NormalHandle{};
         RGTextureHandle m_DepthHandle{};
         RGTextureHandle m_NoiseHandle{};
+
+        struct BindingCacheEntry
+        {
+            ITexture* ssao = nullptr;
+            ITexture* ssaoTemp = nullptr;
+            ITexture* normal = nullptr;
+            ITexture* depth = nullptr;
+            ITexture* noise = nullptr;
+            BindingSetHandle ssaoBindingSet{};
+            BindingSetHandle blurToSSAOBindingSet{};
+            BindingSetHandle blurToTmpBindingSet{};
+        };
+        std::vector<BindingCacheEntry> m_BindingSetCache{};
     };
 
 } // namespace DSM

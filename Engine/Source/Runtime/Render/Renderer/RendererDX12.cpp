@@ -172,10 +172,13 @@ namespace DSM{
         m_WindowUI->OnGUI();
     }
 
-    void RendererDX12::RenderWindowUI()
+    void RendererDX12::RenderWindowUI(ITexture* finalColor)
     {
         if(m_WindowUI == nullptr) 
             return;
+        if(finalColor == nullptr) {
+            return;
+        }
 
         auto backDevice = Utility::CheckedCast<D3D12::IDevice*>(device.Get());
         // 由于描述符堆会会重新创建
@@ -208,7 +211,8 @@ namespace DSM{
         auto heap = s_DescriptorHeap->GetShaderVisibleHeap();
         nativeList->SetDescriptorHeaps(1, &heap);
 
-        cmdList->SetTextureState(colorTex, AllSubresources, ResourceStates::ShaderResource);
+        // 图输出在图尾通常是 Common，交给 ImGui 前统一切到 SRV。
+        cmdList->SetTextureState(finalColor, AllSubresources, ResourceStates::ShaderResource);
         cmdList->CommitBarriers();
 
 		ImGui::Render();

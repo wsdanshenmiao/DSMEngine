@@ -25,7 +25,7 @@ namespace DSM{
         void DestroyWindowUI() override;
 
         void BeginWindowUI() override;
-        void RenderWindowUI() override;
+        void RenderWindowUI(ITexture* finalColor) override;
 
         void OnEvent(Event& event) override;
 

@@ -4,6 +4,9 @@
 **创建日期**: 2026-11-12
 **作者**: WorkBuddy
 
+> 2026-12-06 更新：RenderGraph Pass 已改为回调注册，`IRenderPass` 和
+> `IRenderGraphPass` 已删除。下文涉及这两个接口的内容属于历史迁移记录。
+
 ## 摘要 (Summary)
 
 把当前引擎从"每个 pass 自己编译 shader、自己建 PSO、自己提交 command list、资源靠全局单例槽位、材质内嵌在场景 JSON、资产全同步加载"的状态，演进到"统一的 shader 编译缓存 + 帧图调度 + 资产句柄与异步加载 + 材质资产化"。

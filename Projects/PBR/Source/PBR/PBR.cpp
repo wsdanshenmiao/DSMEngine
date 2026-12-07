@@ -14,16 +14,24 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <numeric>
 #include <string_view>
+#include <vector>
 
 #include <d3d12.h>
 
 using namespace DSM;
 
 namespace {
+    struct RgTestResources
+    {
+        RGTextureHandle kept{};
+    };
+
     std::filesystem::path ResolveProjectArgument(const std::filesystem::path& projectPath)
     {
         if (projectPath.empty() || projectPath.is_absolute()) {
@@ -50,58 +58,65 @@ namespace {
     // ---- RenderGraph culling 双向测试用的最小 pass ----
     // 死 pass：写出命名 transient 但无人读，预期被 Compile 剔除。
     // 若剔除失效，ExecutePass 会触发断言，而不是静默通过。
-    class RgTestDeadPass final : public IRenderPass
+    class RgTestDeadPass final
     {
     public:
-        uint64_t Render(GraphicsRenderer&, float) override { return 0; }
-        void Setup(RenderGraphBuilder& builder) override
+        void Setup(RenderGraphBuilder& builder)
         {
             const auto handle = builder.CreateTexture(
-                TextureDesc().SetWidth(16).SetHeight(16)
-                    .SetFormat(Format::RGBA8_UNORM)
-                    .SetIsRenderTarget(true)
-                    .SetDebugName("RGTest.Dead"),
-                "RGTest.Dead");
+                { TextureDesc().SetWidth(16).SetHeight(16)
+                        .SetFormat(Format::RGBA8_UNORM)
+                        .SetIsRenderTarget(true)
+                        .SetDebugName("RGTest.Dead"),
+                    "RGTest.Dead",
+                    RGResourceKind::Transient,
+                    ResourceStates::RenderTarget,
+                    ResourceStates::Unknown });
             builder.Write(handle, ResourceStates::RenderTarget);
         }
-        void ExecutePass(RenderGraphContext&) override
+        void ExecutePass(RenderGraphContext&)
         {
             DSM_CORE_ASSERT(false, "culling 失效：本该被剔除的 RgTestDeadPass 被执行");
         }
-        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) override {}
+        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) {}
     };
 
     // 对照组写者：写出的资源被 RgTestReaderPass 读取，预期两者都存活。
-    class RgTestKeptWriterPass final : public IRenderPass
+    class RgTestKeptWriterPass final
     {
     public:
-        uint64_t Render(GraphicsRenderer&, float) override { return 0; }
-        void Setup(RenderGraphBuilder& builder) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            m_Handle = builder.CreateNamedTexture("RGTest.Kept",
-                TextureDesc().SetWidth(16).SetHeight(16)
-                    .SetFormat(Format::RGBA8_UNORM)
-                    .SetIsRenderTarget(true)
-                    .SetDebugName("RGTest.Kept"));
+            auto& resources = builder.GetBlackboard().Create<RgTestResources>();
+            m_Handle = builder.CreateTexture(
+                { TextureDesc().SetWidth(16).SetHeight(16)
+                        .SetFormat(Format::RGBA8_UNORM)
+                        .SetIsRenderTarget(true)
+                        .SetDebugName("RGTest.Kept"),
+                    "RGTest.Kept",
+                    RGResourceKind::Transient,
+                    ResourceStates::RenderTarget,
+                    ResourceStates::Unknown });
+            resources.kept = m_Handle;
             builder.Write(m_Handle, ResourceStates::RenderTarget);
         }
-        void ExecutePass(RenderGraphContext&) override {}
-        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) override {}
+        void ExecutePass(RenderGraphContext&) {}
+        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) {}
     private:
         RGTextureHandle m_Handle{};
     };
 
-    class RgTestReaderPass final : public IRenderPass
+    class RgTestReaderPass final
     {
     public:
-        uint64_t Render(GraphicsRenderer&, float) override { return 0; }
-        void Setup(RenderGraphBuilder& builder) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            m_Handle = builder.FindTexture("RGTest.Kept");
+            m_Handle = builder.GetBlackboard().GetChecked<RgTestResources>().kept;
             builder.Read(m_Handle, ResourceStates::ShaderResource);
+            builder.NeverCull();
         }
-        void ExecutePass(RenderGraphContext&) override {}
-        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) override {}
+        void ExecutePass(RenderGraphContext&) {}
+        void OnResize(GraphicsRenderer&, uint32_t, uint32_t) {}
     private:
         RGTextureHandle m_Handle{};
     };
@@ -115,6 +130,12 @@ int main(int argc, char** argv)
     bool debugCallbackProbe = false;
     bool deferredPipeline = false;
     bool smokeFrameTiming = false;
+    // 性能基准默认不写 Instrumentor；需要 CPU trace 时显式传 --profile。
+    bool enableProfiling = false;
+    // 以下开关用于隔离 TAA/后处理/阴影成本，不作为正常画质配置。
+    bool disableTaa = false;
+    bool disablePostEffects = false;
+    bool lowShadows = false;
     bool rgCullingTest = false;
     bool validateRuntime = false;
     int smokeFrames = 0;
@@ -138,6 +159,21 @@ int main(int argc, char** argv)
         else if (argument == "--smoke-timing") {
             smokeFrameTiming = true;
         }
+        else if (argument == "--no-profiling") {
+            enableProfiling = false;
+        }
+        else if (argument == "--profile") {
+            enableProfiling = true;
+        }
+        else if (argument == "--no-taa") {
+            disableTaa = true;
+        }
+        else if (argument == "--no-post-effects") {
+            disablePostEffects = true;
+        }
+        else if (argument == "--low-shadows") {
+            lowShadows = true;
+        }
         else if (argument == "--deferred") {
             deferredPipeline = true;
         }
@@ -159,6 +195,19 @@ int main(int argc, char** argv)
     if (debugCallbackProbe && !debugLayer) {
         std::fprintf(stderr, "--debug-callback-probe 需要同时启用 --debug-layer\n");
         return 2;
+    }
+    if (disableTaa) {
+        auto settings = TaaPass::GetSettings();
+        settings.enable = false;
+        TaaPass::SetSettings(settings);
+    }
+    if (disablePostEffects) {
+        PostEffectManager::sm_Enable = false;
+    }
+    if (lowShadows) {
+        Shadows::sm_Setting.directionalSetting.size = ShadowSetting::MapSize::_512;
+        Shadows::sm_Setting.directionalSetting.cascadeCount = 1;
+        Shadows::sm_Setting.otherSetting.size = ShadowSetting::MapSize::_256;
     }
 
     // 项目根先于引擎启动就位（与 RayTracing 的 RestirDI 启动顺序一致）：
@@ -205,9 +254,8 @@ int main(int argc, char** argv)
         engine.ShutDownEngine();
         return 3;
     }
-    // profile 输出落到项目 Saved/Profiling（对齐 UE：运行期输出归项目 Saved）。
-    // 无项目运行（项目门尚未选择项目）时不开 session，避免写到进程工作目录。
-    if (Project::GetInstance().IsProjectOpen()) {
+    // profiler 采用显式 opt-in；Instrumentor 每个事件都会 flush，默认开启会显著污染帧时间。
+    if (Project::GetInstance().IsProjectOpen() && enableProfiling) {
         const auto profilingDir = Project::GetInstance().GetSavedDirectory() / "Profiling";
         std::error_code ec;
         std::filesystem::create_directories(profilingDir, ec);
@@ -336,8 +384,14 @@ int main(int argc, char** argv)
                 }
             }
             auto frameStart = std::chrono::steady_clock::now();
+            std::vector<double> frameTimeSamples{};
+            frameTimeSamples.reserve(smokeFrames);
             for (int frame = 0; frame < smokeFrames; ++frame) {
+                const auto frameBegin = std::chrono::steady_clock::now();
                 if (!editor.RunFrame()) break;
+                const auto frameEnd = std::chrono::steady_clock::now();
+                frameTimeSamples.push_back(
+                    std::chrono::duration<double, std::milli>(frameEnd - frameBegin).count());
                 ++renderedFrames;
                 if (smokeFrameTiming && (frame + 1) % 20 == 0) {
                     const auto now = std::chrono::steady_clock::now();
@@ -347,7 +401,34 @@ int main(int argc, char** argv)
                     frameStart = now;
                 }
             }
+            if (smokeFrameTiming && frameTimeSamples.size() > 20) {
+                // 首帧包含 PSO/描述符创建，使用排除预热帧后的 P50/P90 作稳定指标。
+                auto begin = frameTimeSamples.begin() + 20;
+                std::vector<double> steadySamples{ begin, frameTimeSamples.end() };
+                std::sort(steadySamples.begin(), steadySamples.end());
+                const size_t count = steadySamples.size();
+                const double average =
+                    std::accumulate(steadySamples.begin(), steadySamples.end(), 0.0)
+                    / double(count);
+                const double p50 = steadySamples[(count - 1) / 2];
+                const double p90 = steadySamples[size_t(double(count - 1) * 0.9)];
+                std::fprintf(
+                    stdout,
+                    "smoke 稳态：平均 %.2f ms，P50 %.2f ms，P90 %.2f ms（排除前 20 帧）\n",
+                    average,
+                    p50,
+                    p90);
+            }
             renderer->GetDevice()->WaitForIdle();
+
+            const auto& frameOutput = renderer->GetFrameGraphOutput();
+            if (!frameOutput.Valid()
+                || frameOutput.viewportWidth != static_cast<uint32_t>(renderer->GetCamera().GetViewPort().Width())
+                || frameOutput.viewportHeight != static_cast<uint32_t>(renderer->GetCamera().GetViewPort().Height())) {
+                std::fprintf(stderr, "smoke 渲染失败: RenderGraph 没有返回有效最终颜色\n");
+                engine.ShutDownEngine();
+                return 10;
+            }
 
             if (debugLayer) {
                 const uint64_t renderErrors =

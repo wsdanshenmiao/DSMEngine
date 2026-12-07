@@ -6,14 +6,15 @@
 #include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 #include "TaaPass.h"
 
 namespace DSM {
-    class SkyboxPass : public IRenderPass {
+    class SkyboxPass {
     public:
-        SkyboxPass(GraphicsRenderer& renderer)
+        explicit SkyboxPass(GraphicsRenderer& renderer, const ISceneGeometryProvider& geometry)
+            : m_Geometry(geometry)
         {
-            auto& renderRes = RenderResource::GetInstance();
             auto device = renderer.GetDevice();
 
             m_SkyboxCB = device->CreateBuffer(BufferDesc()
@@ -47,61 +48,56 @@ namespace DSM {
             cmdList->Close();
             device->ExecuteCommandList(cmdList);
 
-            // 创建绑定集
-            auto bindingLayout = device->CreateBindingLayout(BindingLayoutDesc()
+            // 绑定布局长期稳定；实际 BindingSet 在 Execute 中按图解析后的纹理创建。
+            m_BindingLayout = device->CreateBindingLayout(BindingLayoutDesc()
                 .AddItem(BindingLayoutItem().VolatileConstantBuffer(0))
                 .AddItem(BindingLayoutItem().Texture_SRV(0))
                 .AddItem(BindingLayoutItem().Sampler(uint32_t(SamplerSlot::AnisoWrap))));
-            m_BindingSet = device->CreateBindingSet(BindingSetDesc()
-                .AddItem(BindingSetItem().ConstantBuffer(0, m_SkyboxCB))
-                .AddItem(BindingSetItem().Texture_SRV(0, m_SkyboxTexture))
-                .AddItem(BindingSetItem().Sampler(uint32_t(SamplerSlot::AnisoWrap), renderRes.GetCommonSampler(SamplerSlot::AnisoWrap))), 
-                bindingLayout);
 
             // 编译 Shader
-            auto vs = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
+            m_VertexShader = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
                 .SetType(ShaderType::Vertex)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint("SkyboxVS")
                 .SetFilename("/EngineShaders/Common/Passes/SkyboxPass.hlsl"));
-            auto ps = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
+            m_PixelShader = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
                 .SetType(ShaderType::Pixel)
                 .SetMode(ShaderMode::SM_6_6)
                 .SetEnterPoint("SkyboxPS")
                 .SetFilename("/EngineShaders/Common/Passes/SkyboxPass.hlsl"));
-
-            auto cmpFunc = renderer.GetCamera().IsReversedZ() ? 
-                ComparisonFunc::GreaterOrEqual : ComparisonFunc::LessOrEqual;
-            auto pipelineDesc = GraphicsPipelineDesc()
-                .AddBindingLayout(bindingLayout, 0)
-                .SetRenderState(RenderState()
-                    .SetDepthStencilState(DepthStencilState()
-                        .SetDepthWriteEnable(false)
-                        .SetDepthFunc(cmpFunc)))
-                .SetVertexShader(vs)
-                .SetPixelShader(ps);
-            m_Pipeline = device->CreateGraphicsPipeline(pipelineDesc, renderRes.GetFramebuffer());
+            m_ReversedZ = renderer.GetCamera().IsReversedZ();
         }
 
-        uint64_t Render(DSM::GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "SkyboxPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
+            m_ColorHandle = builder.GetFinalOutput();
+            m_DepthHandle = m_Geometry.GetDepthHandle();
+            m_SkyboxGraphTexture = builder.ImportTexture(
+                m_SkyboxTexture,
+                "Skybox.Cube",
+                ResourceStates::Common,
+                ResourceStates::Common);
+            RGRenderTargetInfo targets{};
+            targets.AddColor(RGRenderTargetBinding{}
+                .SetTexture(m_ColorHandle)
+                .SetLoad(true));
+            targets.SetDepth(m_DepthHandle, AllSubresources, true);
+            builder.SetRenderTargets(targets);
+            builder.Read(m_SkyboxGraphTexture, ResourceStates::Common);
         }
 
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            m_ColorHandle = builder.FindTexture("Color");
-            m_DepthHandle = builder.FindTexture("Depth");
-            builder.Write(m_ColorHandle, ResourceStates::RenderTarget);
-            builder.Write(m_DepthHandle, ResourceStates::DepthWrite);
-        }
-
-        void ExecutePass(RenderGraphContext& ctx) override
+        void ExecutePass(RenderGraphContext& ctx)
         {
             auto& renderer = ctx.GetRenderer();
             auto& cmdList = ctx.GetCommandList();
+            auto fb = ctx.GetFramebuffer();
+            auto skyboxTexture = ctx.GetTexture(m_SkyboxGraphTexture);
+            if (fb == nullptr || skyboxTexture == nullptr) {
+                return;
+            }
+            auto device = renderer.GetDevice();
+            EnsureBindingSet(device, skyboxTexture);
+            EnsurePipeline(device, fb);
 
             ShaderResource::SkyboxConstants skyboxConstants{};
             skyboxConstants.isReversedZ = renderer.GetCamera().IsReversedZ();
@@ -113,24 +109,70 @@ namespace DSM {
 
             GraphicsState graphicsState = GraphicsState()
                 .SetPipeline(m_Pipeline)
-                .SetFramebuffer(RenderResource::GetInstance().GetFramebuffer())
+                .SetFramebuffer(fb)
                 .SetViewport(ViewportState().AddViewportAndScissorRect(renderer.GetCamera().GetViewPort()))
                 .AddBindingSet(m_BindingSet, 0);
             cmdList.SetGraphicsState(graphicsState);
 
             cmdList.Draw(DrawArguments().SetVertexCount(3));
         }
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override {}
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
+        {
+            m_ReversedZ = renderer.GetCamera().IsReversedZ();
+            m_Pipeline = nullptr;
+        }
 
     private:
+        void EnsureBindingSet(IDevice* device, ITexture* skyboxTexture)
+        {
+            if (m_BindingSet != nullptr && m_CachedSkyboxTexture == skyboxTexture) {
+                return;
+            }
+            auto& renderRes = RenderResource::GetInstance();
+            m_BindingSet = device->CreateBindingSet(BindingSetDesc()
+                .AddItem(BindingSetItem().ConstantBuffer(0, m_SkyboxCB))
+                .AddItem(BindingSetItem().Texture_SRV(0, skyboxTexture))
+                .AddItem(BindingSetItem().Sampler(
+                    uint32_t(SamplerSlot::AnisoWrap),
+                    renderRes.GetCommonSampler(SamplerSlot::AnisoWrap))),
+                m_BindingLayout);
+            m_CachedSkyboxTexture = skyboxTexture;
+        }
+
+        void EnsurePipeline(IDevice* device, IFramebuffer* framebuffer)
+        {
+            if (m_Pipeline != nullptr) {
+                return;
+            }
+            const auto cmpFunc = m_ReversedZ
+                ? ComparisonFunc::GreaterOrEqual
+                : ComparisonFunc::LessOrEqual;
+            m_Pipeline = device->CreateGraphicsPipeline(GraphicsPipelineDesc()
+                .AddBindingLayout(m_BindingLayout, 0)
+                .SetRenderState(RenderState()
+                    .SetDepthStencilState(DepthStencilState()
+                        .SetDepthWriteEnable(false)
+                        .SetDepthFunc(cmpFunc)))
+                .SetVertexShader(m_VertexShader)
+                .SetPixelShader(m_PixelShader),
+                framebuffer);
+        }
+
+        const ISceneGeometryProvider& m_Geometry;
         TextureHandle m_SkyboxTexture;
         BufferHandle m_SkyboxCB;
+        BindingLayoutHandle m_BindingLayout;
+        ShaderHandle m_VertexShader;
+        ShaderHandle m_PixelShader;
         GraphicsPipelineHandle m_Pipeline;
 
         BindingSetHandle m_BindingSet;
+        ITexture* m_CachedSkyboxTexture = nullptr;
 
         RGTextureHandle m_ColorHandle{};
         RGTextureHandle m_DepthHandle{};
+        RGTextureHandle m_SkyboxGraphTexture{};
+        bool m_ReversedZ = false;
     };
 } // namespace DSM
 

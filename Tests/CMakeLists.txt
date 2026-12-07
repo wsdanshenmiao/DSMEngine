@@ -39,3 +39,23 @@ target_include_directories(ShaderCacheTests PRIVATE
 target_link_libraries(ShaderCacheTests PRIVATE DSMEngine)
 set_target_properties(ShaderCacheTests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/shader-cache/$<CONFIG>")
+
+add_executable(RenderGraphCompilerTests RenderGraph/RenderGraphCompilerTests.cpp)
+target_compile_features(RenderGraphCompilerTests PRIVATE cxx_std_23)
+target_compile_options(RenderGraphCompilerTests PRIVATE /utf-8)
+target_include_directories(RenderGraphCompilerTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/Source"
+    "${CMAKE_SOURCE_DIR}/Engine")
+target_link_libraries(RenderGraphCompilerTests PRIVATE DSMEngine)
+set_target_properties(RenderGraphCompilerTests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/render-graph/$<CONFIG>")
+
+add_executable(RenderGraphTests RenderGraph/RenderGraphTests.cpp)
+target_compile_features(RenderGraphTests PRIVATE cxx_std_23)
+target_compile_options(RenderGraphTests PRIVATE /utf-8)
+target_include_directories(RenderGraphTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/Source"
+    "${CMAKE_SOURCE_DIR}/Engine")
+target_link_libraries(RenderGraphTests PRIVATE DSMEngine)
+set_target_properties(RenderGraphTests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/render-graph/$<CONFIG>")

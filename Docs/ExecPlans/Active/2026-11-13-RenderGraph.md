@@ -1,454 +1,1339 @@
-# RenderGraph 实现设计（重做 P2 核心）
+# RenderGraph V2 两部分实施计划
 
-日期：2026-11-13
-状态：active（RG-0 至 RG-3 已落地，RG-4 资源所有权迁移未完成）
-关联：本计划替代 `2026-11-12-RenderAndContentPipeline.md` 的 P2 章节第 6 步及以后的内容。
-该文档 P2 的第 1–5 步已交付（FrameContext、队列分段执行、删 fence 表），但那是**编排层**，
-不含本文档定义的任何核心能力。本文档是欠账部分的完整设计。
+日期：2026-11-13 初版，2026-12-02 拆分为两部分
+状态：active
+关联分析：[UE 5.7.4 RenderGraph（RDG）实现分析](../../Knowledge/UE57RenderGraphImplementationAnalysis.md)
 
-## 0. 背景：当前实现缺什么
+> 2026-12-06 更新：Pass 注册已统一为 `RenderGraph::AddPass(name, queue, flags, setup, execute)`
+> 回调 API，`IRenderGraphPass` 和 `IRenderPass` 已删除。下文出现这两个历史接口的段落是
+> 演进过程记录，以 [Lambda Pass API 计划](../Completed/2026-12-06-RenderGraphLambdaPassApi.md)
+> 为准。
 
-现有 `Engine/Source/Runtime/Render/Renderer/RenderGraph.{h,cpp}` 的实质：
-`vector<unique_ptr<IRenderPass>>` + 顺序遍历 + 队列切换处插 fence wait。
-没有资源模型，pass 之间通过 `RenderResource::GetCommonTexture(slot)` 单例隐式耦合，
-屏障手写在各 pass 内部。
+## 摘要 (Summary)
 
-对照工业界 FrameGraph（Frostbite）/ RDG（UE5），缺失的核心能力：
+本计划分为两个顺序执行的交付部分：
 
-| 能力 | 现状 | 本文档对应章节 |
+1. **第一部分：RenderGraph 完整实现**
+   - 在没有 Forward/Deferred 消费者约束的前提下完成 RenderGraph V2。
+   - 实现 Texture/Buffer、Imported/Transient/Persistent/Extracted、资源版本、依赖剔除、
+     生命周期、Framebuffer、Barrier、Command Batch、资源池和图输出。
+   - 使用独立图测试证明核心正确，不要求当前 Forward/Deferred 管线已迁移。
+
+2. **第二部分：基于 RenderGraph 改造 Forward/Deferred**
+   - 以第一部分冻结的 API 为唯一资源与执行入口。
+   - 重写公共 Pass、Forward 管线和 Deferred 管线。
+   - 将最终颜色交给 Renderer/UI。
+   - 删除 `CommonTextureSlot`、公共 Framebuffer、旧 Pass 路径和所有双轨制残留。
+
+阶段门禁：
+
+```text
+Part A 完成并通过核心验收
+  -> 冻结 RenderGraph V2 API
+  -> Part B 开始
+  -> 删除旧管线资源路径
+  -> 全管线视觉和结构验收
+```
+
+Part A 不允许为了适配当前 Forward/Deferred 而保留资源设计缺陷。Part B 不允许绕开
+RenderGraph 临时恢复公共纹理、公共 Framebuffer 或 Pass 自提交。
+
+## 背景 (Context)
+
+### 改造前状态（2026-12-02 审计）
+
+当前 RenderGraph 已有三阶段外壳、读写声明、简单剔除、队列切换和 Debug Layer，但真实渲染
+仍有第二套资源系统：
+
+- `RenderResource::CommonTextureSlot` 持有 Color、Depth、GBuffer、SSAO、ShadowMap 等。
+- Pass 通过 `RenderResource::GetCommonTexture` 直接取得纹理。
+- Framebuffer 和 BindingSet 在 `OnResize` 中绑定旧资源。
+- `ShadowsPass` 和 `PostEffectManager` 自己提交 Command List。
+- Graph 只导入真实管线纹理，没有管理物理生命周期。
+- 每个 Pass 独立提交 Command List。
+
+2026-12-02 审计，范围为 `Engine/Source/Runtime/Render/Renderer/**/*.h,*.cpp`：
+
+| 项目 | 数量 |
+|---|---:|
+| `GetCommonTexture` | 47 |
+| `RenderResource::GetInstance` | 38 |
+| `SetTextureState` | 21 |
+| `UseGraphPath` | 2 |
+| `SetExitState` | 1 |
+
+### 拆分原因
+
+如果把 RenderGraph 核心实现和两条管线改造混在同一阶段：
+
+- 图 API 会被现有 Pass 形状和历史资源接口反向约束。
+- Culling、生命周期和 Barrier 的错误会与 Pass 迁移错误混在一起。
+- 无法判断失败来自图核心还是某个管线 Pass。
+- 会出现长期双轨和大量临时兼容代码。
+
+拆分后：
+
+- Part A 可以用独立测试图验证完整能力。
+- Part B 只消费已验证的图 API，并集中处理管线行为和画面回归。
+- 旧 `CommonTextureSlot` 在 Part A 可以暂时存在，因为旧 Forward/Deferred 仍要运行；它必须在
+  Part B 完成时删除。
+
+### 允许的破坏性改动
+
+- 删除 `CommonTextureSlot`。
+- 删除 `RenderResource::GetCommonTexture` 和 `SetCommonTexture`。
+- 删除 `RenderResource` 中公共纹理和公共 Framebuffer 的职责。
+- 删除 `IRenderPass::Render` 和 Pass `OnResize` 的帧资源管理语义。
+- 重写所有共享、Forward 和 Deferred Pass。
+- 重写 Shadows 和 PostEffect 的提交契约。
+- 重写 Renderer 与渲染管线之间的最终颜色交接。
+- 将 `RenderResource` 重命名或拆分为 `SceneRenderResources`。
+- 删除没有价值的旧 fallback。
+
+### 明确不做
+
+第一部分不做：
+
+- Forward/Deferred Pass 改造。
+- 删除 `CommonTextureSlot`。
+- UI 最终颜色迁移。
+
+第二部分暂时不做：
+
+- `ID3D12Heap` 级 placed resource alias。
+- Async Compute 自动 Fork/Join。
+- 多线程并行录制。
+- D3D12 Render Pass 自动合并。
+- Vulkan 或跨后端抽象。
+
+## 两部分交付边界
+
+| 项目 | Part A：RenderGraph 完整实现 | Part B：Forward/Deferred 改造 |
 |---|---|---|
-| 三阶段 Setup/Compile/Execute | 只有 Execute | §3 |
-| RenderGraphBuilder（声明读写） | 无 | §3.2 |
-| 图结构（资源为边、pass 为节点） | 线性数组 | §2、§3.3 |
-| Pass 剔除（culling） | 无 | §3.4 |
-| Transient 资源池 / 复用 | 全部常驻，`RenderResource` 统一创建 | §3.6 |
-| 屏障自动推导 | 手写在 10+ 个 pass 内 | §3.7 |
+| 主要目录 | `Render/RenderGraph/`、`Tests/` | `Render/Renderer/`、`CommonPass/`、Renderer 接口 |
+| 输入契约 | FrameContext、D3D12 Device | Part A 冻结的图 API |
+| 输出契约 | 独立图测试和 `FrameGraphOutput` | 两条真实管线画面 |
+| 资源所有权 | Graph 核心具备完整资源调度能力 | 真实管线资源全部交给 Graph |
+| Pass | 只实现测试 Pass | 重写共享、Forward、Deferred Pass |
+| 旧资源系统 | 可暂时保留以运行旧管线 | 必须删除 |
+| 验收 | 图编译、执行、输出、Debug Layer | 双管线画面、结构零残留 |
 
-## 1. 目标与完成判据
+## 目标架构
 
-**目标**：pass 只声明「读什么、写什么、用什么队列」，资源的创建、复用、状态转换、
-生命周期、pass 存活性全部由 RenderGraph 推导。
+### Part A：RenderGraph 核心
 
-**总判据**（全部满足才算完成，不允许收窄后标完成）：
-
-1. `RenderResource::GetCommonTexture` / `CommonTextureSlot` 在 pass 代码中的调用点为 0
-   （`grep -rn "GetCommonTexture" Engine/Source/Runtime/Render/Renderer --include="*.h" --include="*.cpp" | grep -v RenderResource` 为空）。
-2. 每个 pass 的读写通过 `RenderGraphBuilder` 声明，图可按引用计数剔除无消费者 pass
-   （有自动化测试证明剔除发生，见 §6 RG-1 判据）。
-3. 帧内 transient 纹理由池分配，`ITexture::Create` 每帧调用次数显著下降（有统计对比）。
-4. pass 间的手写 `SetTextureState` 全部删除，屏障由 graph 按声明推导；
-   双管线 smoke + debug layer（**含 info queue 回调**）零 ERROR 消息。
-5. 双管线（Forward / Deferred）功能不回退，画面由用户同机位确认。
-
-## 2. 资源模型
-
-### 2.1 三类资源
-
-| 类别 | 含义 | 例 | 生命周期 |
-|---|---|---|---|
-| transient | 帧内创建、帧内消费 | Normal、SSAO、后处理中间纹理 | [firstUse, lastUse]，帧内 |
-| persistent | 跨帧存活，内容跨帧有效 | TAA history、阴影贴图缓存 | 跨帧，resize 时重建 |
-| imported | 由外部创建，graph 只引用 | backbuffer、上传完毕的贴图 | 外部管理 |
-
-现状的 `CommonTextureSlot` 共 10 项：Color / Depth / Normal / Noise / SSAO /
-DirectionalShadowMap / OtherShadowMap / MotionVector / AlbedoMetallic / MaterialAttributes。
-收编映射：Normal、SSAO、MotionVector、AlbedoMetallic、MaterialAttributes → transient；
-Color、Depth → transient（每帧全尺寸重建无损失，且可被池化）；
-Noise → imported（加载后不变）；阴影贴图 → transient（每帧重渲）；
-TAA 的 `m_HistoryColorTex`（现为 TaaPass 成员）→ persistent，收归 graph 持有，
-pass 通过句柄引用。
-
-### 2.2 句柄
-
-```cpp
-struct RGTextureHandle { uint32_t id = UINT32_MAX; };   // 帧内资源表索引
-struct RGBufferHandle  { uint32_t id = UINT32_MAX; };
+```text
+RenderGraph
+  -> RenderGraphResourceRegistry
+  -> RenderGraphBuilder
+  -> IRenderGraphPass
+  -> RenderGraphCompiler
+  -> RenderGraphExecutionPlan
+  -> RenderGraphExecutor
+  -> RenderGraphResourcePool
+  -> FrameGraphOutput
 ```
 
-帧内资源表每帧清空重建（声明关系本来就是每帧的）；物理资源由池跨帧持有。
-句柄只在帧内有效，跨帧持久引用用 `PersistentResourceID`（字符串名，如 "TAA.History"）。
-不做 generation 计数——句柄生命周期被帧边界严格限制，误用风险低。
+建议目录：
 
-### 2.3 资源节点
-
-```cpp
-struct RGTextureNode {
-    std::string name;
-    TextureDesc desc;
-    TextureHandle physical;        // Compile 阶段由池填充
-    RGResourceKind kind;           // transient / persistent / imported
-    int producer = -1;             // 写它的 pass 序（-1 = imported/外部）
-    int firstUse = INT32_MAX, lastUse = -1;  // 存活 pass 序区间
-    uint32_t readCount = 0;        // culling 用引用计数
-};
+```text
+Engine/Source/Runtime/Render/RenderGraph/
+  RenderGraphTypes.h
+  RenderGraphResources.h/.cpp
+  RenderGraphBuilder.h/.cpp
+  RenderGraphPass.h/.cpp
+  RenderGraphCompiler.h/.cpp
+  RenderGraphExecutionPlan.h
+  RenderGraphExecutor.h/.cpp
+  RenderGraphResourcePool.h/.cpp
+  RenderGraphOutput.h
 ```
 
-## 3. 三阶段
+职责：
 
-### 3.1 总流程
-
-```cpp
-// RenderPipelineBase::Render()，每帧
-graph.NewFrame(frameContext);
-graph.ImportExternalResources();      // backbuffer 等，每帧 re-import
-for (auto& pass : m_Passes)           // pass 列表仍由管线按序注册
-    graph.AddPass(*pass);             // 内部调 pass->Setup(builder)
-graph.Compile();
-graph.Execute();
-```
-
-### 3.2 Setup 阶段：Builder API
-
-```cpp
-class RenderGraphBuilder {
-public:
-    RGTextureHandle CreateTexture(const TextureDesc&, const char* name);          // transient
-    RGTextureHandle ImportTexture(TextureHandle, const char* name);               // imported
-    RGTextureHandle GetPersistent(const char* name, const TextureDesc&);          // 不存在则建
-    void Read(RGTextureHandle, ResourceStates);      // 声明读 + 期望状态
-    void Write(RGTextureHandle, ResourceStates);       // 声明写 + 期望状态
-    void NeverCull();                                 // 有外部副作用（present、写 imported）
-};
-```
-
-pass 侧接口演进：
-
-```cpp
-struct IRenderPass {
-    // 新接口。默认空 Setup = 「不透明节点」：不参与 culling、不参与自动屏障，
-    // 走旧的独立提交路径——这是逐 pass 迁移期间的兼容回退。
-    virtual void Setup(RenderGraphBuilder&) {}
-    virtual void ExecutePass(RenderGraphContext& ctx) = 0;   // 录制命令
-    virtual CommandQueueType GetQueueType() const { return CommandQueueType::Graphics; }
-    virtual void OnResize(GraphicsRenderer&, uint32_t, uint32_t) {}
-};
-```
-
-`RenderGraphContext` 传给 ExecutePass：`ICommandList&`、
-`GetTexture(RGTextureHandle) -> TextureHandle`（解析物理资源）、`FrameContext`。
-pass 在 ExecutePass 里**只许**用声明过的句柄解析资源——builder 记录声明集，
-ExecutePass 里解析未声明句柄时 assert。这把「声明与使用一致」变成可检查的不变量。
-
-旧的 `uint64_t Render(GraphicsRenderer&, float)` 在 RG-4 全量迁移完成后删除。
-
-### 3.3 图结构
-
-不建显式邻接表。pass 数组即节点序列（注册顺序 = 执行顺序，与 FrameGraph/RDG 一致，
-**不做拓扑排序**——理由见 §8）。边隐含在资源节点里：`producer` + `readCount` +
-每个资源的 reader 列表。culling、生命周期、屏障推导所需信息全部可从这两张表
-（pass 表、资源表）推导，邻接表是冗余表示。
-
-### 3.4 Compile 阶段：culling
-
-```
-1. 遍历全部 pass 的声明：read → 资源 readCount++；write → 记录 producer。
-2. imported / persistent 资源 readCount 视为无穷大（外部或下一帧必然消费）。
-3. 逆序遍历 pass：若 pass 无 NeverCull 标记，且其写集中所有资源 readCount == 0
-   → 剔除；剔除时将其读集中资源的 readCount--（可能级联剔除上游）。
-4. 输出存活 pass 列表 + 剔除名单（日志）。
-```
-
-验证要点：剔除名单必须可见（`--smoke-frames` 时打印），否则「culling 生效」无法断言。
-
-### 3.5 Compile 阶段：生命周期
-
-```
-正序遍历存活 pass：对每个声明资源，
-    firstUse = min(firstUse, pass序); lastUse = max(lastUse, pass序)
-persistent / imported 不参与。
-```
-
-### 3.6 Compile 阶段：transient 池
-
-第一轮**只同 desc 精确匹配复用**，不做堆级 aliasing（`ID3D12Heap::CreatePlacedResource`
-级别的内存重叠）——后者要处理放置对齐与状态继承，且 `PlacedResourceAllocator`
-目前是死代码，启用它是独立工作项。
-
-```
-池键 = hash(TextureDesc)（尺寸/格式/mip/array/flags 全字段）
-分配：按帧序处理资源，从对应桶取一个「lastUse < 本资源 firstUse」的空闲物理纹理；
-     无则 CreateTexture。
-释放：帧末全部归还池（不析构），池容量上限防膨胀（超限按 LRU 淘汰）。
-```
-
-收益预期：当前 Bloom 的中间纹理、SSAO 的 tmp、MotionVector 等每帧/每次 resize
-分散创建；池化后跨帧复用。统计口径：池命中率、每帧 `CreateTexture` 次数、
-池持有总字节——`--smoke-frames` 结束时打印，作为 RG-3 判据。
-
-### 3.7 Compile 阶段：屏障推导
-
-**粒度决策：graph 只管 pass 边界的状态，pass 内部的多步读写自理。**
-理由：Bloom 的迭代链、GaussianBlur 的乒乓、Shadows 的多次提交都在 pass 内部
-交替 UAV/SRV，把它们拆成 graph 节点是 RG-4 之后的独立重构（拆细 pass），
-不混入本轮。因此 pass 的声明语义是：
-
-- `Read(h, state)`：进入本 pass 时资源须处于 `state`。
-- `Write(h, state)`：进入本 pass 时资源须处于 `state`（如 RenderTarget /
-  UnorderedAccess / DepthWrite），离开时也保持该状态。
-- pass 内部手写屏障只允许把资源临时切到别的状态，**退出前必须切回声明的最终
-  状态**——迁移每个 pass 时人工核对这一点，列入 checklist。
-
-推导规则（逐存活 pass，维护「资源 → 当前状态」表，初始 = imported 的初始状态 /
-transient 首用无需 barrier）：
-
-| 上一状态 | 目标状态 | barrier？ |
-|---|---|---|
-| 同 | 同 | 否 |
-| 读类（SRV/DepthRead/CopySource） | 读类 | 否 |
-| 任意 | 写类（RT/DSW/UAV/CopyDest） | 是 |
-| 写类 | 任意 | 是 |
-
-执行侧：pass 录制前，graph 对其声明集逐个 `SetTextureState(物理纹理, 目标状态)`。
-本引擎 `ICommandList::SetTextureState` 是延迟提交模型（`CommitBarriers` 才生成
-D3D12 barrier），且 cmdlist 内部有状态跟踪去重——同 cmdlist 内重复声明零开销。
-跨队列段切换时 cmdlist 状态缓存被 `Close()` 清掉，所以每段首 pass 全量重新声明即可，
-语义自然正确。
-
-### 3.8 Execute 阶段
-
-沿用现有的队列分段执行器（连续同队列 pass 分段、段间 fence wait——
-这是上一轮已验证有效的部分，保留）：段内逐存活 pass：
-`应用屏障 → ExecutePass(ctx) → 段末提交`。被剔除 pass 不执行。
-
-## 4. 与现有代码的对接
-
-### 4.1 RenderResource 收编
-
-`RenderResource` 目前混合了四类职责：公共纹理表（收编进 graph）、GPUScene 缓冲
-（meshData/materialData/lightBuffer，per-frame 结构化缓冲）、采样器表、BVH/对象索引。
-本轮只收编公共纹理表与 TAA history；GPUScene 缓冲的 graph 化（RGBuffer）放后续，
-采样器/BVH 不属于资源调度，不动。
-
-`RenderResource::CreateCommonTextures()` 当前的统一创建逻辑改为：transient 部分删除
-（graph 池管），Noise 改为加载后 import。
-
-### 4.2 FrameContext 扩展
-
-补充：jitter（当前 TAA 内部自己算）、`viewProj` / `prevViewProj`（MotionVector、TAA
-共用，现在各 pass 各自从 camera 抓）。pass 迁移时逐个改从 FrameContext 读。
-
-### 4.3 阴影与 LightingPass 的边界
-
-`LightingPass` 内含 `Shadows`（Graphics 队列写阴影贴图）+ 自身 Compute 光照剔除。
-迁移时 Shadows 拆为独立 graph pass（它本来就是独立提交），声明写 DirectionalShadowMap /
-OtherShadowMap；LightingPass 声明读之。这是队列分段里唯一的「段内跨队列」特例
-（Lighting 段内部嵌 Graphics 工作），迁移顺序上 Shadows 必须先于 LightingPass。
-
-### 4.4 PostEffectManager
-
-Bloom/ToneMapping 的内部链本轮不拆。PostEffectManager 作为单个 pass 声明
-`Read(Color as SRV) / Write(Color as UAV)`——进入和退出状态分明，内部乒乓自理。
-`IPostEffect` 接口不动。
-
-## 5. 前置工作：D3D12 验证消息接进日志
-
-当前 `Device` 只 `EnableDebugLayer()` + GPUBasedValidation，没有注册
-`ID3D12InfoQueue` 回调，「零错误」无从断言。RG-2 之前必须完成：
-
-- `ID3D12InfoQueue1::RegisterMessageCallback` 注册回调，Severity ≥ Warning 转发到
-  `DSM_CORE_ERROR` / `DSM_CORE_WARN`；
-- `--smoke-frames` 结束时断言本帧运行期零 ERROR 消息；
-- 已知噪音消息按 ID 白名单过滤（白名单写在代码里，逐条注明原因）。
-
-## 6. 迁移计划与每步判据
-
-每步结束必须：`xmake build PBR` + `xmake build RayTracing` 通过 +
-双管线 smoke（含 debug-layer）无回归。**判据一律是功能性的，不接受「exit 0」
-作为唯一判据。**跑验证前备份 `Projects/PBR/Content/Scenes/Untitled.dsmscene`，
-跑完 `git diff --quiet` 检查并恢复。
-
-### RG-0 前置：info queue 回调（§5）
-
-判据：人为制造一个状态错误（临时代码，验完删除）能在日志看到 D3D12 ERROR 消息。
-
-### RG-1 基础设施 + 单 pass 试点
-
-内容：资源表/句柄/builder/culling/生命周期/三阶段骨架；现有队列分段执行器并入
-Execute；**不引入自动屏障**（声明只喂 culling 与生命周期，屏障仍手写）；
-不透明节点回退机制。试点：`SkyboxPass`（读写 Color/Depth，无内部链，最简单）+
-`MotionVectorPass`（读 Depth 写 MotionVector，验证跨 pass 资源边）。
-
-判据：
-1. 人为加一个「写出但无人读」的临时 pass，Compile 后日志显示其被剔除；
-   临时 pass 的输出被另一 pass 读后，不再剔除。双向断言后删临时代码。
-2. 打印全资源生命周期表，与 §7 读写矩阵人工核对一致。
-3. 双管线 smoke 无回归。
-
-### RG-2 自动屏障
-
-内容：§3.7 推导逻辑；按依赖序逐个 pass 迁移（迁移一个删一处手写屏障）：
-Shadows → MotionVector → SSAO → GBuffer/Geometry → Lighting → Lit → Skybox →
-DeferredLighting → TAA → PostEffect。
-
-判据：每迁一个 pass，debug-layer smoke 零 ERROR；全部迁完后 pass 代码内
-`SetTextureState` 调用点仅剩 pass 内部乒乓类（逐条列出清单人工确认）。
-
-### RG-3 transient 池
-
-内容：§3.6；Normal/SSAO/MotionVector/GBuffer 两张/后处理中间纹理收编为 transient；
-TAA history 收编为 persistent。
-
-判据：池统计打印（命中率、每帧 CreateTexture 次数、池字节数）且命中率在
-第二帧起 ≈100%；resize 后无泄漏（池随 resize 失效重建，字节数稳定）；
-双管线 smoke 无回归。
-
-### RG-4 全量迁移 + 清理
-
-内容：删 `IRenderPass::Render` 旧接口与不透明回退；删 `CommonTextureSlot` /
-`GetCommonTexture`；`RenderResource` 瘦身为 GPUScene + 采样器 + BVH；
-FrameContext 补齐。
-
-判据：总判据 §1 全部满足。
-
-### 迁移期纪律
-
-- 每步单独可编译、可运行、可回退（git 粒度按 pass）。
-- pass 迁移 checklist：声明覆盖全部 `GetCommonTexture`/framebuffer 取纹理点；
-  内部乒乓退出状态核对；framebuffer desc 里的纹理来源改为 builder 句柄
-  （当前 SSAOPass 从 `GetFramebuffer()->GetDesc().depthAttachment` 拿 depth，
-  这类隐式耦合全部改为显式声明）。
-
-## 7. 读写声明矩阵（初版，迁移时以实际代码为准复核）
-
-Forward 管线（Deferred 差异在备注）：
-
-| Pass | 队列 | 读 | 写 | 备注 |
-|---|---|---|---|---|
-| GeometryPass | G | — | Normal(RTV), Depth(DSV) | Deferred 用 GBufferPass |
-| GBufferPass | G | — | AlbedoMetallic, Normal, MaterialAttributes(RTV), Depth(DSV) | Deferred 专有 |
-| MotionVectorPass | G | Depth(SRV) | MotionVector(RTV) | |
-| SSAOPass | C | Normal, Noise, Depth(SRV) | SSAO(UAV) | 内部 GaussianBlur 乒乓自理；depth 当前取自 framebuffer desc（隐式耦合，须改） |
-| Shadows（从 LightingPass 拆出） | G | — | DirShadowMap, OtherShadowMap(DSV→SRV) | 多次提交，内部自理 |
-| LightingPass | C | Depth, DirShadowMap, OtherShadowMap(SRV) | 光照 cull buffer（GPUScene 侧，本轮不 graph 化） | |
-| LitPass opaque | G | SSAO, DirShadowMap, OtherShadowMap(SRV) | Color(RTV), Depth(DSV) | Forward 专有 |
-| DeferredLightingPass | G | AlbedoMetallic, Normal, MaterialAttributes, Depth, SSAO, 阴影×2(SRV) | Color(RTV), Depth | Deferred 专有 |
-| SkyboxPass | G | 天空盒 cubemap（pass 成员，import） | Color(RTV), Depth | |
-| LitPass transparent | G | 同 opaque | Color(RTV), Depth(DSV read) | Forward 专有 |
-| TaaPass | G | Color, MotionVector, Depth(SRV), History(persistent 读) | Color(回写), History(写) | 内部 curr/history 拷贝自理 |
-| PostEffectManager | C | Color(SRV) | Color(UAV) | 内部 Bloom/ToneMapping 链自理 |
-| FinalPass | G | — | — | 仅 GC；NeverCull |
-
-## 8. 明确不做（及理由）
-
-1. **不做拓扑排序**：注册顺序即执行顺序。FrameGraph/RDG 同样保持声明序；
-   当前 pass 链是手工排好的正确顺序，重排只引入风险。
-2. **不做堆级 aliasing**：第一轮同 desc 复用；`PlacedResourceAllocator` 是死代码，
-   启用并验证它是独立工作项。
-3. **不做多线程录制**：命令列表池持全局锁，多线程无收益；先无此需求。
-4. **不做 async compute 自动提取**：队列仍由 pass 显式声明；自动提取需要
-   资源粒度的不变量分析，超出现有 10 个 pass 的收益。
-5. **不拆 PostEffect 内部链 / GPUScene 缓冲不 graph 化**：见 §4.3/§4.4，后续独立项。
-6. **不接 Vulkan**：本引擎只有 D3D12 后端，抽象按 D3D12 语义设计，不预留空接口。
-
-## 9. 风险
-
-| 风险 | 缓解 |
+| 类型 | 职责 |
 |---|---|
-| pass 声明与内部实际读写不一致（漏声明 → 错误屏障/错误剔除） | ExecutePass 里解析未声明句柄即 assert（§3.2）；迁移 checklist 逐项核对 |
-| pass 内部乒乓的退出状态漂移 | RG-2 迁移时逐 pass 人工核对 + debug layer 兜底 |
-| 池复用导致内容残留（上一使用者的像素被采样到） | transient 语义本就如此（与 UE transient 一致）；TAA history 等需保内容的用 persistent |
-| culling 误剔有副作用 pass | NeverCull 显式标记；FinalPass、写 imported 的 pass 默认 NeverCull；剔除名单日志可见 |
-| resize 时 persistent 资源尺寸失效 | graph 统一处理 OnResize：desc 变化 → persistent 重建，pass 不再各自处理 |
+| `RenderGraph` | 帧生命周期、注册资源、注册 Pass、Compile、Execute |
+| `RenderGraphResources` | 图资源节点、版本、状态、物理句柄 |
+| `RenderGraphBuilder` | 创建/导入资源、读写声明、Render Target 绑定 |
+| `IRenderGraphPass` | 每帧参数、Setup、Execute |
+| `RenderGraphCompiler` | 依赖、剔除、生命周期、Barrier、Batch |
+| `RenderGraphExecutor` | 资源池、Framebuffer、Command List、队列等待 |
+| `RenderGraphResourcePool` | 物理资源分配、复用、延迟回收 |
+| `FrameGraphOutput` | 图外输出和物理资源存活边界 |
 
-## 10. 交付物
+### Part B：图原生渲染管线
 
-1. `Engine/Source/Runtime/Render/RenderGraph/` 新目录（句柄/节点/builder/池/图本体），
-   现有 `Renderer/RenderGraph.{h,cpp}` 的队列分段执行器并入 Execute 阶段后删除旧文件。
-2. 本文档判据对应的验证输出（日志/统计）样例附在实施记录。
-3. 旧计划 `2026-11-12-RenderAndContentPipeline.md` P2 章节标注：编排层已交付，
-   核心能力以本计划为准。
+```text
+RenderPipelineBase
+  -> 创建并声明最终 Color 图输出
+  -> 按依赖顺序注册生产 Pass
+  -> Forward 或 Deferred 专属 Pass
+  -> 消费 Pass 从生产 Pass 取得图句柄
+  -> FrameGraphOutput
+  -> Renderer/UI
+```
 
-## 11. 实施记录（2026-11-13 实际执行）
+职责：
 
-### 11.1 落地清单
+| 类型 | 职责 |
+|---|---|
+| `RenderResource` | 只保留 GPUScene、Sampler、Bindless、BVH 等跨帧场景数据 |
+| `RenderPipelineBase` | 图帧循环、最终 Color 输出声明、Pass 注册 |
+| 生产 Pass | 在自己的 `Setup` 中创建或导入图资源，并暴露类型化句柄 |
+| 消费 Pass | 从生产 Pass 的接口取得句柄，声明 Read/Write 并入图 |
+| `RenderPassInterfaces` | 几何与运动向量等生产者之间的最小输出契约 |
+| `ForwardRenderPipeline` | PreZ/Normal + Forward Lit |
+| `DeferredRenderPipeline` | GBuffer + Deferred Lighting |
+| `CommonPass` | MotionVector、SSAO、Light、Shadow、Skybox、TAA、PostEffect |
+| `RendererDX12` | 使用 `FrameGraphOutput` 绘制最终 UI |
 
-| 项 | 状态 | 说明 |
+资源所有权与声明位置必须分开理解：
+
+- `RenderGraph` 持有资源注册表、版本、状态、生命周期、物理资源和 Framebuffer。
+- 生产 Pass 只负责在 `Setup` 中提交资源描述；物理资源仍由图统一分配。
+- Pass 保存的是图句柄，不是物理 Texture/Buffer。
+- 消费 Pass 通过生产 Pass 的类型化接口取句柄，不使用全帧资源表或字符串查找。
+- Blackboard 只承载图作用域的非资源数据；不得再集中保存整帧 Texture/Buffer 句柄。
+
+### 图资源模型
+
+```cpp
+enum class RGResourceKind : uint8_t
+{
+    Imported,
+    Transient,
+    Persistent,
+    Extracted
+};
+
+struct RGTextureDesc
+{
+    TextureDesc texture{};
+    const char* name = nullptr;
+    RGResourceKind kind = RGResourceKind::Transient;
+    ResourceStates initialState = ResourceStates::Unknown;
+    ResourceStates finalState = ResourceStates::Unknown;
+};
+
+struct RGTextureResource
+{
+    RGTextureDesc descriptor{};
+    TextureHandle physical{};
+    uint32_t firstUse = UINT32_MAX;
+    uint32_t lastUse = 0;
+    uint32_t version = 0;
+};
+
+struct RGBufferResource
+{
+    BufferDesc descriptor{};
+    BufferHandle physical{};
+    ResourceStates initialState = ResourceStates::Unknown;
+    ResourceStates finalState = ResourceStates::Unknown;
+};
+```
+
+访问：
+
+```cpp
+enum class RGAccessType : uint8_t
+{
+    Read,
+    Write,
+    ReadWrite,
+    CopySource,
+    CopyDestination,
+    ResolveSource,
+    ResolveDestination
+};
+
+struct RGTextureAccess
+{
+    RGTextureHandle handle{};
+    RGAccessType type = RGAccessType::Read;
+    ResourceStates state = ResourceStates::Unknown;
+    TextureSubresourceSet subresources = AllSubresources;
+};
+```
+
+### Render Target 由图管理
+
+```cpp
+struct RGRenderTargetBinding
+{
+    RGTextureHandle texture{};
+    TextureSubresourceSet subresources = AllSubresources;
+    bool load = false;
+    bool store = true;
+};
+
+struct RGRenderTargetInfo
+{
+    std::array<RGRenderTargetBinding, 8> color{};
+    uint32_t colorCount = 0;
+    RGTextureHandle depth{};
+    bool depthReadOnly = false;
+};
+
+void SetRenderTargets(const RGRenderTargetInfo& targets);
+```
+
+Graph 在物理资源分配后创建或复用 Framebuffer。Pass 通过 Context 获取：
+
+```cpp
+IFramebuffer* GetFramebuffer() const;
+```
+
+禁止 Pass 自己长期持有全局 Framebuffer。
+
+### Pass 参数
+
+Pass 类持有 Shader、PSO、BindingLayout 和算法状态，不持有帧内 Texture 物理指针。
+
+```cpp
+class IRenderGraphPass
+{
+public:
+    virtual ~IRenderGraphPass() = default;
+    virtual const char* GetName() const noexcept = 0;
+    virtual CommandQueueType GetQueueType() const noexcept = 0;
+    virtual void Setup(RenderGraphBuilder& builder) = 0;
+    virtual void Execute(RenderGraphContext& context) = 0;
+};
+```
+
+### 资源由生产 Pass 声明
+
+```cpp
+void SSAOPass::Setup(RenderGraphBuilder& builder)
+{
+    m_Depth = m_Geometry.GetDepthHandle();
+    m_Normal = m_Geometry.GetNormalHandle();
+    m_SSAO = builder.CreateTexture({ ... });
+    m_SSAOTemp = builder.CreateTexture({ ... });
+    builder.Read(m_Depth, ResourceStates::Common);
+    builder.Write(m_SSAO, ResourceStates::UnorderedAccess);
+}
+```
+
+消费 Pass 不查找“整帧资源对象”，而是明确声明依赖：
+
+```cpp
+void LitPass::Setup(RenderGraphBuilder& builder)
+{
+    m_Color = builder.GetFinalOutput();
+    m_Depth = m_Geometry.GetDepthHandle();
+    m_SSAO = m_SSAOProducer.GetSSAOHandle();
+    m_ShadowMap = m_ShadowProducer.GetDirectionalShadowHandle();
+    m_TileInfo = m_LightingProducer.GetTileInfoHandle();
+
+    builder.Read(m_SSAO, ResourceStates::ShaderResource);
+    builder.Read(m_TileInfo, ResourceStates::ShaderResource);
+}
+```
+
+这种形状把“资源在哪里定义”和“哪些 Pass 依赖它”同时写进编译期 C++ 代码，避免一个
+`FrameGraphResources` 演变回上帝对象。
+
+### 图输出
+
+```cpp
+struct FrameGraphOutput
+{
+    RGTextureHandle finalColor{};
+    TextureHandle finalColorPhysical{};
+    uint32_t viewportWidth = 0;
+    uint32_t viewportHeight = 0;
+};
+```
+
+约束：
+
+- 最终颜色由 Graph 创建或提取。
+- 输出物理资源至少存活到当前帧 Present 完成。
+- UI 不再读取 `RenderResource::Color`。
+- 输出边界在 Part A 定义并测试，Part B 接入 Renderer。
+
+### 编译与执行
+
+Compiler 输出：
+
+- 资源版本。
+- Producer/Consumer 边。
+- Culling Root 和剔除名单。
+- firstUse/lastUse。
+- Barrier Plan。
+- Framebuffer 绑定计划。
+- Command Batch。
+
+Executor 负责：
+
+- 物理资源池分配。
+- Framebuffer 缓存。
+- Command List Open/Close/Submit。
+- 跨队列 fence。
+- 输出提取。
+- GC。
+
+Pass 只负责录制。
+
+## 实施计划 (Implementation Plan)
+
+### 第一部分：RenderGraph 完整实现 (Part A)
+
+目标：独立完成图核心，不修改 Forward/Deferred 渲染行为。
+
+#### RG-A0：冻结图 API 和测试矩阵
+
+工作：
+
+1. 定义 Part A 公共边界：
+   - 资源句柄。
+   - Builder 方法。
+   - Pass 生命周期。
+   - 生产 Pass 创建资源并暴露句柄的约定。
+   - FrameGraphOutput。
+2. 定义错误语义：
+   - 未声明资源。
+   - 首次读取无生产者。
+   - Render Target 绑定与 Write 冲突。
+   - 输出生命周期不足。
+3. 定义测试矩阵。
+4. 决定新测试目标名称和构建入口。
+
+建议测试：
+
+- `RenderGraphCompilerTests`：无 GPU，只测依赖、剔除和生命周期。
+- `RenderGraphTests`：使用 Device 测资源池、Barrier、Batch 和输出。
+
+主要文件：
+
+- `Engine/Source/Runtime/Render/RenderGraph/*`
+- `Tests/xmake.lua`
+- `Tests/CMakeLists.txt`
+- 新增 `Tests/RenderGraph/`
+
+完成判据：
+
+- API 草案自包含。
+- 测试场景覆盖所有图核心能力。
+- Part B 所需的资源句柄和输出契约已明确。
+
+#### RG-A1：实现资源、句柄与 Builder
+
+工作：
+
+1. 实现 `RGTextureHandle`、`RGBufferHandle`、`RGPassHandle`。
+2. 实现 Imported/Transient/Persistent/Extracted。
+3. 实现资源版本、子资源范围和初始/最终状态。
+4. 实现 `CreateTexture`、`ImportTexture`、`GetPersistentTexture`。
+5. 实现 `CreateBuffer`、`ImportBuffer`、`GetPersistentBuffer`。
+6. 实现 `Read`、`Write`、`ReadWrite`、Copy/Resolve 访问。
+7. 实现 `SetRenderTargets`。
+8. 实现资源名称仅用于调试，不用于查找。
+
+主要文件：
+
+- 重写 `RenderGraphTypes.h`
+- 新增 `RenderGraphResources.h/.cpp`
+- 重写 `RenderGraphBuilder.h/.cpp`
+- 修改 `RenderGraph.h/.cpp`
+
+完成判据：
+
+- 图可以离线创建 Texture/Buffer 图。
+- 图不依赖 `RenderResource` 或 `CommonTextureSlot`。
+- 同一个物理资源可以被显式导入并跟踪状态。
+
+#### RG-A2：实现图原生 Pass 框架
+
+工作：
+
+1. 实现 `IRenderGraphPass`。
+2. 实现每帧 Pass 参数字段。
+3. Setup 只允许声明。
+4. Execute 只允许录制。
+5. 禁止 Pass 内 Open/Close/Submit Command List。
+6. 实现 Pass Flags：
+   - Graphics/Compute。
+   - NeverCull。
+   - ExternalOutput。
+   - 后续 AsyncCompute 预留。
+7. 实现显式 Pass Dependency。
+
+主要文件：
+
+- 新增 `RenderGraphPass.h/.cpp`
+- 修改 `RenderGraphContext.h`
+- 修改 `RenderGraph.h/.cpp`
+
+完成判据：
+
+- 测试 Pass 无法绕过已声明资源访问物理 RHI 资源。
+- Pass 参数不会跨帧污染。
+- 图可以打印 Pass 资源和依赖。
+
+#### RG-A3：实现 Compiler、Culling 和生命周期
+
+工作：
+
+1. 建立资源版本和 Producer/Consumer。
+2. 支持：
+   - Read-After-Write。
+   - Write-After-Read。
+   - Write-After-Write。
+3. 标记 Culling Root：
+   - Extracted。
+   - Persistent 输出。
+   - Imported 写。
+   - NeverCull。
+   - ExternalOutput。
+4. 从根反向 DFS 剔除。
+5. 计算 firstUse/lastUse。
+6. 校验首次读取。
+7. 输出资源生命周期和剔除名单。
+
+主要文件：
+
+- 新增 `RenderGraphCompiler.h/.cpp`
+- 新增 `RenderGraphExecutionPlan.h`
+- 新增 `Tests/RenderGraph/RenderGraphCompilerTests.cpp`
+
+完成判据：
+
+- 多写者和中间版本测试通过。
+- 死 Pass 不分配资源。
+- Persistent/Extracted 根行为正确。
+- 没有 GPU 也能完整编译测试图。
+
+#### RG-A4：实现资源池、Framebuffer 和 Executor
+
+工作：
+
+1. 实现 Transient Texture/Buffer 池。
+2. 按 firstUse/lastUse 管理分配和释放。
+3. 根据 GPU 完成情况延迟复用。
+4. 实现 Persistent 管理和 Resize 重建。
+5. 实现 Framebuffer 缓存：
+   - Color 物理资源组合。
+   - Depth 物理资源。
+   - 格式和子资源。
+6. 实现 Barrier Planner。
+7. 实现 Command Batch：
+   - 连续同队列 Pass 共享 Command List。
+   - 队列切换 fence。
+8. 实现 Pass 执行和异常清理。
+
+主要文件：
+
+- 新增 `RenderGraphResourcePool.h/.cpp`
+- 新增 `RenderGraphExecutor.h/.cpp`
+- 修改 `RenderGraphExecutionPlan.h`
+- 修改 `RenderGraph.cpp`
+- 必要时修改 Graphics Device 的 Frame Fence 查询
+- 新增 `Tests/RenderGraph/RenderGraphTests.cpp`
+
+完成判据：
+
+- 测试图能真实创建和复用资源。
+- Batch 数少于 Pass 数。
+- Debug Layer 零 ERROR。
+- Framebuffer 在物理资源变化后正确重建。
+
+#### RG-A5：实现图输出、验证和诊断
+
+工作：
+
+1. 实现 `QueueTextureExtraction`。
+2. 实现 `FrameGraphOutput`。
+3. 校验输出物理资源生命周期。
+4. 输出：
+   - Pass 数。
+   - Culled Pass。
+   - 资源生命周期。
+   - Barrier 数。
+   - Command Batch 数。
+   - 池命中率。
+5. 增加失败断言和日志。
+6. 增加 Immediate/Dump 选项，便于调试图。
+
+主要文件：
+
+- 新增 `RenderGraphOutput.h`
+- 修改 `RenderGraphExecutor.h/.cpp`
+- 修改测试入口和日志
+
+完成判据：
+
+- 测试图能稳定导出一张最终纹理。
+- 输出在 Present 前有效。
+- 日志能定位依赖、生命周期和 Barrier 错误。
+
+#### RG-A6：Part A 验收和 API 冻结
+
+工作：
+
+1. 运行全部图核心测试。
+2. 检查图核心不依赖 Forward/Deferred。
+3. 检查图核心不依赖 `CommonTextureSlot`。
+4. 冻结 Part B 所需 API。
+5. 记录已知限制。
+
+Gate A 完成判据：
+
+- `RenderGraphCompilerTests` 通过。
+- `RenderGraphTests` 通过。
+- `xmake build DSMEngine` 通过。
+- Debug Layer 零 ERROR。
+- 独立图能完成 Import/Create、Compile、Cull、Barrier、Batch、Output。
+- 图核心中无 `RenderResource::GetCommonTexture`。
+- 图核心中无 Pass 自提交。
+- API 冻结后，Part B 若需要修改核心接口，必须先补 Part A 测试。
+
+Part A 不要求：
+
+- Forward/Deferred 已迁移。
+- `CommonTextureSlot` 已删除。
+- UI 已使用新输出。
+
+### 第二部分：Forward/Deferred 管线改造 (Part B)
+
+目标：成为 RenderGraph V2 的第一批真实消费者，并删除旧资源路径。
+
+Part B 只能在 Gate A 通过后开始。
+
+#### RG-B0：冻结旧管线行为
+
+工作：
+
+1. 保存 Forward/Deferred 基线截图。
+2. 固定场景、分辨率、相机和 UI 状态。
+3. 记录每个 Pass 的资源和队列。
+4. 记录当前 Command List、Transition、池和帧时间。
+5. 标记所有需要保留的视觉效果。
+
+主要文件：
+
+- 本计划。
+- `.tmp/rendergraph-v2/baseline/`
+- 必要时更新 `Docs/Guides/VerificationWorkflows.md`
+
+完成判据：
+
+- 双管线基线可比较。
+- 每个 Pass 的资源读写和最终输出明确。
+
+#### RG-B1：拆分 RenderResource 与图输出接入
+
+工作：
+
+1. 清空 `RenderResource` 中的帧资源职责；重命名 `SceneRenderResources` 作为后续可选清理。
+2. 只保留：
+   - GPUScene Buffer。
+   - Sampler。
+   - Bindless 表。
+   - BVH 和可见对象数据。
+3. 删除公共 Texture 和 Framebuffer 字段。
+4. `IRenderPipeline::Render` 返回 `FrameGraphOutput`。
+5. `GraphicsRenderer` 保存本帧图输出。
+6. `RendererDX12::RenderWindowUI` 使用图最终颜色。
+
+主要文件：
+
+- `RenderResource.h/.cpp`
+- `RenderPipelineBase.h/.cpp`
+- `GraphicsRenderer.h/.cpp`
+- `RendererDX12.h/.cpp`
+
+完成判据：
+
+- Renderer 可以从图输出绘制 ImGui。
+- 旧 Color 纹理不再由 RenderResource 提供。
+- 输出在 Present 前有效。
+
+#### RG-B2：建立图原生 Pass 基础设施
+
+工作：
+
+1. 新 Pass 使用 `IRenderGraphPass`。
+2. 删除 `IRenderPass::Render`。
+3. Pass `OnResize` 不再创建帧内 Texture/Framebuffer。
+4. Pass 每帧参数化。
+5. BindingSet 在物理句柄变化时重建。
+6. PSO 在 Render Target 布局变化时重建。
+7. 公共 Pass 注册表改成图注册。
+
+主要文件：
+
+- `RenderPipelineBase.h/.cpp`
+- `ForwardRenderer/ForwardRenderPipeline.h`
+- `DeferredRenderer/DeferredRenderPipeline.h`
+- `Renderer/RenderPassInterfaces.h`
+- `RenderGraphPass.h/.cpp`
+- 必要的 PSO/Binding 辅助设施
+
+完成判据：
+
+- 新 Pass 只有一个录制路径。
+- Pass 不自己提交 Command List。
+- Pass 不直接访问公共纹理槽。
+
+#### RG-B3：重写共享 Pass
+
+工作：
+
+1. MotionVector：
+   - 读 Depth。
+   - 写 MotionVector。
+2. SSAO：
+   - Graph 创建 SSAO/Temp。
+   - 内部 Blur 乒乓。
+3. LightCull：
+   - 写 Light Buffer、Dir/Other Light Data、LightBounds。
+4. Shadows：
+   - 清除和绘制全部录入 Graph Command List。
+   - 删除 self-submit。
+5. Lighting：
+   - 读 Depth/Shadow/Light。
+   - 写 TileInfo。
+6. Skybox：
+   - 只导入长期 Cubemap。
+7. TAA：
+   - HistoryRead/Write 为 Persistent。
+   - Current 为 Transient。
+8. PostEffect：
+   - 改为 Record。
+   - Graph 管理 ping-pong。
+9. 删除 FinalPass，GC 由 Executor 负责。
+
+主要文件：
+
+- `CommonPass/MotionVectorPass.h`
+- `CommonPass/SSAOPass.h`
+- `CommonPass/LightCullPass.h`
+- `CommonPass/ShadowsPass.h`
+- `CommonPass/Shadows.h/.cpp`
+- `CommonPass/LightingPass.h`
+- `CommonPass/SkyboxPass.h`
+- `CommonPass/TaaPass.h`
+- `CommonPass/PostEffect/PostEffectManager.h/.cpp`
+- `CommonPass/PostEffect/*`
+
+完成判据：
+
+- 共享 Pass 中无 `GetCommonTexture`。
+- Shadows/PostEffect 中无自提交。
+- TAA History 不再在 `OnResize` 创建。
+
+#### RG-B4：改造 Forward 管线
+
+工作：
+
+1. 声明 Depth、Normal、SSAO、MotionVector、Shadow、TAA 和最终颜色。
+2. 注册 GeometryPass。
+3. 注册共享 Head/Tail Pass。
+4. 重写 LitOpaquePass 和 LitTransparentPass。
+5. 设置 `FrameGraphOutput.finalColor`。
+6. 删除 Forward 中所有公共纹理和 Framebuffer 访问。
+
+主要文件：
+
+- `ForwardRenderer/ForwardRenderPipeline.h`
+- `ForwardRenderer/GeometryPass.h`
+- `ForwardRenderer/LitPass.h`
+- `RenderPipelineBase.h/.cpp`
+
+完成判据：
+
+- Forward 单独 smoke 通过。
+- Debug Layer 零 ERROR。
+- 固定机位画面与基线一致。
+
+#### RG-B5：改造 Deferred 管线
+
+工作：
+
+1. 声明 GBuffer、Depth、SSAO、MotionVector、Shadow、TAA 和最终颜色。
+2. 重写 GBufferPass。
+3. 重写 DeferredLightingPass。
+4. 注册共享 Head/Tail Pass。
+5. 设置 `FrameGraphOutput.finalColor`。
+6. 删除 Deferred 中所有公共纹理和 Framebuffer 访问。
+
+主要文件：
+
+- `DeferredRenderer/DeferredRenderPipeline.h`
+- `DeferredRenderer/GBufferPass.h`
+- `DeferredRenderer/DeferredLightingPass.h`
+- `RenderPipelineBase.h/.cpp`
+
+完成判据：
+
+- Deferred 单独 smoke 通过。
+- Debug Layer 零 ERROR。
+- 固定机位画面与基线一致。
+
+#### RG-B6：删除旧路径并完成 Part B 验收
+
+删除：
+
+- `CommonTextureSlot`
+- `GetCommonTexture` / `SetCommonTexture`
+- `RenderResource::m_CommonTextures`
+- `RenderResource::m_Framebuffer`
+- `RenderResource::m_GBufferFramebuffer`
+- `FindTexture`
+- `DeclareNamedTexture`
+- `UseGraphPath`
+- 普通 Pass 的 `SetExitState`
+- `FinalPass`
+- `IRenderPass::Render`
+- Pass 内 `ExecuteCommandList`
+- 旧 `RGTexturePool` 如已被 V2 池取代
+
+结构检查：
+
+```powershell
+rg -n "CommonTextureSlot|GetCommonTexture|SetCommonTexture" Engine/Source/Runtime/Render -g "*.h" -g "*.cpp"
+rg -n "FindTexture|DeclareNamedTexture" Engine/Source/Runtime/Render/RenderGraph -g "*.h" -g "*.cpp"
+rg -n "UseGraphPath|SetExitState" Engine/Source/Runtime/Render/Renderer -g "*.h" -g "*.cpp"
+rg -n "class FinalPass|FinalPass" Engine/Source/Runtime/Render/Renderer -g "*.h" -g "*.cpp"
+rg -n "ExecuteCommandList" Engine/Source/Runtime/Render/Renderer -g "*.h" -g "*.cpp"
+```
+
+Gate B 完成判据：
+
+- 所有结构搜索为零。
+- Forward/Deferred 都使用 Graph。
+- UI 使用 `FrameGraphOutput`。
+- PBR/RayTracing 构建通过。
+- Debug Layer 零 ERROR。
+- 双管线画面不回退。
+
+## 资源与 Pass 矩阵
+
+下表由 Part B 实现，Part A 的测试图先验证相同语义。
+
+| Pass | 队列 | 图内读 | 图内写 | Render Target | 备注 |
+|---|---|---|---|---|---|
+| GeometryPass | Graphics | 无 | Normal, Depth | Normal + Depth | Clear |
+| GBufferPass | Graphics | 无 | Albedo, Normal, Material, Depth | 3 RT + Depth | Deferred |
+| MotionVectorPass | Graphics | Depth | MotionVector | MotionVector | 全屏和物体 |
+| SSAOPass | Compute | Normal, Depth, Noise | SSAO, SSAOTemp | 无 | Blur 乒乓 |
+| LightCullPass | Compute | 无 | LightData, LightBounds | 无 | Buffer |
+| ShadowPass | Graphics | 无 | DirShadow, OtherShadow | Shadow Depth | 多光源 |
+| LightingPass | Compute | Depth, Shadow, LightBounds | TileInfo | 无 | Tiled Lighting |
+| LitOpaquePass | Graphics | SSAO, Shadow, Light | Color, Depth | Color + Depth | Forward |
+| DeferredLightingPass | Graphics | GBuffer, Depth, SSAO, Shadow, Light | Color | Color | Deferred |
+| SkyboxPass | Graphics | SkyboxCubemap | Color, Depth | Color + Depth | |
+| LitTransparentPass | Graphics | SSAO, Shadow, Light | Color, DepthRead | Color + Depth | |
+| TaaPass | Graphics | Color, MotionVector, Depth, HistoryRead | Color, HistoryWrite, Current | Color | Persistent |
+| PostEffectManager | Compute | Color, Temp | Color, Temp | 无 | Record only |
+| OutputExtract | Graph | FinalColor | FinalColor output | 无 | 无 GPU Pass |
+
+## 验证 (Validation)
+
+默认工作目录：
+
+```text
+E:\Code\DSMEngine
+```
+
+### 文档验证
+
+```powershell
+git diff --check
+Test-Path Docs\Knowledge\UE57RenderGraphImplementationAnalysis.md
+Test-Path Docs\ExecPlans\Active\2026-11-13-RenderGraph.md
+```
+
+检查：
+
+- 两份文档 UTF-8 可读。
+- 相对链接有效。
+- ExecPlan 必填章节齐全。
+- 两部分边界和 Gate 清晰。
+- 不声明尚未执行的 C++ 验证。
+
+### Part A 构建与测试
+
+```powershell
+xmake build DSMEngine
+xmake build RenderGraphCompilerTests
+xmake build RenderGraphTests
+xmake run RenderGraphCompilerTests
+xmake run RenderGraphTests
+```
+
+如果新增测试目标不在 glob 或现有构建规则内，需同步更新：
+
+- `Tests/xmake.lua`
+- `Tests/CMakeLists.txt`
+
+Part A 测试至少覆盖：
+
+1. 死 Pass 剔除。
+2. 多写者版本。
+3. Read-After-Write。
+4. Write-After-Write。
+5. Imported/Persistent/Extracted 根。
+6. Transient 生命周期。
+7. Render Target 绑定推导。
+8. Framebuffer 复用。
+9. Barrier Plan。
+10. Command Batch 数少于 Pass 数。
+11. 图输出寿命。
+
+Part A 结构目标：
+
+```powershell
+rg -n "CommonTextureSlot|GetCommonTexture|SetCommonTexture" Engine/Source/Runtime/Render/RenderGraph Tests/RenderGraph -g "*.h" -g "*.cpp"
+rg -n "ExecuteCommandList" Engine/Source/Runtime/Render/RenderGraph -g "*.h" -g "*.cpp"
+```
+
+期望：
+
+- RenderGraph 核心不依赖 `CommonTextureSlot`。
+- RenderGraph 核心只由 Executor 提交 Command List。
+
+### Part B 构建与测试
+
+```powershell
+xmake build DSMEngine
+xmake build PBR
+xmake build RayTracing
+xmake build TemporalAATests
+xmake run TemporalAATests
+```
+
+smoke：
+
+```powershell
+xmake run PBR --smoke-frames 25 --debug-layer
+xmake run PBR --smoke-frames 25 --deferred --debug-layer
+```
+
+运行 smoke 前备份可能被项目加载逻辑重写的场景：
+
+```text
+Projects/PBR/Content/Scenes/Untitled.dsmscene
+Projects/RayTracing/Content/Scenes/Sponza.dsmscene
+```
+
+每轮记录：
+
+- Pass 总数、存活数、剔除数。
+- Command Batch 数。
+- Command List 提交数。
+- 跨队列等待数。
+- Texture/Buffer Transition 数。
+- 池申请、命中、释放和常驻字节。
+- D3D12 ERROR/WARNING 数。
+
+### 画面验证
+
+固定：
+
+- 项目：`Projects/PBR/PBR.dsmproj`
+- 场景：`Projects/PBR/Content/Scenes/Untitled.dsmscene`
+- 相同分辨率、相机位置和视角
+
+检查：
+
+- Depth/Normal。
+- SSAO。
+- 阴影。
+- Forward 不透明和透明物体。
+- Deferred GBuffer 和光照。
+- Skybox。
+- TAA 静止与移动。
+- Bloom 和 Tone Mapping。
+- ImGui 最终显示。
+
+截图：
+
+```text
+.tmp/rendergraph-v2/
+```
+
+RenderDoc/PIX capture：
+
+```text
+build/verification/render-graph-v2/
+```
+
+### 调试顺序
+
+1. Part A 图编译日志。
+2. 资源版本和 Culled Pass。
+3. Barrier Plan。
+4. Command Batch。
+5. Framebuffer 缓存。
+6. FrameGraphOutput 寿命。
+7. D3D12 Info Queue。
+8. RenderDoc/PIX。
+
+### 2026-12-03 执行记录
+
+工作目录：
+
+```text
+E:\Code\DSMEngine
+```
+
+构建：
+
+```powershell
+xmake build PBR
+xmake build RayTracing
+xmake build RenderGraphCompilerTests
+xmake build RenderGraphTests
+xmake build TemporalAATests
+```
+
+结果：全部通过。
+
+自动测试：
+
+```powershell
+xmake run RenderGraphCompilerTests
+xmake run RenderGraphTests
+xmake run TemporalAATests
+```
+
+关键输出：
+
+```text
+RenderGraphCompilerTests: PASS
+RenderGraphTests: pass=1 batch=1 transitions=4 debugErrors=0
+RenderGraphTests: PASS
+TemporalAATests: PASS
+d3d12-debug-layer: PASS
+```
+
+真实管线 smoke：
+
+```powershell
+xmake run PBR --smoke-frames 25 --debug-layer
+xmake run PBR --smoke-frames 25 --deferred --debug-layer
+xmake run RayTracing --validate-render
+```
+
+结果：
+
+```text
+Forward:  25 帧，D3D12 验证错误 0 条，GPU 已空闲
+Deferred: 25 帧，D3D12 验证错误 0 条，GPU 已空闲
+RayTracing --validate-render: exit code 0
+```
+
+Debug 配置额外执行：
+
+```powershell
+xmake f -m debug -y
+xmake
+xmake run RenderGraphCompilerTests
+xmake run RenderGraphTests
+xmake run TemporalAATests
+xmake run PBR --smoke-frames 25 --debug-layer
+xmake run PBR --smoke-frames 25 --deferred --debug-layer
+xmake f -m release -y
+xmake
+```
+
+结果：全部通过，最终配置已恢复为 Release。
+
+性能回归验证：
+
+```powershell
+xmake run PBR --project Projects/PBR/PBR.dsmproj --smoke-frames 300 --smoke-timing
+xmake run PBR --project Projects/PBR/PBR.dsmproj --deferred --smoke-frames 200 --smoke-timing
+xmake run PBR --project Projects/PBR/PBR.dsmproj --low-shadows --smoke-frames 200 --smoke-timing
+```
+
+结果：
+
+- Forward 300 帧稳态总帧时间：平均 5.79 ms，P50 4.92 ms，P90 9.76 ms。
+- 缓存稳定窗口内 `Render Scene` P50 约 2.45 ms。
+- Deferred 稳态 P50 约 5.5 ms。
+- `--low-shadows` P50 约 4.1 ms。
+- 图编译、剔除和 Barrier Plan 合计通常低于 0.1 ms。
+- PBR 默认 profiler 曾在同一场景产生约 11.9 ms P50，现改为 `--profile` opt-in。
+
+结构检查：
+
+```powershell
+rg -n "CommonTextureSlot|GetCommonTexture|SetCommonTexture|FrameGraphResources|FrameGraphResourceGroups" Engine/Source/Runtime/Render Projects Tests -g "*.h" -g "*.cpp"
+rg -n "FindTexture|DeclareNamedTexture|UseGraphPath|SetExitState|FinalPass|IRenderPass::Render" Engine/Source/Runtime/Render Projects Tests -g "*.h" -g "*.cpp"
+git diff --check
+```
+
+结果：旧资源接口与集中资源表结构搜索为零；`git diff --check` 无错误。
+
+尚未执行：
+
+- 迁移前/后固定机位截图对比。
+- RenderDoc 或 PIX 逐 Pass 画面检查。
+- CMake `engine` preset 配置。当前 CMake 无法识别项目声明的
+  `Visual Studio 18 2026` generator，配置在 generator 阶段退出；Xmake
+  Debug/Release 构建已覆盖同一代码路径。
+
+## 进展 (Progress)
+
+### 已完成
+
+- [x] 读取项目规则、计划协议和验证协议。
+- [x] 完成 UE 5.7.4 RDG 分析。
+- [x] 完成当前 RenderGraph 审计。
+- [x] 按“RenderGraph 完整实现”和“Forward/Deferred 改造”拆分计划。
+- [x] 定义 Part A / Part B 的交付边界和阶段门禁。
+- [x] Part A：实现资源注册、版本、生产者/消费者、剔除、生命周期、Barrier、
+  Framebuffer、Command Batch、跨队列 fence、临时纹理池和图输出。
+- [x] Part A：新增 `RenderGraphCompilerTests` 与 `RenderGraphTests`。
+- [x] Part B：改造 Forward/Deferred、共享 Pass、TAA、Shadow、PostEffect 和最终 UI 交接。
+- [x] 删除 `CommonTextureSlot`、公共 Framebuffer、`FinalPass`、字符串资源查找和 Pass 自提交。
+- [x] 删除 `FrameGraphResources` 与 `FrameGraphResourceGroups`。
+- [x] 将 Depth/Normal、MotionVector、SSAO、Shadow、Lighting、TAA、PostEffect 资源
+  下移到各自生产 Pass 的 `Setup`，由 RenderGraph 统一分配物理资源。
+- [x] Forward、Deferred、RayTracing 和 RenderGraph/TAA 测试构建通过。
+- [x] Forward/Deferred 25 帧 Debug Layer smoke 零 ERROR。
+- [x] 完成性能回归审查，记录见
+  `Docs/Reviews/2026-12-03-RenderGraphPerformanceAndComplianceReview.md`。
+- [x] 修复 3 帧资源池下 Framebuffer/BindingSet 每帧重建。
+- [x] 新增 `RGBufferPool`，Transient Buffer 按 frames-in-flight 和 BufferDesc 复用。
+- [x] 将 Texture/Buffer 池重构为 `RGResourcePool<Traits>` 共用实现，
+  类型别名统一放在 `RGResourcePoolTraits.h`。
+- [x] 收紧 Pool Traits：`LayoutEquals` 比较全部描述符复用语义，Virtual/Tiled/共享资源
+  和 CPU 可见/Volatile Buffer 不进入普通帧槽池；Persistent 资源复用同一比较规则。
+- [x] LightCull 和 PostEffect 改为 Graphics 队列，Command Batch 由 6 降为 3。
+- [x] MotionVector 拆成全屏 SRV Pass 与对象 DSV Pass。
+- [x] PBR profiling 改为显式 `--profile`，默认关闭 Instrumentor flush 开销。
+- [x] 新增 `Docs/Architecture/RenderGraph.md`，记录当前实现组成、使用方法和限制。
+- [x] 删除 `IRenderPass` / `IRenderGraphPass`，`RenderGraph::AddPass` 统一接收
+  Setup/Execute lambda；复杂 Pass 类由管线 lambda 注册。
+
+### 当前状态
+
+- Part A：核心实现和自动验证完成。
+- Part B：Forward/Deferred/RayTracing 接入和自动验证完成。
+- 资源模型：`RenderGraph` 是资源所有权唯一真值；Blackboard 不再承载整帧资源句柄。
+- 计划仍保持 `active`：已有相对迁移前的固定机位截图画廊不完整，缺少正式的肉眼逐项
+  对比记录。当前 smoke 能证明启动、执行、资源状态和 Debug Layer 正常，不等同于像素级
+  画面回退证明。
+
+### 下一步
+
+- [ ] 在同一场景、分辨率、相机和 UI 状态下分别记录 Forward/Deferred 截图。
+- [ ] 逐项检查 Depth、Normal、SSAO、Shadow、Skybox、透明、TAA、Bloom 和 Tone Mapping。
+- [ ] 决定是否把已去除帧资源职责的 `RenderResource` 重命名为 `SceneRenderResources`。
+- [ ] 如需严格画面闭环，补充迁移前基线或采用当前画面作为后续回归基线。
+
+### 当前阻塞
+
+没有实现层阻塞。剩余工作是人工画面证据，而不是代码接入。
+
+## 意外与发现 (Surprises & Discoveries)
+
+1. 两部分不能按“先改一个 Pass，再补一点图”的方式混做，否则图 API 会被旧 Pass 反向塑形。
+2. 迁移早期曾尝试用类型化资源组和 Blackboard 传递整帧句柄，但这仍然是集中资源表；
+   最终改为生产 Pass 自己声明和暴露输出。
+3. Framebuffer 必须由图管理；如果只迁移 Texture，Pass 仍会缓存旧 Framebuffer，无法形成完整资源闭环。
+4. `Shadows` 和 `PostEffect` 的共同问题是自提交，不是单纯缺少 Read/Write 声明。
+5. 最终颜色交接属于 Part B 的管线契约，但输出寿命规则必须在 Part A 先实现。
+6. `OnResize` 是旧资源所有权接口。Part B 后，Pass 不应再通过 Resize 创建帧内资源。
+7. 删除 `FrameGraphResources` 名称本身不够；只要管线仍在中心位置一次创建所有帧资源，
+   就还是同一个上帝对象，只是换了名字。
+8. 生产 Pass 持有图句柄并不等于拥有物理资源。句柄只是当前图内的稳定引用，物理资源
+   仍由 `RenderGraph` 分配、转换、缓存和回收。
+
+## 决策记录 (Decision Log)
+
+### D1：计划拆成两个顺序交付部分
+
+决定：
+
+- Part A 完成 RenderGraph 核心。
+- Part B 基于冻结 API 改造 Forward/Deferred。
+
+原因：
+
+- 图核心错误和管线迁移错误必须分开定位。
+- Part A 可用独立测试图证明能力。
+- Part B 只处理消费者行为和画面回归。
+
+### D2：Gate A 通过后才能开始 Part B
+
+决定：Part B 不提前接入未稳定的图 API。
+
+例外：
+
+- B0 的基线截图可以在 Gate A 前准备。
+- 发现 API 缺陷时先回到 Part A 修复和补测试。
+
+### D3：Part A 允许旧资源路径暂时存在
+
+决定：Part A 允许旧 Forward/Deferred 继续使用旧资源系统。
+
+原因：
+
+- 保证两部分独立可构建。
+- 图核心测试不依赖旧管线迁移进度。
+
+约束：
+
+- RenderGraph 核心目录不能依赖 `CommonTextureSlot`。
+- Part B 完成时删除。最终实现已删除该路径；历史阶段门禁不再表示当前代码仍保留它。
+
+### D4：Graph 拥有全部帧内资源
+
+决定：Color、Depth、GBuffer、SSAO、MotionVector、ShadowMap、TileInfo 等由 Graph 创建。
+
+### D5：Graph 管理 Render Target 和 Framebuffer
+
+决定：Builder 通过 `SetRenderTargets` 声明绑定，Graph 创建或复用 Framebuffer。
+
+### D6：Pass 只保存当前帧图句柄
+
+决定：生产 Pass 在 `Setup` 中写入自己的输出图句柄，消费 Pass 在同帧 `Setup` 中读取。
+
+约束：
+
+- 句柄只在当前 `RenderGraph::NewFrame` 生命周期内有效。
+- Pass 不保存物理 Texture/Buffer。
+- 物理资源只能通过 `RenderGraphContext::GetTexture/GetBuffer` 解析。
+- 不恢复全帧资源集合、字符串查找或隐式全局资源依赖。
+
+### D7：Pass 只录制，不提交
+
+决定：所有 GPU 命令由 Graph Command Batch 提交。
+
+### D8：Buffer 是图一等资源
+
+决定：RGBufferHandle 从第一版图核心开始支持。
+
+### D9：第一版保持注册顺序
+
+决定：不做自动拓扑重排，先完成依赖、剔除、生命周期和 Barrier。
+
+### D10：最终输出由 Graph 返回
+
+决定：UI 使用 `FrameGraphOutput`，不再读取 `RenderResource` Color。
+
+### D11：保留 D3D12 State Tracker 作为后端
+
+决定：迁移期保留自动状态跟踪；Graph 负责 Pass 间状态，Pass 内部操作在明确范围内使用自动状态。
+
+约束：
+
+- 自动状态不能长期掩盖声明缺失。
+- Part B 完成后，Pass 不手写跨 Pass `SetTextureState`。
+
+### D12：删除 FinalPass
+
+决定：Device GC 和资源回收由 Graph Executor 处理。
+
+### D13：第一阶段不做 placed alias、Async Compute 和并行录制
+
+决定：这些能力作为后续技术债。
+
+### D14：Pass 缓存按物理资源组合分代
+
+决定：Framebuffer 和 BindingSet 不能只缓存“上一组”资源。
+
+原因：
+
+- 图使用多帧瞬态资源池，同一逻辑资源会按 frame-in-flight 轮换物理对象。
+- 单缓存会让 Shadows、TAA、Lit、SSAO 和 PostEffect 在稳态下仍每帧重建。
+
+约束：
+
+- 缓存键至少包含实际物理资源组合。
+- Resize、设备重建或拓扑长期变化时必须清理无效缓存。
+
+### D15：Profiler 默认关闭
+
+决定：PBR 仅在显式 `--profile` 时启动 Instrumentor session。
+
+原因：
+
+- Instrumentor 每个事件都会 flush JSON。
+- 同一场景实测默认 profiling 可使 P50 从约 5 ms 膨胀到约 11.9 ms。
+
+### D16：没有 Async 调度时不盲目合并所有队列
+
+决定：保留 3 个 Command Batch，而不是把所有 Pass 强行放回一个队列。
+
+原因：
+
+- 单队列实验使帧时间恶化到 11-13 ms。
+- 当前保留 Graphics → Compute → Graphics 三段，既能避免无意义队列往返，也保留
+  后续 Async Compute 与 GPU 并行空间。
+
+### D17：帧节点表与物理资源生命周期分离
+
+决定：`NewFrame` 清理本帧节点和编译结果，但物理 Transient 资源由资源池跨帧复用。
+
+- Texture 使用 `RGTexturePool`。
+- Buffer 使用 `RGBufferPool`。
+- 二者是 `RGResourcePool<Traits>` 的类型别名，比较和创建策略由 Traits 编译期选择。
+- Persistent/Imported 由持久表或调用方持有。
+- 节点容器使用 `clear()` 保留容量，避免每帧释放 CPU 侧 vector 存储。
+
+## 风险
+
+| 风险 | 影响 | 缓解 |
 |---|---|---|
-| RG-0 验证消息接日志 | 完成 | `ID3D12InfoQueue1::RegisterMessageCallback`；`PBR --debug-layer` 故意造一次非法资源证明通路，再断言渲染期 0 条 |
-| RG-1 三阶段 + builder + culling + 生命周期 | 完成 | `RenderGraphTypes/Builder/Context/RenderGraph`；`--rg-culling-test` 双向验证（死 pass 被剔除、被读者引用的 pass 存活） |
-| RG-2 自动屏障 + pass 迁移 | 完成（2 个 pass 保持不透明，见 11.3） | 迁移：Geometry/GBuffer/MotionVector/SSAO/LightCull/Lighting/Lit(opaque+transparent)/DeferredLighting/Skybox/TAA/Final |
-| RG-3 transient 池 + persistent | 基础设施完成 | `RGTexturePool`：desc 精确匹配复用 + 奇偶双桶（隔帧复用）+ 统计；`--rg-culling-test` 实测第 3 帧起帧命中 100%，常驻稳定 4 张 |
-| RG-4 全量迁移 + 清理 | 部分完成 | 见 11.3；`CommonTextureSlot` 的删除未做 |
+| Part A 过度迎合旧 Forward/Deferred | 新图保留旧设计缺陷 | Part A 使用独立测试图，不引用旧 Pass |
+| Part B 在 Gate A 前开始 | 反复重写图 API | 明确阶段门禁 |
+| 图核心测试不足 | Part B 才发现基础错误 | 编译测试和 GPU 图测试分离 |
+| Graph Framebuffer 缓存错误 | 画面错误或崩溃 | 物理资源句柄和格式作为缓存键 |
+| 图输出生命周期不足 | UI 采样已回收纹理 | Part A 先实现输出引用和寿命测试 |
+| Shadows/PostEffect 重写语义变化 | 阴影/调色回归 | 固定场景前后截图 |
+| TAA History 双缓冲错误 | 拖影、闪烁、首帧异常 | TemporalAATests 和静止/移动场景 |
+| 旧接口删除遗漏 | 双轨制残留 | Gate B 结构搜索归零 |
 
-### 11.2 实现过程中发现并修掉的三处真实缺陷
+## 结果与复盘 (Outcomes & Retrospective)
 
-1. **LightingPass 内嵌 Shadows 缺跨队列等待**：Shadows 在 Graphics 队列提交，
-   而 LightingPass 声明为 Compute，原实现直接读阴影图，靠帧末全局 fence 兜住。
-   拆分后由 graph 的队列分段自动插入等待。
-2. **退出状态必须推导，不能只用声明状态**：pass 的「进入状态」与「退出状态」常常不同
-   （GBuffer 写 RT，下一个 pass 读 SRV）。只按声明状态归一会让 compute 列表去执行
-   `RENDER_TARGET -> SRV`，而 compute 队列的 `filterComputeQueueStates` 会把
-   `RENDER_TARGET` 掩成 `COMMON`，GPU 实际状态与 `ResourceStateTracker` 记录分叉，
-   下一次 graphics 侧转换即以错误的前置状态报验证错误。现在 Compile 阶段按
-   「之后最近一个访问该资源的存活 pass 的期望状态」推导 `exitState`，转换落在生产者队列上。
-3. **compute 侧无法表达的退出状态要跳过**：`PIXEL_SHADER_RESOURCE` / `RENDER_TARGET` /
-   `DEPTH_*` 等状态位在 compute 列表上不可表达，若强行发 barrier 会被掩码剥掉。
-   现在 compute pass 的退出转换遇到这些状态直接跳过，交给下游 graphics pass 用正确的
-   前置状态完成（`RenderGraph.cpp: IsGraphicsOnlyState`）。
+当前状态：代码实现与自动验证完成，计划因缺少正式固定机位画面对比记录而保持 `active`。
 
-### 11.3 与计划的偏差（明确说明，不当作"已完成"）
+Part A 实际结果：
 
-1. **ShadowsPass 保持不透明节点**（不声明写出阴影图）。原因：`Shadows::Render` 内部
-   自行创建并提交多条 command list，而 graph 的声明屏障录制在外层 list、在 pass 返回后
-   才提交，两者顺序错位会让屏障前置状态与 GPU 实际状态不符。声明式托管要求
-   「一个 pass 一条 list」，Shadows 的多提交需要在后续把它拆成三个节点才可能托管。
-   为避免污染，`LightingPass` 被拆成 `LightCullPass -> ShadowsPass -> LightingPass` 三段
-   （原实现是一个 pass 内部顺序），阴影槽位分配因此能排在阴影渲染之前。
-2. **PostEffectManager 保持不透明节点**。原因同上：`IPostEffect::Render` 的契约是
-   「自己 Open/Close 并提交」。要托管必须先把 `IPostEffect` 改成「只录制、由调用方提交」，
-   并同步改 Bloom/GaussianBlur/Mipmap/ToneMapping 四个内部链。这一步没做，属于独立工作项。
-   代价：TAA 的 Color 退出状态无法被推导，用 `builder.SetExitState(Color, Common)`
-   显式交出——跨队列交接先落 `COMMON` 是标准做法，两边队列都能从 COMMON 出发。
-3. **`CommonTextureSlot` 未删除**。原因：管线级公共纹理目前由 `RenderResource` 持有，
-   在 `OnResize` 里创建，而各 pass 的 BindingSet 也在 `OnResize` 里用这些指针构建并缓存；
-   把它们迁成 graph 托管的 transient/persistent，需要 pass 改为在 ExecutePass 里解析物理
-   纹理（或监听 graph 的物理纹理变化重建 BindingSet）。这属于「资源所有权迁移」，
-   与「自动屏障」正交，且会牵动全部 BindingSet 构建路径，故单列。
-   现状的收益损失为零：这些纹理本来就只在 resize 时创建，没有每帧分配。
-4. **persistent 只落地了机制，没有真实使用者**。TAA 的 curr/history 仍是 pass 成员，
-   原因同 3（BindingSet 在 OnResize 构建）。
+1. RenderGraph V2 已独立管理 Texture/Buffer 注册、版本、访问、生命周期、Framebuffer、
+   临时纹理池、Barrier、Command Batch、跨队列等待和最终输出。
+2. `RenderGraphCompilerTests` 与 `RenderGraphTests` 通过。
+3. `RenderGraph` 核心不依赖 `CommonTextureSlot` 或 `RenderResource`。
+4. Pass 内不再 Open/Close/Submit Command List，统一由 Executor 分段提交。
 
-### 11.4 Barrier 1008 警告处理
+Part B 实际结果：
 
-2026-11-15 发现 TAA 单 pass 测试会因为同一批 barrier 内重复描述同一子资源而触发 D3D12 1008。
-已在 `D3D12-CommandList::CommitBarriers` 合并同纹理、同子资源的 pending transition：
-保留 first-before 与 last-after，中间无 Commit 的重复转换不再提交。`TemporalAATests`
-随后从数百条 warning 降为 D3D12 debug layer **PASS**。
+1. Forward/Deferred 全部由 RenderGraph V2 驱动。
+2. UI 通过 `FrameGraphOutput` 获取最终颜色。
+3. `CommonTextureSlot`、公共 Framebuffer、字符串查找和旧 Pass 路径全部删除。
+4. Depth/Normal、GBuffer、MotionVector、SSAO、Shadow、Lighting、TAA 和 PostEffect
+   资源均由生产 Pass 在图中声明。
+5. 双管线 25 帧 Debug Layer smoke 均为零 ERROR，RayTracing render validation 通过。
+6. 性能审查定位到资源池缓存抖动、无意义队列切换、MotionVector 混合状态和默认
+   profiler 开销，并完成针对性修复。
+7. Forward 300 帧总帧 P50 收敛到 4.92 ms；缓存稳定窗口内 `Render Scene`
+   P50 约 2.45 ms。
 
-### 11.5 验证数据（2026-11-13）
+剩余风险：
 
-```
-# 前向管线，25 帧，debug layer + GPU-based validation
-[0]GeometryPass [1]MotionVectorPass [2]SSAOPass [3]LightCullPass [4]ShadowsPass
-[5]LightingPass [6]LitPass [7]SkyboxPass [8]LitPass [9]TaaPass [10]PostEffectManager [11]FinalPass
-渲染期间 D3D12 验证错误：0 条
+- 没有迁移前固定机位截图，因此无法给出严格像素级“画面不回退”结论。
+- 临时纹理池已按实际 frames-in-flight 动态分槽，但物理资源轮换要求所有
+  Framebuffer/BindingSet 缓存必须按资源组合保存，不能退化为单缓存。
+- D3D12 State Tracker 仍负责 Pass 内部自动状态；跨 Pass 状态由图统一声明。
+- Barrier 仍使用整纹理 `AllSubresources`，Buffer Barrier 尚未由图完整规划。
+- 阴影质量和编辑器 UI 是当前剩余固定成本的重要来源。
 
-# 延迟管线，25 帧，同上
-[0]GBufferPass [1]MotionVectorPass [2]SSAOPass [3]LightCullPass [4]ShadowsPass
-[5]LightingPass [6]DeferredLightingPass [7]SkyboxPass [8]LitPass [9]TaaPass
-[10]PostEffectManager [11]FinalPass
-渲染期间 D3D12 验证错误：0 条
+后续方向：
 
-# culling 测试（--rg-culling-test）
-RenderGraph 剔除 1 个 pass（存活 14 个）: RgTestDeadPass
-RGTest.Kept life=[12,13] reads=1   → 被读者引用，存活
+- placed resource alias。
+- 并行录制。
+- Async Compute Fork/Join。
+- D3D12 Render Pass 合并。
+- SceneRenderResources 的 GPUScene 上传图化。
 
-# transient 池（--rg-culling-test 逐帧统计）
-帧1 Acquire 2 命中 0/未命中 2
-帧2 Acquire 2 命中 0/未命中 4
-帧3 Acquire 2 命中 2/未命中 4   ← 隔帧复用生效，此后每帧 100% 命中
-常驻 4 张 / 4 KB
-
-# 性能（--smoke-timing，200 帧，无 debug layer，CPU 侧 RunFrame）
-前向：1.89 ~ 2.16 ms/帧（稳态约 1.95）
-延迟：1.92 ~ 2.04 ms/帧（稳态约 1.95）
-对比 RG 之前同路径 3.4 ~ 3.7 ms/帧
-```
-
-### 11.6 2026-11-15 复核
-
-- `PBR --smoke-frames 25 --debug-layer` 与 Deferred 8 帧 smoke 均通过，渲染期 ERROR 为 0。
-- `PBR --rg-culling-test`：死 pass 被剔除，Kept pass 被读者引用后存活；transient 池第 3 帧起继续命中。
-- `TemporalAATests` 已迁移到 RenderGraph 路径，TAA 数值、MotionVector 天空速度、全部 shader 选项和 D3D12 debug layer 全部通过。
-- 当前结构性残留：`RenderResource::GetInstance` **38** 处、pass 目录 `GetCommonTexture` **47** 处、旧 fence API **0** 处。
-- RG-4 仍未完成：真实 pipeline 的 Color/Depth/GBuffer/阴影/TAA history 尚未由 graph 持有；当前 transient 池主要由 culling 测试使用。ShadowsPass 与 PostEffectManager 仍是透明回退节点，原因见 §11.3。
+关闭计划前仍需补齐人工画面对比；在此之前不得把计划标记为 `completed` 或移入
+`Docs/ExecPlans/Completed/`。

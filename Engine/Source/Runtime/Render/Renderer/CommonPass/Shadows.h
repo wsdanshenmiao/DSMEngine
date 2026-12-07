@@ -4,6 +4,7 @@
 
 #include <span>
 #include <future>
+#include <unordered_map>
 
 #include "RenderResource.h"
 #include "Runtime/Math/Collision/Frustum.h"
@@ -72,7 +73,7 @@ namespace DSM {
         Shadows(GraphicsRenderer& renderer);
         ~Shadows();
 
-        // 阴影图是帧级全局资源（两张 CommonTexture），全引擎只应存在一个 Shadows 实例。
+        // 阴影图由 RenderGraph 持有，本类只维护阴影渲染算法和 Framebuffer 缓存。
         // 拆成 LightCullPass / ShadowsPass 两个 graph pass 后，前者需要访问后者的实例来
         // 分配阴影槽位（Reserve*），因此提供这个访问点；构造时注册、析构时清除。
         static Shadows* GetActive() noexcept { return sm_Active; }
@@ -80,21 +81,46 @@ namespace DSM {
         void Setup();
         void SetShadowSetting(const ShadowSetting& setting) { sm_Setting = setting; }
 
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime);
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) {}
+        void Record(
+            GraphicsRenderer& renderer,
+            ICommandList& commandList,
+            TextureHandle directionalShadowMap,
+            TextureHandle otherShadowMap,
+            BufferHandle shadowConstants,
+            BufferHandle directionalMatrices,
+            BufferHandle otherLightShadowData);
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
+        {
+            m_DirectionalShadowFramebuffers.clear();
+            m_OtherShadowFramebuffers.clear();
+            m_DirectionalShadowFB = nullptr;
+            m_OtherShadowFB = nullptr;
+            m_CachedDirectionalShadowMap = nullptr;
+            m_CachedOtherShadowMap = nullptr;
+        }
 
         Math::Vector4 ReserveDirectionalShadows(const Light& light);
         Math::Vector4 ReserveOtherShadows(const Light& light);
 
     private:
-        void RenderDirectionalShadow(std::span<const Light*> directionalLights, const Camera& camera);
-        void RenderDirectionalShadow(const Math::BoundingSphere& boundingSphere, const Light& light, size_t index, size_t split, size_t tileSize);
+        void RenderDirectionalShadow(
+            ICommandList& commandList,
+            std::span<const Light*> directionalLights,
+            const Camera& camera);
+        void RenderDirectionalShadow(
+            ICommandList& commandList,
+            const Math::BoundingSphere& boundingSphere,
+            const Light& light,
+            size_t index,
+            size_t split,
+            size_t tileSize);
 
-        void RenderOtherShadow(std::span<const Light*> otherLights, const Camera& camera);
-        void RenderPointLightShadow(const Light& light, size_t index);
-        void RenderSpotLightShadow(const Light& light, size_t index);
+        void RenderOtherShadow(ICommandList& commandList, std::span<const Light*> otherLights);
+        void RenderPointLightShadow(ICommandList& commandList, const Light& light, size_t index);
+        void RenderSpotLightShadow(ICommandList& commandList, const Light& light, size_t index);
 
         void DrawModelShadow(
+            ICommandList& commandList,
             IFramebuffer* framebuffer,
             const Math::Matrix4& viewProj,
             Viewport viewport,
@@ -102,6 +128,7 @@ namespace DSM {
             const Math::AxisAlignedBox& lightBounds);
 
         void DrawShadowObjects(
+            ICommandList& commandList,
             IFramebuffer* framebuffer,
             const Math::Matrix4& viewProj,
             Viewport viewport,
@@ -112,7 +139,10 @@ namespace DSM {
 
         Math::Matrix4 ConvertToAtlasMatrix(const Math::Matrix4& m, Math::Vector2 offset, float scale) const;
 
-        void ResizeShadowMap();
+        void EnsureShadowTargets(
+            TextureHandle directionalShadowMap,
+            TextureHandle otherShadowMap);
+        void CreateShadowPipelines(IFramebuffer* framebuffer);
 
         size_t GetCubeMapFaceIndex(const Math::Vector3& direction) const;
         Math::Vector3 GetCubeMapFaceDirection(size_t faceIndex) const;
@@ -132,10 +162,6 @@ namespace DSM {
     public:
         inline static ShadowSetting sm_Setting{};
         
-        inline static BufferHandle sm_ShadowCB{};
-        inline static BufferHandle sm_DirectionalShadowMatrixBuffer{};
-        inline static BufferHandle sm_OtherLightShadowDataBuffer{};
-
         static constexpr size_t sm_MaxShadowedDirectionalLightCount = 4;
         static constexpr size_t sm_MaxShadowedOtherLightCount = 16;
 
@@ -159,6 +185,18 @@ namespace DSM {
 
         FramebufferHandle m_DirectionalShadowFB;
         FramebufferHandle m_OtherShadowFB;
+        // ShadowMap 来自多帧瞬态池；按物理纹理缓存 Framebuffer，避免每帧重建。
+        std::unordered_map<ITexture*, FramebufferHandle> m_DirectionalShadowFramebuffers{};
+        std::unordered_map<ITexture*, FramebufferHandle> m_OtherShadowFramebuffers{};
+        // 仅用于快速判断当前帧是否需要切换活动 Framebuffer。
+        ITexture* m_CachedDirectionalShadowMap = nullptr;
+        ITexture* m_CachedOtherShadowMap = nullptr;
+
+        ShaderHandle m_ShadowVS{};
+        ShaderHandle m_ShadowVSClip{};
+        ShaderHandle m_ShadowPS{};
+        ShaderHandle m_ShadowPSClip{};
+        std::array<VertexAttributeDesc, 2> m_VertexDescs{};
 
         PipelineArray m_ShadowPipeline{};
         BindingLayoutHandle m_ShadowBindingLayout;

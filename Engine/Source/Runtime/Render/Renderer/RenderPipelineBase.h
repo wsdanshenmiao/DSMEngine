@@ -5,13 +5,22 @@
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
 #include "Runtime/Render/RenderGraph/RenderGraph.h"
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
+#include "Runtime/Render/Renderer/CommonPass/Shadows.h"
+#include "Runtime/Render/Renderer/CommonPass/LightingPass.h"
 #include "Runtime/Render/Camera/CameraController.h"
 #include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Core/InstrumentorTimer.h"
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <functional>
 #include <memory>
+#include <string>
+#include <typeinfo>
+#include <utility>
 #include <vector>
 
 namespace DSM {
@@ -24,12 +33,13 @@ namespace DSM {
     public:
         ~RenderPipelineBase() override
         {
-            m_Passes.clear();
+            m_PassRegistrars.clear();
+            m_PassResizeCallbacks.clear();
             m_RenderGraph.Clear();
             RenderResource::Destroy();
         }
 
-        void Render(GraphicsRenderer& renderer, float deltaTime) override
+        FrameGraphOutput Render(GraphicsRenderer& renderer, float deltaTime) override
         {
             m_CameraController->Update(deltaTime);
             {
@@ -41,18 +51,23 @@ namespace DSM {
             frame.camera = &renderer.GetCamera();
             frame.deltaTime = deltaTime;
             frame.frameIndex = renderer.GetFrameIndex();
+            frame.framesInFlight = renderer.GetBackBufferCount();
             const auto& viewport = renderer.GetCamera().GetViewPort();
             frame.viewportWidth = static_cast<uint32_t>(viewport.Width());
             frame.viewportHeight = static_cast<uint32_t>(viewport.Height());
 
             auto& graph = m_RenderGraph;
             graph.NewFrame(renderer.GetDevice(), frame);
-            DeclareFrameTextures(graph);
-            for (auto& pass : m_Passes) {
-                graph.AddPass(*pass);
+            if (std::getenv("DSM_RG_DUMP") != nullptr) {
+                graph.SetDumpCompileInfo(true);
+            }
+            // 管线只声明跨 Pass 的最终颜色；其余帧资源由生产 Pass 自己声明。
+            DeclareFrameOutput(graph, renderer, frame);
+            for (auto& registerPass : m_PassRegistrars) {
+                registerPass(graph);
             }
             graph.Compile();
-            graph.Execute(renderer);
+            return graph.Execute(renderer);
         }
 
         void RenderUI(GraphicsRenderer& renderer) override
@@ -68,9 +83,9 @@ namespace DSM {
 
         void OnResizeRenderTexture(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
         {
-            RenderResource::GetInstance().OnResize(renderer, width, height);
-            for (auto& pass : m_Passes) {
-                pass->OnResize(renderer, width, height);
+            m_RenderGraph.ResetResourcePools();
+            for (auto& resizePass : m_PassResizeCallbacks) {
+                resizePass(renderer, width, height);
             }
         }
 
@@ -80,9 +95,37 @@ namespace DSM {
         template <typename T, typename... Args>
         T& AddPass(Args&&... args)
         {
-            auto pass = std::make_unique<T>(std::forward<Args>(args)...);
+            auto pass = std::make_shared<T>(std::forward<Args>(args)...);
             auto& ref = *pass;
-            m_Passes.push_back(std::move(pass));
+
+            std::string name = typeid(T).name();
+            if (const auto pos = name.find_last_of(':'); pos != std::string::npos) {
+                name = name.substr(pos + 1);
+            }
+            m_PassNames.push_back(name);
+
+            CommandQueueType queue = CommandQueueType::Graphics;
+            if constexpr (requires(const T& value) { value.GetQueueType(); }) {
+                queue = pass->GetQueueType();
+            }
+
+            m_PassRegistrars.emplace_back(
+                [pass, name, queue](RenderGraph& graph) {
+                    graph.AddPass(
+                        name,
+                        queue,
+                        RGPassFlags::None,
+                        [pass](RenderGraphBuilder& builder) { pass->Setup(builder); },
+                        [pass](RenderGraphContext& context) { pass->ExecutePass(context); });
+                });
+
+            if constexpr (requires(T& value, GraphicsRenderer& renderer, uint32_t width, uint32_t height)
+                { value.OnResize(renderer, width, height); }) {
+                m_PassResizeCallbacks.emplace_back(
+                    [pass](GraphicsRenderer& renderer, uint32_t width, uint32_t height) {
+                        pass->OnResize(renderer, width, height);
+                    });
+            }
             return ref;
         }
 
@@ -96,8 +139,6 @@ namespace DSM {
                 "Renderer must be initialized before creating a render pipeline");
             renderer.GetShaderCache().ResetStats();
             RenderResource::Create(renderer.GetDevice());
-            const auto& colorTextureDesc = renderer.GetColorTexture()->GetDesc();
-            RenderResource::GetInstance().OnResize(renderer, colorTextureDesc.width, colorTextureDesc.height);
 
             m_CameraController = std::make_unique<CameraController>();
             m_CameraController->InitCamera(&renderer.GetCamera());
@@ -110,37 +151,45 @@ namespace DSM {
             DSM_CORE_INFO("{} 管线构建完成，shader 编译 {} 次，内存命中 {} 次，磁盘命中 {} 次",
                 pipelineName, stats.compilations, stats.memoryHits, stats.diskHits);
             std::string passNames;
-            for (size_t i = 0; i < m_Passes.size(); ++i) {
-                std::string name = typeid(*m_Passes[i]).name();  // "class DSM::SkyboxPass"
-                const auto pos = name.find_last_of(':');
-                if (pos != std::string::npos) name = name.substr(pos + 1);
-                passNames += std::format(" [{}]{}", i, name);
+            for (size_t i = 0; i < m_PassNames.size(); ++i) {
+                passNames += std::format(" [{}]{}", i, m_PassNames[i]);
             }
             DSM_CORE_INFO("RenderGraph pass 序列:{}", passNames);
         }
 
     private:
-        // 把 RenderResource 的公共纹理表声明为帧级命名纹理，
-        // pass 在 Setup 里按名字引用。RG-1 阶段物理资源仍由 RenderResource 创建，
-        // RG-3 起 transient 纹理由 graph 池接管。
-        void DeclareFrameTextures(RenderGraph& graph)
+        void DeclareFrameOutput(
+            RenderGraph& graph,
+            GraphicsRenderer& renderer,
+            const FrameContext& frame)
         {
-            auto& renderRes = RenderResource::GetInstance();
-            graph.DeclareNamedTexture("Color", renderRes.GetCommonTexture(CommonTextureSlot::Color));
-            graph.DeclareNamedTexture("Depth", renderRes.GetCommonTexture(CommonTextureSlot::Depth));
-            graph.DeclareNamedTexture("Normal", renderRes.GetCommonTexture(CommonTextureSlot::Normal));
-            graph.DeclareNamedTexture("Noise", renderRes.GetCommonTexture(CommonTextureSlot::Noise));
-            graph.DeclareNamedTexture("SSAO", renderRes.GetCommonTexture(CommonTextureSlot::SSAO));
-            graph.DeclareNamedTexture("DirectionalShadowMap", renderRes.GetCommonTexture(CommonTextureSlot::DirectionalShadowMap));
-            graph.DeclareNamedTexture("OtherShadowMap", renderRes.GetCommonTexture(CommonTextureSlot::OtherShadowMap));
-            graph.DeclareNamedTexture("MotionVector", renderRes.GetCommonTexture(CommonTextureSlot::MotionVector));
-            graph.DeclareNamedTexture("AlbedoMetallic", renderRes.GetCommonTexture(CommonTextureSlot::AlbedoMetallic));
-            graph.DeclareNamedTexture("MaterialAttributes", renderRes.GetCommonTexture(CommonTextureSlot::MaterialAttributes));
+            // 最终颜色由 Graph 创建和池化，UI 只消费 FrameGraphOutput。
+            const uint32_t width = std::max(frame.viewportWidth, 1u);
+            const uint32_t height = std::max(frame.viewportHeight, 1u);
+            const Format colorFormat = renderer.GetCurrentBackBuffer()->GetDesc().format;
+            TextureDesc colorDesc = TextureDesc()
+                .SetWidth(width)
+                .SetHeight(height)
+                .SetFormat(colorFormat)
+                .SetInitialState(ResourceStates::RenderTarget)
+                .SetIsRenderTarget(true)
+                .SetClearValue(Color{0.0f, 0.0f, 0.0f, 1.0f})
+                .SetDebugName("FrameGraph.Color");
+            m_FrameColor = graph.CreateTexture({
+                colorDesc,
+                "Frame.Color",
+                RGResourceKind::Extracted,
+                ResourceStates::RenderTarget,
+                ResourceStates::Common });
+            graph.SetFinalOutput(m_FrameColor);
         }
 
-        std::vector<std::unique_ptr<IRenderPass>> m_Passes{};
+        std::vector<std::function<void(RenderGraph&)>> m_PassRegistrars{};
+        std::vector<std::function<void(GraphicsRenderer&, uint32_t, uint32_t)>> m_PassResizeCallbacks{};
+        std::vector<std::string> m_PassNames{};
         RenderGraph m_RenderGraph{};
         std::unique_ptr<CameraController> m_CameraController{};
+        RGTextureHandle m_FrameColor{};
     };
 }
 

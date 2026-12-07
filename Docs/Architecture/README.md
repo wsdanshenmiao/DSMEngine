@@ -16,6 +16,8 @@
 
 ## 系统地图
 
+- [RenderGraph](RenderGraph.md)：当前 DSMEngine RenderGraph 的组成、编译执行流程、
+  资源生命周期、Pass 编写方式和 Forward/Deferred 接入方式。
 - `Engine/Source/Runtime/Core/`：窗口、输入、日志、计时和性能采样。
 - `Engine/Source/Runtime/Framework/`：Scene、GameObject、组件和 ECS 集成。
 - `Engine/Source/Runtime/Graphics/`：图形 API 抽象和 D3D12 后端。

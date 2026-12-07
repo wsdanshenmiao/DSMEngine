@@ -6,6 +6,7 @@
 #include "Runtime/Graphics/DSMRHI.h"
 #include "Runtime/Core/Macro.h"
 #include "Runtime/Render/Camera/Camera.h"
+#include "Runtime/Render/RenderGraph/RenderGraphTypes.h"
 
 namespace DSM {
     class Window;
@@ -42,7 +43,7 @@ namespace DSM {
     struct IRenderPipeline
     {
         virtual ~IRenderPipeline() = default;
-        virtual void Render(GraphicsRenderer& renderer, float deltaTime) = 0;
+        virtual FrameGraphOutput Render(GraphicsRenderer& renderer, float deltaTime) = 0;
         virtual void RenderUI(GraphicsRenderer& renderer) = 0;
         virtual void OnResizeFrameBuffer(GraphicsRenderer& renderer, uint32_t width, uint32_t height) = 0;
         virtual void OnResizeRenderTexture(GraphicsRenderer& renderer, uint32_t width, uint32_t height) = 0;
@@ -97,11 +98,14 @@ namespace DSM {
         uint32_t GetBackBufferCount() { return m_Internal->GetBackBufferCount(); }
         IFramebuffer* GetCurrentFramebuffer() { return GetFramebuffer(GetCurrentBackBufferIndex()); }
         IFramebuffer* GetFramebuffer(uint32_t index);
+        // 旧式独立渲染管线的目标纹理；RenderGraph 驱动管线必须读取 FrameGraphOutput。
         ITexture* GetColorTexture() { return m_Internal->colorTex; }
 
         Camera& GetCamera() noexcept { return m_Camera; }
         ShaderCache& GetShaderCache() noexcept { return *m_ShaderCache; }
         const ShaderCache& GetShaderCache() const noexcept { return *m_ShaderCache; }
+        // 当前帧图最终输出，在 UI 与 Present 使用期间保持有效。
+        const FrameGraphOutput& GetFrameGraphOutput() const noexcept { return m_FrameGraphOutput; }
 
     protected:
         bool BeginFrame() { return m_Internal->BeginFrame(); }
@@ -137,7 +141,7 @@ namespace DSM {
             virtual void DestroyWindowUI() = 0;
 
             virtual void BeginWindowUI() = 0;
-            virtual void RenderWindowUI() = 0;
+            virtual void RenderWindowUI(ITexture* finalColor) = 0;
 
             virtual void OnEvent(Event& event) = 0;
 
@@ -161,6 +165,7 @@ namespace DSM {
         std::unique_ptr<ShaderCache> m_ShaderCache;
         std::unique_ptr<IRenderPipeline> m_RenderPipeline;
         Camera m_Camera;
+        FrameGraphOutput m_FrameGraphOutput{};
     };
 
 } // namespace DSM

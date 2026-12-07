@@ -7,13 +7,18 @@
 #include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
+
+#include <algorithm>
 
 namespace DSM {
-    class TaaPass : public IRenderPass
+    class TaaPass
     {
     public:
         struct TaaSettings
         {
+            // false 时管线不注册 TAA，MotionVector 会被后续剔除。
+            bool enable = true;
             size_t sampleCount = 10;
             float baseHistoryWeight = 0.9f;
             float varianceClip = 100;
@@ -22,7 +27,12 @@ namespace DSM {
             bool useClosestFragment = true;
         };
 
-        TaaPass(GraphicsRenderer& renderer)
+        TaaPass(
+            GraphicsRenderer& renderer,
+            const ISceneGeometryProvider& geometry,
+            const IMotionVectorProvider& motionVector)
+            : m_Geometry(geometry)
+            , m_MotionVector(motionVector)
         {
             auto device = renderer.GetDevice();
             m_TaaBindingLayout = device->CreateBindingLayout(BindingLayoutDesc()
@@ -69,84 +79,92 @@ namespace DSM {
             OnResize(renderer, viewport.Width(), viewport.Height());
         }
 
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "TaaPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
-        }
+            m_ColorHandle = builder.GetFinalOutput();
+            m_MotionVectorHandle = m_MotionVector.GetMotionVectorHandle();
+            m_DepthHandle = m_Geometry.GetDepthHandle();
 
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            m_ColorHandle = builder.FindTexture("Color");
-            m_MotionVectorHandle = builder.FindTexture("MotionVector");
-            m_DepthHandle = builder.FindTexture("Depth");
+            const TextureDesc colorDesc = builder.GetTextureDesc(m_ColorHandle);
+            const uint64_t frameIndex = builder.GetFrame().frameIndex;
+            m_HistoryReadHandle = builder.GetPersistentTexture(
+                (frameIndex & 1u) == 0u ? "TAA.History0" : "TAA.History1",
+                TextureDesc(colorDesc)
+                    .SetInitialState(ResourceStates::Common)
+                    .SetDebugName("FrameGraph.TaaHistoryRead"));
+            m_HistoryWriteHandle = builder.GetPersistentTexture(
+                (frameIndex & 1u) == 0u ? "TAA.History1" : "TAA.History0",
+                TextureDesc(colorDesc)
+                    .SetInitialState(ResourceStates::Common)
+                    .SetDebugName("FrameGraph.TaaHistoryWrite"));
+            m_CurrentHandle = builder.CreateTexture({
+                TextureDesc(colorDesc)
+                    .SetInitialState(ResourceStates::CopyDest)
+                    .SetDebugName("FrameGraph.TaaCurrent"),
+                "TAA.Current",
+                RGResourceKind::Transient,
+                ResourceStates::CopyDest,
+                ResourceStates::Unknown });
 
-            // TAA 把结果写回颜色目标，并采样运动向量与深度
-            builder.Write(m_ColorHandle, ResourceStates::RenderTarget);
+            builder.Read(m_ColorHandle, ResourceStates::CopySource);
             builder.Read(m_MotionVectorHandle, ResourceStates::ShaderResource);
             builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
-            // 下一个消费者 PostEffectManager 仍是「不透明节点」（内部自提交、逐特效开关
-            // command list），graph 推导不到它，会退回 RENDER_TARGET；而它的 compute 列表
-            // 既无法从 RENDER_TARGET 出发做转换，也无法表达带 PIXEL_SHADER_RESOURCE 的目标状态。
-            // 跨队列交接的标准做法就是先落到 COMMON：本 pass 在自己的 graphics 列表上做
-            // RENDER_TARGET -> COMMON（合法），消费方再从 COMMON 出发（compute 侧同样合法）。
-            builder.SetExitState(m_ColorHandle, ResourceStates::Common);
+            builder.Read(m_HistoryReadHandle, ResourceStates::ShaderResource);
+            builder.Write(m_CurrentHandle, ResourceStates::CopyDest);
+            builder.Write(m_HistoryWriteHandle, ResourceStates::CopyDest);
+            RGRenderTargetInfo targets{};
+            targets.AddColor(RGRenderTargetBinding{}.SetTexture(m_ColorHandle));
+            builder.SetRenderTargets(targets);
         }
 
-        void ExecutePass(RenderGraphContext& ctx) override
+        RGTextureHandle GetHistoryReadHandle() const noexcept { return m_HistoryReadHandle; }
+        RGTextureHandle GetHistoryWriteHandle() const noexcept { return m_HistoryWriteHandle; }
+        RGTextureHandle GetCurrentHandle() const noexcept { return m_CurrentHandle; }
+
+        void ExecutePass(RenderGraphContext& ctx)
         {
             auto& renderer = ctx.GetRenderer();
             auto& cmdList = ctx.GetCommandList();
-            auto& renderRes = RenderResource::GetInstance();
-            auto colorTex = renderRes.GetCommonTexture(CommonTextureSlot::Color);
-            if (colorTex == nullptr || m_HistoryColorTex == nullptr || m_CurrTex == nullptr) {
+            auto colorTex = ctx.GetTexture(m_ColorHandle);
+            auto motionVectorTex = ctx.GetTexture(m_MotionVectorHandle);
+            auto depthTex = ctx.GetTexture(m_DepthHandle);
+            auto historyReadTex = ctx.GetTexture(m_HistoryReadHandle);
+            auto historyWriteTex = ctx.GetTexture(m_HistoryWriteHandle);
+            auto currentTex = ctx.GetTexture(m_CurrentHandle);
+            auto framebuffer = ctx.GetFramebuffer();
+            if (colorTex == nullptr || motionVectorTex == nullptr || depthTex == nullptr
+                || historyReadTex == nullptr || historyWriteTex == nullptr
+                || currentTex == nullptr || framebuffer == nullptr) {
                 return;
             }
+            EnsureResources(
+                renderer.GetDevice(),
+                framebuffer,
+                motionVectorTex,
+                depthTex,
+                historyReadTex,
+                currentTex);
             // 首帧也要重建到固定像素网格，不能直接保存带 jitter 的原始颜色。
-            ExecuteTaaPass(renderer, &cmdList, colorTex.Get());
+            ExecuteTaaPass(
+                renderer,
+                &cmdList,
+                colorTex,
+                historyReadTex,
+                historyWriteTex,
+                currentTex,
+                framebuffer);
             m_ResetHistory = false;
         }
 
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
         {
-            auto device = renderer.GetDevice();
-            auto& renderRes = RenderResource::GetInstance();
-
-            auto colorTexDesc = renderRes.GetCommonTexture(CommonTextureSlot::Color)->GetDesc();
-            m_HistoryColorTex = device->CreateTexture(colorTexDesc.SetDebugName("TAA History Color Texture"));
-            m_CurrTex = device->CreateTexture(colorTexDesc.SetDebugName("TAA Output Texture"));
-
-            for (size_t i = 0; i < m_TaaPipeline.size(); ++i) {
-                m_TaaPipeline[i] = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
-                    .SetVertexShader(m_TaaVS)
-                    .SetPixelShader(m_TaaPS[i])
-                    .AddBindingLayout(m_TaaBindingLayout, 0)
-                    .SetRenderState(RenderState()
-                        .SetDepthStencilState(DepthStencilState()
-                            .SetDepthWriteEnable(false)
-                            .SetDepthTestEnable(false))
-                        .SetRasterState(RasterState().SetCullMode(RasterCullMode::None)))
-                    , renderRes.GetFramebuffer());
-            }
-
-            auto linearClampSampler = renderRes.GetCommonSampler(SamplerSlot::LinearClamp);
-            auto pointClampSampler = renderRes.GetCommonSampler(SamplerSlot::PointClamp);
-            m_TaaBindingSet = device->CreateBindingSet(BindingSetDesc()
-                .AddItem(BindingSetItem::PushConstants(0, sizeof(TaaConstants)))
-                .AddItem(BindingSetItem::Texture_SRV(0, m_CurrTex))
-                .AddItem(BindingSetItem::Texture_SRV(1, m_HistoryColorTex))
-                .AddItem(BindingSetItem::Texture_SRV(2, renderRes.GetCommonTexture(CommonTextureSlot::MotionVector)))
-                .AddItem(BindingSetItem::Texture_SRV(3, renderRes.GetCommonTexture(CommonTextureSlot::Depth)))
-                .AddItem(BindingSetItem::Sampler((uint32_t)SamplerSlot::LinearClamp, linearClampSampler))
-                .AddItem(BindingSetItem::Sampler((uint32_t)SamplerSlot::PointClamp, pointClampSampler))
-                , m_TaaBindingLayout);
-
+            m_TaaPipeline.fill(nullptr);
+            m_BindingSetCache.clear();
             m_ResetHistory = true;
         }
 
         static const TaaSettings& GetSettings() { return sm_Settings; }
-        void SetSettings(const TaaSettings& settings) { sm_Settings = settings; }
+        static void SetSettings(const TaaSettings& settings) { sm_Settings = settings; }
 
         static float Halton(uint32_t index, uint32_t base)
         {
@@ -191,12 +209,76 @@ namespace DSM {
         }
 
     private:
-        void ExecuteTaaPass(GraphicsRenderer& renderer, ICommandList* cmdList, ITexture* colorTex)
+        void EnsureResources(
+            IDevice* device,
+            IFramebuffer* framebuffer,
+            ITexture* motionVector,
+            ITexture* depth,
+            ITexture* history,
+            ITexture* current)
         {
-            auto device = renderer.GetDevice();
-            auto& renderRes = RenderResource::GetInstance();
+            if (m_TaaPipeline[0] == nullptr) {
+                for (size_t i = 0; i < m_TaaPipeline.size(); ++i) {
+                    m_TaaPipeline[i] = device->CreateGraphicsPipeline(GraphicsPipelineDesc{}
+                        .SetVertexShader(m_TaaVS)
+                        .SetPixelShader(m_TaaPS[i])
+                        .AddBindingLayout(m_TaaBindingLayout, 0)
+                        .SetRenderState(RenderState()
+                            .SetDepthStencilState(DepthStencilState()
+                                .SetDepthWriteEnable(false)
+                                .SetDepthTestEnable(false))
+                            .SetRasterState(RasterState().SetCullMode(RasterCullMode::None))),
+                        framebuffer);
+                }
+            }
 
-            cmdList->CopyTexture(m_CurrTex, {}, colorTex, {});
+            // Current/History 会随 frame slot 和奇偶历史切换，必须按完整物理组合缓存。
+            const auto cached = std::find_if(
+                m_BindingSetCache.begin(),
+                m_BindingSetCache.end(),
+                [&](const BindingCacheEntry& entry) {
+                    return entry.current == current
+                        && entry.history == history
+                        && entry.motionVector == motionVector
+                        && entry.depth == depth;
+                });
+            if (cached != m_BindingSetCache.end()) {
+                m_TaaBindingSet = cached->bindingSet;
+                return;
+            }
+
+            auto& renderRes = RenderResource::GetInstance();
+            auto linearClampSampler = renderRes.GetCommonSampler(SamplerSlot::LinearClamp);
+            auto pointClampSampler = renderRes.GetCommonSampler(SamplerSlot::PointClamp);
+            auto bindingSet = device->CreateBindingSet(BindingSetDesc()
+                .AddItem(BindingSetItem::PushConstants(0, sizeof(TaaConstants)))
+                .AddItem(BindingSetItem::Texture_SRV(0, current))
+                .AddItem(BindingSetItem::Texture_SRV(1, history))
+                .AddItem(BindingSetItem::Texture_SRV(2, motionVector))
+                .AddItem(BindingSetItem::Texture_SRV(3, depth))
+                .AddItem(BindingSetItem::Sampler((uint32_t)SamplerSlot::LinearClamp, linearClampSampler))
+                .AddItem(BindingSetItem::Sampler((uint32_t)SamplerSlot::PointClamp, pointClampSampler)),
+                m_TaaBindingLayout);
+            m_TaaBindingSet = bindingSet;
+            // 首次见到该组合时创建 BindingSet，后续同槽位帧直接复用。
+            m_BindingSetCache.push_back({
+                current,
+                history,
+                motionVector,
+                depth,
+                bindingSet });
+        }
+
+        void ExecuteTaaPass(
+            GraphicsRenderer& renderer,
+            ICommandList* cmdList,
+            ITexture* colorTex,
+            ITexture* historyReadTex,
+            ITexture* historyWriteTex,
+            ITexture* currentTex,
+            IFramebuffer* framebuffer)
+        {
+            cmdList->CopyTexture(currentTex, {}, colorTex, {});
 
             float blendFactor = std::clamp(sm_Settings.baseHistoryWeight, 0.0f, 0.99f);
             size_t sampleCount = std::max(sm_Settings.sampleCount, 1zu);
@@ -222,7 +304,7 @@ namespace DSM {
             cmdList->SetGraphicsState(GraphicsState()
                 .SetPipeline(m_TaaPipeline[optionIndex])
                 .AddBindingSet(m_TaaBindingSet, 0)
-                .SetFramebuffer(renderRes.GetFramebuffer())
+                .SetFramebuffer(framebuffer)
                 .SetViewport(ViewportState().AddViewportAndScissorRect(viewPort)));
 
             TaaConstants constants{};
@@ -241,8 +323,9 @@ namespace DSM {
             cmdList->Draw(DrawArguments().SetVertexCount(3));
 
             // 拷贝历史帧
-            cmdList->CopyTexture(m_HistoryColorTex, {}, colorTex, {});
+            cmdList->CopyTexture(historyWriteTex, {}, colorTex, {});
             m_PreviousJitterUV = jitterUV;
+            (void)historyReadTex;
         }
 
     private:
@@ -268,11 +351,24 @@ namespace DSM {
         };
 
         inline static TaaSettings sm_Settings{};
+
+        const ISceneGeometryProvider& m_Geometry;
+        const IMotionVectorProvider& m_MotionVector;
         
         std::array<GraphicsPipelineHandle, AllOptions + 1> m_TaaPipeline{};
 
         BindingLayoutHandle m_TaaBindingLayout{};
         BindingSetHandle m_TaaBindingSet{};
+        // 同一个 Pass 会看到多个 frame-slot 物理组合，逐组合保存 BindingSet。
+        struct BindingCacheEntry
+        {
+            ITexture* current = nullptr;
+            ITexture* history = nullptr;
+            ITexture* motionVector = nullptr;
+            ITexture* depth = nullptr;
+            BindingSetHandle bindingSet{};
+        };
+        std::vector<BindingCacheEntry> m_BindingSetCache{};
 
         ShaderHandle m_TaaVS{};
         std::array<ShaderHandle, AllOptions + 1> m_TaaPS{};
@@ -281,10 +377,9 @@ namespace DSM {
         RGTextureHandle m_ColorHandle{};
         RGTextureHandle m_MotionVectorHandle{};
         RGTextureHandle m_DepthHandle{};
-
-        // 缓存的历史帧
-        TextureHandle m_HistoryColorTex{};
-        TextureHandle m_CurrTex{};
+        RGTextureHandle m_HistoryReadHandle{};
+        RGTextureHandle m_HistoryWriteHandle{};
+        RGTextureHandle m_CurrentHandle{};
 
         bool m_ResetHistory = true;
         Math::Vector2 m_PreviousJitterUV{};

@@ -8,9 +8,12 @@
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
+
+#include <algorithm>
 
 namespace DSM {
-    class GBufferPass : public IRenderPass {
+    class GBufferPass final : public ISceneGeometryProvider {
     public:
         GBufferPass(GraphicsRenderer& renderer)
         {
@@ -39,8 +42,7 @@ namespace DSM {
             m_PixelShaders[0] = createShader(ShaderType::Pixel, "GBufferPassPS", false);
             m_PixelShaders[1] = createShader(ShaderType::Pixel, "GBufferPassPS", true);
 
-            // Binding layout must declare all resources used by the shader,
-            // including the AnisoWrap sampler used for texture sampling
+            // 绑定布局必须覆盖 Shader 使用的全部资源，包括纹理采样 Sampler。
             m_BindingLayout = device->CreateBindingLayout(BindingLayoutDesc()
                 .AddItem(BindingLayoutItem::StructuredBuffer_SRV(0))
                 .AddItem(BindingLayoutItem::StructuredBuffer_SRV(1))
@@ -52,27 +54,83 @@ namespace DSM {
             OnResize(renderer, viewport.Width(), viewport.Height());
         }
 
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "GBufferPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
+            // GBuffer 同时生产颜色附件和供光照阶段消费的 Depth/Normal。
+            const auto& frame = builder.GetFrame();
+            const uint32_t width = std::max(frame.viewportWidth, 1u);
+            const uint32_t height = std::max(frame.viewportHeight, 1u);
+
+            m_AlbedoHandle = builder.CreateTexture({
+                TextureDesc()
+                    .SetWidth(width)
+                    .SetHeight(height)
+                    .SetFormat(Format::R11G11B10_FLOAT)
+                    .SetInitialState(ResourceStates::RenderTarget)
+                    .SetIsRenderTarget(true)
+                    .SetClearValue({})
+                    .SetDebugName("FrameGraph.AlbedoMetallic"),
+                "GBuffer.AlbedoMetallic",
+                RGResourceKind::Transient,
+                ResourceStates::RenderTarget,
+                ResourceStates::Unknown });
+
+            m_NormalHandle = builder.CreateTexture({
+                TextureDesc()
+                    .SetWidth(width)
+                    .SetHeight(height)
+                    .SetFormat(Format::RG16_SNORM)
+                    .SetInitialState(ResourceStates::RenderTarget)
+                    .SetIsRenderTarget(true)
+                    .SetClearValue({})
+                    .SetDebugName("FrameGraph.Normal"),
+                "GBuffer.Normal",
+                RGResourceKind::Transient,
+                ResourceStates::RenderTarget,
+                ResourceStates::Unknown });
+
+            m_MaterialHandle = builder.CreateTexture({
+                TextureDesc()
+                    .SetWidth(width)
+                    .SetHeight(height)
+                    .SetFormat(Format::RGBA8_UNORM)
+                    .SetInitialState(ResourceStates::RenderTarget)
+                    .SetIsRenderTarget(true)
+                    .SetClearValue({})
+                    .SetDebugName("FrameGraph.MaterialAttributes"),
+                "GBuffer.MaterialAttributes",
+                RGResourceKind::Transient,
+                ResourceStates::RenderTarget,
+                ResourceStates::Unknown });
+
+            m_DepthHandle = builder.CreateTexture({
+                TextureDesc()
+                    .SetWidth(width)
+                    .SetHeight(height)
+                    .SetFormat(Format::D32)
+                    .SetInitialState(ResourceStates::DepthWrite)
+                    .SetIsRenderTarget(true)
+                    .SetClearValue(Color{1.0f, 0.0f, 0.0f, 0.0f})
+                    .SetDebugName("FrameGraph.Depth"),
+                "GBuffer.Depth",
+                RGResourceKind::Transient,
+                ResourceStates::DepthWrite,
+                ResourceStates::Unknown });
+
+            RGRenderTargetInfo targets{};
+            targets.AddColor(RGRenderTargetBinding{}.SetTexture(m_AlbedoHandle));
+            targets.AddColor(RGRenderTargetBinding{}.SetTexture(m_NormalHandle));
+            targets.AddColor(RGRenderTargetBinding{}.SetTexture(m_MaterialHandle));
+            targets.SetDepth(m_DepthHandle);
+            builder.SetRenderTargets(targets);
         }
 
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            m_AlbedoHandle = builder.FindTexture("AlbedoMetallic");
-            m_NormalHandle = builder.FindTexture("Normal");
-            m_MaterialHandle = builder.FindTexture("MaterialAttributes");
-            m_DepthHandle = builder.FindTexture("Depth");
+        RGTextureHandle GetDepthHandle() const noexcept override { return m_DepthHandle; }
+        RGTextureHandle GetNormalHandle() const noexcept override { return m_NormalHandle; }
+        RGTextureHandle GetAlbedoMetallicHandle() const noexcept { return m_AlbedoHandle; }
+        RGTextureHandle GetMaterialAttributesHandle() const noexcept { return m_MaterialHandle; }
 
-            builder.Write(m_AlbedoHandle, ResourceStates::RenderTarget);
-            builder.Write(m_NormalHandle, ResourceStates::RenderTarget);
-            builder.Write(m_MaterialHandle, ResourceStates::RenderTarget);
-            builder.Write(m_DepthHandle, ResourceStates::DepthWrite);
-        }
-
-        void ExecutePass(RenderGraphContext& ctx) override
+        void ExecutePass(RenderGraphContext& ctx)
         {
 
             auto& renderer = ctx.GetRenderer();
@@ -80,6 +138,7 @@ namespace DSM {
             auto device = renderer.GetDevice();
             auto& renderRes = RenderResource::GetInstance();
 
+            m_Framebuffer = ctx.GetFramebuffer();
             auto fb = m_Framebuffer;
             if (fb == nullptr) return;
             const auto& fbDesc = fb->GetDesc();
@@ -171,47 +230,9 @@ namespace DSM {
             // 自动推导，原先这里手写的 RT -> ShaderResource 已删除。
         }
 
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
         {
-            IDevice* device = renderer.GetDevice();
-            auto& renderRes = RenderResource::GetInstance();
-            auto& depthTex = renderRes.GetCommonTexture(CommonTextureSlot::Depth);
-
-            // albedo 用 R11G11B10_FLOAT：线性空间下 8bit UNORM 的暗部精度不足，
-            // 且 metallic 已挪到 MaterialAttributes.a，这里不再需要 alpha 通道。
-            auto albedoTex = device->CreateTexture(TextureDesc()
-                .SetWidth(width).SetHeight(height)
-                .SetFormat(Format::R11G11B10_FLOAT)
-                .SetIsRenderTarget(true)
-                .SetClearValue({})
-                .SetDebugName("GBuffer_Albedo"));
-            renderRes.SetCommonTexture(CommonTextureSlot::AlbedoMetallic, albedoTex);
-
-            // 法线是 octahedral 编码的两通道值，32 位浮点精度过剩；
-            // RG16_SNORM 存 [0,1] 段仍等价 15 bit，SSAO 与光照的读取方式不变。
-            auto normalTex = device->CreateTexture(TextureDesc()
-                .SetWidth(width).SetHeight(height)
-                .SetFormat(Format::RG16_SNORM)
-                .SetIsRenderTarget(true)
-                .SetClearValue({})
-                .SetDebugName("GBuffer_Normal"));
-            renderRes.SetCommonTexture(CommonTextureSlot::Normal, normalTex);
-
-            auto materialAttribTex = device->CreateTexture(TextureDesc()
-                .SetWidth(width).SetHeight(height)
-                .SetFormat(Format::RGBA8_UNORM)
-                .SetIsRenderTarget(true)
-                .SetClearValue({})
-                .SetDebugName("GBuffer_MaterialAttributes"));
-            renderRes.SetCommonTexture(CommonTextureSlot::MaterialAttributes, materialAttribTex);
-
-            m_Framebuffer = device->CreateFramebuffer(FramebufferDesc()
-                .AddColorAttachment(albedoTex)
-                .AddColorAttachment(normalTex)
-                .AddColorAttachment(materialAttribTex)
-                .SetDepthAttachment(depthTex));
-            renderRes.GetGBufferFramebuffer() = m_Framebuffer;
-
+            m_Framebuffer = nullptr;
             m_Pipelines.clear();
         }
 

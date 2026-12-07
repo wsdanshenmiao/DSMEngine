@@ -2,12 +2,13 @@
 #ifndef __RENDER_GRAPH_H__
 #define __RENDER_GRAPH_H__
 
-#include "RenderGraphTypes.h"
 #include "RenderGraphBuilder.h"
+#include "RenderGraphBlackboard.h"
 #include "RenderGraphContext.h"
-#include "RGTexturePool.h"
+#include "RenderGraphPass.h"
+#include "RenderGraphTypes.h"
+#include "RGResourcePoolTraits.h"
 #include "Runtime/Render/Renderer/FrameContext.h"
-#include "Runtime/Graphics/Texture.h"
 
 #include <string>
 #include <unordered_map>
@@ -16,20 +17,7 @@
 namespace DSM {
     class GraphicsRenderer;
     class IDevice;
-    struct IRenderPass;
 
-    // RenderGraph：一帧内 pass 与纹理资源的声明、编译与执行。
-    //
-    // 三阶段：
-    //   1. Setup   —— NewFrame 声明帧级命名纹理；AddPass 调 pass->Setup(builder)，
-    //               pass 声明读写。未覆写 Setup 的 pass 是「不透明节点」，
-    //               走旧的独立提交路径（迁移期回退）。
-    //   2. Compile —— 引用计数 culling（写集全无人读且无 NeverCull 的 pass 被剔除，
-    //               级联递减上游引用）+ 资源生命周期 [firstUse, lastUse] 计算。
-    //   3. Execute —— 按队列分段执行：录制前把 pass 声明的期望状态喂给
-    //               ResourceStateTracker（Device 级持久，幂等去重），段间按 fence 等待。
-    //
-    // 不拓扑排序：注册顺序即执行顺序（与 FrameGraph/RDG 一致）。
     class RenderGraph
     {
     public:
@@ -38,95 +26,183 @@ namespace DSM {
         RenderGraph(const RenderGraph&) = delete;
         RenderGraph& operator=(const RenderGraph&) = delete;
 
-        // ---- 帧循环 ----
+        // 清理上一帧的节点和编译结果，但保留 Persistent 资源与物理资源池。
         void NewFrame(IDevice* device, const FrameContext& frame);
-        // 声明帧级命名纹理（公共纹理），物理资源为外部已建纹理。
-        // 同名重复声明返回同一节点。
-        RGTextureHandle DeclareNamedTexture(const char* name, TextureHandle physical);
-        // 创建帧级命名 transient 纹理（graph 持有物理资源），同名返回同一节点
-        RGTextureHandle CreateNamedTexture(const char* name, const TextureDesc& desc);
-        // 注册 pass 并调用其 Setup（若覆写）
-        void AddPass(IRenderPass& pass);
-        void Compile();
-        uint64_t Execute(GraphicsRenderer& renderer);
+        // 彻底释放图内持久缓存；Resize 优先使用 ResetResourcePools。
         void Clear() noexcept;
 
-        // 打开后 Compile 时打印剔除名单与资源生命周期表（验证用，会刷屏，仅供 smoke）
+        RenderGraphBlackboard& GetBlackboard() noexcept { return m_Blackboard; }
+        RenderGraphBlackboard& GetBlackboard() const noexcept { return m_Blackboard; }
+
+        // 以下 Create 只登记 CPU 侧描述，物理对象在 Execute 前统一分配。
+        RGTextureHandle CreateTexture(const RGTextureResourceDesc& desc);
+        RGTextureHandle ImportTexture(
+            TextureHandle texture,
+            const char* name,
+            ResourceStates initialState = ResourceStates::Common,
+            ResourceStates finalState = ResourceStates::Common);
+        RGTextureHandle GetPersistentTexture(const char* name, const TextureDesc& desc);
+
+        RGBufferHandle CreateBuffer(const RGBufferResourceDesc& desc);
+        RGBufferHandle ImportBuffer(
+            BufferHandle buffer,
+            const char* name,
+            ResourceStates initialState = ResourceStates::Common,
+            ResourceStates finalState = ResourceStates::Common);
+        RGBufferHandle GetPersistentBuffer(const char* name, const BufferDesc& desc);
+
+        // Setup 立即执行并提交资源声明；Execute 延迟到 Execute 阶段。
+        void AddPass(
+            std::string name,
+            RGPassSetupFunction setup,
+            RGPassExecuteFunction execute = {});
+        void AddPass(
+            std::string name,
+            CommandQueueType queue,
+            RGPassFlags flags,
+            RGPassSetupFunction setup,
+            RGPassExecuteFunction execute = {});
+
+        // Compile 只生成依赖、剔除、生命周期、Barrier 和批次计划，不提交 GPU 命令。
+        void Compile();
+        // Execute 统一分配资源、录制批次、处理跨队列 fence 并导出最终颜色。
+        FrameGraphOutput Execute(GraphicsRenderer& renderer);
+
         void SetDumpCompileInfo(bool enable) noexcept { m_DumpCompileInfo = enable; }
+        void SetFinalOutput(RGTextureHandle handle) noexcept { m_FinalOutput = handle; }
+        RGTextureHandle GetFinalOutput() const noexcept { return m_FinalOutput; }
 
-        // ---- 资源解析（builder/context 用）----
         TextureHandle GetPhysicalTexture(RGTextureHandle handle) const;
+        BufferHandle GetPhysicalBuffer(RGBufferHandle handle) const;
+        TextureDesc GetTextureDesc(RGTextureHandle handle) const;
+        BufferDesc GetBufferDesc(RGBufferHandle handle) const;
 
-        // ---- transient 池统计 ----
-        const RGTexturePool::Stats& GetTexturePoolStats() const noexcept { return m_TexturePool.GetStats(); }
-        void ResetTexturePool() noexcept { m_TexturePool.Reset(); }
+        const RGCompiledGraph& GetCompiledGraph() const noexcept { return m_CompiledGraph; }
+        const RGCompileStats& GetCompileStats() const noexcept { return m_CompileStats; }
+        const RGTexturePool::Stats& GetTexturePoolStats() const noexcept
+        {
+            return m_TexturePool.GetStats();
+        }
+        const RGBufferPool::Stats& GetBufferPoolStats() const noexcept
+        {
+            return m_BufferPool.GetStats();
+        }
+        // Resize 或设备重建时同时丢弃 Texture/Buffer 物理池和 Framebuffer 缓存。
+        void ResetResourcePools() noexcept
+        {
+            m_TexturePool.Reset();
+            m_BufferPool.Reset();
+            m_FramebufferCache.clear();
+        }
+        void ResetTexturePool() noexcept { ResetResourcePools(); }
 
-        // ---- 验证与统计 ----
         size_t GetPassCount() const noexcept { return m_Passes.size(); }
         size_t GetAlivePassCount() const noexcept;
         size_t GetLastCrossQueueWaitCount() const noexcept { return m_LastWaitCount; }
         std::vector<std::string> GetCulledPassNames() const;
-        // 打印资源生命周期表，供与读写矩阵人工核对
         void DumpLifetimes() const;
 
     private:
         friend class RenderGraphBuilder;
         friend class RenderGraphContext;
 
-        struct PassNode
-        {
-            IRenderPass* pass = nullptr;          // 不持有所有权，管线持有 pass
-            std::string name;
-            CommandQueueType queue = CommandQueueType::Graphics;
-            std::vector<RGTextureAccess> accesses{};
-            bool neverCull = false;
-            bool culled = false;
-            bool hasDeclaration = false;          // false = 不透明节点（旧路径回退）
-        };
-
         struct TextureNode
         {
-            std::string name;
-            TextureDesc desc{};
+            RGTextureResourceDesc resource{};
             TextureHandle physical{};
-            RGResourceKind kind = RGResourceKind::Imported;
-            int producer = -1;                    // 写它的 pass 序（-1 = 外部）
-            int firstUse = INT32_MAX;
-            int lastUse = -1;
-            uint32_t readCount = 0;
+            // producer 始终指向当前版本的生产 Pass，用于反向剔除。
+            int producer = -1;
+            bool externalOutput = false;
+            TextureHandle* extractionOutput = nullptr;
+            ResourceStates extractionFinalState = ResourceStates::Unknown;
+            ResourceStates firstState = ResourceStates::Unknown;
+            ResourceStates currentState = ResourceStates::Unknown;
+            uint32_t version = 0; // 当前帧内的写入版本计数
+        };
+
+        struct BufferNode
+        {
+            RGBufferResourceDesc resource{};
+            BufferHandle physical{};
+            // Buffer 共用同一套 Producer 语义，但尚未生成独立 Barrier Plan。
+            int producer = -1;
+            bool externalOutput = false;
+            ResourceStates currentState = ResourceStates::Unknown;
+        };
+
+        struct PassNode
+        {
+            std::string name{};
+            CommandQueueType queue = CommandQueueType::Graphics;
+            RGPassDeclaration declaration{};
+            RGPassExecuteFunction execute{};
+            std::vector<uint32_t> producers{}; // 当前 Pass 依赖的上游 Pass
+            bool culled = false;
+            // Culling 的派生根状态，不能覆盖 Builder 提交的原始声明。
+            bool externalOutput = false;
         };
 
         struct PersistentEntry
         {
-            TextureDesc desc{};
+            RGTextureResourceDesc resource{};
             TextureHandle physical{};
         };
 
-        // builder 的回调实现
-        RGTextureHandle FindTexture(uint32_t passIndex, const char* name) const;
-        RGTextureHandle CreateTexture(uint32_t passIndex, const TextureDesc& desc, const char* name);
-        RGTextureHandle GetPersistentTexture(uint32_t passIndex, const char* name, const TextureDesc& desc);
-        RGTextureHandle ImportTexture(uint32_t passIndex, TextureHandle texture, const char* name);
-        void AddAccess(uint32_t passIndex, RGTextureHandle handle, ResourceStates state, bool isWrite);
-        void MarkNeverCull(uint32_t passIndex) noexcept;
-        void SetPassExitState(uint32_t passIndex, RGTextureHandle handle, ResourceStates state);
-        void MarkHasDeclaration(uint32_t passIndex) noexcept { m_Passes[passIndex].hasDeclaration = true; }
-        // context 的句柄校验
-        bool IsDeclaredByPass(uint32_t passIndex, RGTextureHandle handle) const;
+        struct PersistentBufferEntry
+        {
+            RGBufferResourceDesc resource{};
+            BufferHandle physical{};
+        };
 
-        uint32_t AddTextureNode(std::string name, TextureDesc desc,
-            TextureHandle physical, RGResourceKind kind);
+        struct FramebufferCacheEntry
+        {
+            // 描述中直接包含物理附件，因此同一个逻辑 RT 的不同帧槽会分开缓存。
+            FramebufferDesc desc{};
+            FramebufferHandle framebuffer{};
+        };
+
+        void CommitPassDeclaration(uint32_t passIndex, RGPassDeclaration declaration);
+        void AddPassImpl(
+            std::string name,
+            CommandQueueType queue,
+            RGPassFlags flags,
+            RGPassSetupFunction setup,
+            RGPassExecuteFunction execute);
+        bool IsTextureDeclaredByPass(uint32_t passIndex, RGTextureHandle handle) const;
+        bool IsBufferDeclaredByPass(uint32_t passIndex, RGBufferHandle handle) const;
+
+        void AddProducer(PassNode& pass, int producer) const;
+        void BuildDependenciesAndCull();
+        void BuildBatchPlan();
+        void BuildBarrierPlan();
+        void AllocateResources(GraphicsRenderer& renderer);
+        FramebufferHandle GetOrCreateFramebuffer(
+            GraphicsRenderer& renderer,
+            const RGRenderTargetInfo& targets);
+        uint32_t AddTextureNode(RGTextureResourceDesc resource, TextureHandle physical = nullptr);
+        uint32_t AddBufferNode(RGBufferResourceDesc resource, BufferHandle physical = nullptr);
 
         FrameContext m_Frame{};
+        mutable RenderGraphBlackboard m_Blackboard{};
         IDevice* m_Device = nullptr;
         std::vector<PassNode> m_Passes{};
         std::vector<TextureNode> m_Textures{};
-        std::unordered_map<std::string, uint32_t> m_NamedTextures{};          // 帧内
-        std::unordered_map<std::string, PersistentEntry> m_Persistent{};      // 跨帧
+        std::vector<BufferNode> m_Buffers{};
+        std::unordered_map<std::string, uint32_t> m_NamedTextures{};
+        std::unordered_map<std::string, PersistentEntry> m_Persistent{};
+        std::unordered_map<std::string, PersistentBufferEntry> m_PersistentBuffers{};
+        std::vector<FramebufferCacheEntry> m_FramebufferCache{};
+        // 两类池都按 frames-in-flight 分槽，避免复用 GPU 尚未完成的物理对象。
         RGTexturePool m_TexturePool{};
+        RGBufferPool m_BufferPool{};
+        RGCompiledGraph m_CompiledGraph{};
+        RGCompileStats m_CompileStats{};
+        std::vector<RGTextureExtraction> m_Extractions{};
+        RGTextureHandle m_FinalOutput{};
         size_t m_LastWaitCount = 0;
         bool m_DumpCompileInfo = false;
-        std::string m_LastCulledSummary{};   // 剔除名单变化时才打印，避免逐帧刷屏
+        bool m_Compiled = false;
+        std::string m_LastCulledSummary{};
     };
 }
 

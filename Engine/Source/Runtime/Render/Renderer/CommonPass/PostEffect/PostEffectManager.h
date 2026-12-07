@@ -8,7 +8,7 @@ namespace DSM {
     struct IPostEffect
     {
         virtual ~IPostEffect() = default;
-        virtual void Render(
+        virtual void Record(
             GraphicsRenderer& renderer, 
             ICommandList* cmdList, 
             float deltaTime, 
@@ -19,19 +19,27 @@ namespace DSM {
         size_t m_Priority = 0; // 后处理执行顺序，数值越小优先执行
     };
 
-    class PostEffectManager final : public IRenderPass
+    class PostEffectManager final
     {
     public:
         PostEffectManager(GraphicsRenderer& renderer);
 
         void AddPostEffect(std::unique_ptr<IPostEffect> postEffect);
-        uint64_t Render(GraphicsRenderer& renderer, float deltaTime) override;
-        CommandQueueType GetQueueType() const noexcept override { return CommandQueueType::Compute; }
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override;
+        void Setup(RenderGraphBuilder& builder);
+        void ExecutePass(RenderGraphContext& context);
+        // 后处理依赖 TAA 最终颜色，放回 Graphics 可避免一次无收益的 Compute Join。
+        CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Graphics; }
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height);
+
+        inline static bool sm_Enable = true;
         
     private:
         std::vector<std::unique_ptr<IPostEffect>> m_PostEffects;
-        std::array<TextureHandle, 2> m_Textures{};
+        // 每帧只收集启用的效果，复用容器避免热路径分配。
+        std::vector<IPostEffect*> m_EnabledEffects;
+        RGTextureHandle m_ColorHandle{};
+        RGTextureHandle m_Temp0Handle{};
+        RGTextureHandle m_Temp1Handle{};
     };
 }
 

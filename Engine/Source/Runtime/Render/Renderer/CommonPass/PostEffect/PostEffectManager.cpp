@@ -3,78 +3,94 @@
 #include "ToneMappingPass.h"
 #include "Runtime/Render/Renderer/CommonPass/MipmapPass.h"
 #include "Runtime/Render/Renderer/CommonPass/GaussianBlurPass.h"
+#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+
+#include <cmath>
 
 namespace DSM{
     PostEffectManager::PostEffectManager(GraphicsRenderer& renderer)
     {
         AddPostEffect(std::make_unique<BloomPass>(renderer));
         AddPostEffect(std::make_unique<ToneMappingPass>(renderer));
-
-        const auto& viewPort = renderer.GetCamera().GetViewPort();
-        OnResize(renderer, viewPort.Width(), viewPort.Height());
     }
 
     void PostEffectManager::AddPostEffect(std::unique_ptr<IPostEffect> postEffect)
     {
         DSM_CORE_ASSERT(postEffect != nullptr, "Post effect cannot be null");
         m_PostEffects.push_back(std::move(postEffect));
+        m_EnabledEffects.reserve(m_PostEffects.size());
 
         std::sort(m_PostEffects.begin(), m_PostEffects.end(), [](const std::unique_ptr<IPostEffect>& lhs, const std::unique_ptr<IPostEffect>& rhs) {
             return lhs->m_Priority < rhs->m_Priority;
         });
     }
 
-    uint64_t PostEffectManager::Render(GraphicsRenderer &renderer, float deltaTime)
+    void PostEffectManager::Setup(RenderGraphBuilder& builder)
     {
-        auto device = renderer.GetDevice();
-        std::vector<IPostEffect*> enabledEffects{};
-        for(const auto& postEffect : m_PostEffects){
-            if(postEffect != nullptr && postEffect->m_Enable){
+        m_ColorHandle = builder.GetFinalOutput();
+        const TextureDesc colorDesc = builder.GetTextureDesc(m_ColorHandle);
+        const uint32_t postMipLevels =
+            static_cast<uint32_t>(std::log2(std::max(colorDesc.width, colorDesc.height))) + 1u;
+        const auto makeTemp = [&](const char* name) {
+            return builder.CreateTexture({
+                TextureDesc(colorDesc)
+                    .SetFormat(Format::RGBA8_UNORM)
+                    .SetMipLevels(postMipLevels)
+                    .SetIsRenderTarget(false)
+                    .SetIsUAV(true)
+                    .SetUseClearValue(false)
+                    .SetInitialState(ResourceStates::UnorderedAccess)
+                    .SetDebugName(name),
+                name,
+                RGResourceKind::Transient,
+                ResourceStates::UnorderedAccess,
+                ResourceStates::Unknown });
+        };
+        m_Temp0Handle = makeTemp("PostEffect.Temp0");
+        m_Temp1Handle = makeTemp("PostEffect.Temp1");
+        builder.ReadWrite(m_ColorHandle, ResourceStates::Common);
+        builder.ReadWrite(m_Temp0Handle, ResourceStates::Common);
+        builder.ReadWrite(m_Temp1Handle, ResourceStates::Common);
+    }
+
+    void PostEffectManager::ExecutePass(RenderGraphContext& context)
+    {
+        auto& renderer = context.GetRenderer();
+        auto& cmdList = context.GetCommandList();
+        auto colorTex = context.GetTexture(m_ColorHandle);
+        auto temp0 = context.GetTexture(m_Temp0Handle);
+        auto temp1 = context.GetTexture(m_Temp1Handle);
+        if (colorTex == nullptr || temp0 == nullptr || temp1 == nullptr) {
+            return;
+        }
+
+        auto& enabledEffects = m_EnabledEffects;
+        enabledEffects.clear();
+        for (const auto& postEffect : m_PostEffects) {
+            if (postEffect != nullptr && postEffect->m_Enable) {
                 enabledEffects.push_back(postEffect.get());
             }
         }
-        if(enabledEffects.empty()){
-            return 0;
+
+        // 图输出先复制到临时纹理，效果链在 temp0/temp1 间乒乓，最后写回 Color。
+        cmdList.CopyTexture(temp0, {}, colorTex, {});
+        for (size_t i = 0; i < std::size(enabledEffects); ++i) {
+            auto* srcTex = (i % 2 == 0) ? temp0.Get() : temp1.Get();
+            auto* dstTex = (i % 2 == 0) ? temp1.Get() : temp0.Get();
+            enabledEffects[i]->Record(
+                renderer,
+                &cmdList,
+                context.GetFrame().deltaTime,
+                srcTex,
+                dstTex);
         }
 
-		auto colorTex = RenderResource::GetInstance().GetCommonTexture(CommonTextureSlot::Color);
-        auto cmdList = device->CreateCommandList(CommandListParameters()
-            .SetDebugName("PostEffectManager Command List")
-            .SetQueueType(CommandQueueType::Compute));
-
-        cmdList->Open();
-        cmdList->CopyTexture(m_Textures[0], {}, colorTex, {});
-        cmdList->Close();
-        // 跨队列等待由 RenderGraph 在队列切换处统一插入。
-        device->ExecuteCommandList(cmdList);
-
-        for(size_t i = 0; i < std::size(enabledEffects); ++i){
-           auto srcTex = m_Textures[i % 2];
-           auto dstTex = m_Textures[(i + 1) % 2];
-           enabledEffects[i]->Render(renderer, cmdList, deltaTime, srcTex, dstTex);
-        }
-
-        cmdList->Open();
-        auto& dstTex = m_Textures[enabledEffects.size() % 2];
-        cmdList->CopyTexture(colorTex, {}, dstTex, {});
-        cmdList->Close();
-        return device->ExecuteCommandList(cmdList);
+        auto* finalTemp = (enabledEffects.size() % 2 == 0) ? temp0.Get() : temp1.Get();
+        cmdList.CopyTexture(colorTex, {}, finalTemp, {});
     }
     
     void PostEffectManager::OnResize(GraphicsRenderer &renderer, uint32_t width, uint32_t height)
     {
-        auto device = renderer.GetDevice();
-        const auto backBufferFormat = renderer.GetCurrentBackBuffer()->GetDesc().format;
-        for(size_t i = 0; i < std::size(m_Textures); ++i) {
-            m_Textures[i] = device->CreateTexture(TextureDesc()
-                .SetWidth(width)
-                .SetHeight(height)
-                .SetFormat(Format::RGBA8_UNORM)
-                .SetIsUAV(true)
-                .SetMipLevels(std::log2(std::max(width, height)) + 1)
-                .SetInitialState(ResourceStates::UnorderedAccess)
-                .SetKeepInitialState(true)
-                .SetDebugName("PostEffectManager Temp Texture" + std::to_string(i)));          
-        }
     }
 }

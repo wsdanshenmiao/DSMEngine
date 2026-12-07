@@ -31,9 +31,7 @@ namespace DSM{
         auto& renderRes = GetInstance();
         
         renderRes.m_Device = nullptr;
-        renderRes.m_Framebuffer = nullptr;
-        renderRes.m_GBufferFramebuffer = nullptr;
-        renderRes.m_CommonTextures.fill(nullptr);
+        renderRes.m_NoiseTexture = nullptr;
         renderRes.m_CommonSamplers.fill(nullptr);
         
         renderRes.m_BVH = {};
@@ -238,23 +236,6 @@ namespace DSM{
         m_Device->ExecuteCommandList(cmdList);
     }
     
-    void RenderResource::OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
-    {
-        auto device = renderer.GetDevice();
-        SetCommonTexture(CommonTextureSlot::Color, renderer.GetColorTexture());
-        SetCommonTexture(CommonTextureSlot::Depth, device->CreateTexture(TextureDesc()
-            .SetWidth(width)
-            .SetHeight(height)
-            .SetFormat(Format::D32)
-            .SetClearValue(Color{1, 0, 0, 0})
-            .SetInitialState(ResourceStates::DepthWrite)
-            .SetIsRenderTarget(true)    // 娣卞害绾圭悊涔熼渶瑕佽缃?
-            .SetDebugName("DepthTex")));
-        m_Framebuffer = device->CreateFramebuffer(FramebufferDesc()
-            .AddColorAttachment(GetCommonTexture(CommonTextureSlot::Color))
-            .SetDepthAttachment(GetCommonTexture(CommonTextureSlot::Depth)));
-    }
-
     void RenderResource::CreateSamplers(IDevice* device) 
     {
         auto& samplers = m_CommonSamplers;
@@ -292,12 +273,11 @@ namespace DSM{
 
     void RenderResource::CreateNoiseTexture(IDevice* device)
     {
-        auto& noiseTex = m_CommonTextures[(size_t)CommonTextureSlot::Noise];
-        SetCommonTexture(CommonTextureSlot::Noise, device->CreateTexture(TextureDesc()
+        m_NoiseTexture = device->CreateTexture(TextureDesc()
             .SetWidth(256)
             .SetHeight(256)
             .SetFormat(Format::RGBA8_UNORM)
-            .SetDebugName("NoiseTex")));
+            .SetDebugName("NoiseTex"));
         // 获取随机值
         std::array<uint8_t, 256 * 256 * 4> noiseData;
         std::mt19937 gen{std::random_device{}()};
@@ -307,9 +287,13 @@ namespace DSM{
         }
         auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName("SetupPass Noise Upload"));
         cmdList->Open();
-        auto rowPitch = GetRowPitch(noiseTex->GetDesc().format, noiseTex->GetDesc().width);
-        cmdList->WriteTexture(noiseTex, 0, 0, noiseData.data(), rowPitch);
-        cmdList->SetTextureState(noiseTex, AllSubresources, ResourceStates::ShaderResource);
+        auto rowPitch = GetRowPitch(
+            m_NoiseTexture->GetDesc().format,
+            m_NoiseTexture->GetDesc().width);
+        cmdList->WriteTexture(m_NoiseTexture, 0, 0, noiseData.data(), rowPitch);
+        // Noise 会首先被 Compute Pass 采样；在图形队列收尾到 Common，
+        // 避免 Compute 列表从组合的 PIXEL|NON_PIXEL 状态开始转换。
+        cmdList->SetTextureState(m_NoiseTexture, AllSubresources, ResourceStates::Common);
         cmdList->Close();
         device->ExecuteCommandList(cmdList);
     }

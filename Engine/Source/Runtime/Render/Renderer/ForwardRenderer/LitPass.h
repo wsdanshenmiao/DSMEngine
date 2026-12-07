@@ -8,15 +8,19 @@
 #include "Runtime/Core/InstrumentorTimer.h"
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
 #include "Runtime/Render/Renderer/CommonPass/Shadows.h"
+#include "Runtime/Render/Renderer/CommonPass/ShadowsPass.h"
 #include "Runtime/Render/Renderer/CommonPass/SSAOPass.h"
 #include "Runtime/Render/Renderer/CommonPass/LightingPass.h"
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Render/Renderer/RenderPassInterfaces.h"
+
+#include <algorithm>
 
 namespace DSM {
     // 绘制所有模型
-    class LitPass : public IRenderPass
+    class LitPass
     {
         enum ShaderSlot
         {
@@ -34,8 +38,18 @@ namespace DSM {
         };
         
     public:
-        LitPass(GraphicsRenderer& renderer, bool isTransparentPass = false)
+        LitPass(
+            GraphicsRenderer& renderer,
+            bool isTransparentPass,
+            const ISceneGeometryProvider& geometry,
+            const SSAOPass& ssao,
+            const ShadowsPass& shadows,
+            const LightingPass& lighting)
             :m_IsTransparentPass(isTransparentPass)
+            , m_Geometry(geometry)
+            , m_SSAO(ssao)
+            , m_Shadows(shadows)
+            , m_Lighting(lighting)
         {
             auto device = renderer.GetDevice();
             m_PassCB = device->CreateBuffer(BufferDesc()
@@ -67,54 +81,123 @@ namespace DSM {
             CreateShader(renderer);
         }
 
-        uint64_t Render(DSM::GraphicsRenderer& renderer, float deltaTime) override
+        void Setup(RenderGraphBuilder& builder)
         {
-            // 已迁移到 RenderGraph：graph 只走 Setup/ExecutePass，此路径不应被调用。
-            DSM_CORE_ASSERT(false, "LitPass::Render 是旧路径，迁移后不应被调用");
-            return 0;
-        }
+            m_ColorHandle = builder.GetFinalOutput();
+            m_DepthHandle = m_Geometry.GetDepthHandle();
+            m_SSAOHandle = m_SSAO.GetSSAOHandle();
+            m_DirShadowHandle = m_Shadows.GetDirectionalShadowHandle();
+            m_OtherShadowHandle = m_Shadows.GetOtherShadowHandle();
+            m_ShadowConstantsBuffer = m_Shadows.GetConstantsHandle();
+            m_DirectionalShadowMatricesBuffer = m_Shadows.GetDirectionalMatricesHandle();
+            m_OtherLightShadowDataBuffer = m_Shadows.GetOtherLightShadowDataHandle();
+            m_LightDataBuffer = m_Lighting.GetLightDataHandle();
+            m_DirLightDataBuffer = m_Lighting.GetDirectionalLightDataHandle();
+            m_OtherLightDataBuffer = m_Lighting.GetOtherLightDataHandle();
+            m_TileInfoBuffer = m_Lighting.GetTileInfoHandle();
 
-        void Setup(RenderGraphBuilder& builder) override
-        {
-            m_ColorHandle = builder.FindTexture("Color");
-            m_DepthHandle = builder.FindTexture("Depth");
-            m_SSAOHandle = builder.FindTexture("SSAO");
-            m_DirShadowHandle = builder.FindTexture("DirectionalShadowMap");
-            m_OtherShadowHandle = builder.FindTexture("OtherShadowMap");
-
-            builder.Write(m_ColorHandle, ResourceStates::RenderTarget);
-            builder.Write(m_DepthHandle, ResourceStates::DepthWrite);
+            RGRenderTargetInfo targets{};
+            targets.AddColor(RGRenderTargetBinding{}
+                .SetTexture(m_ColorHandle)
+                .SetLoad(m_IsTransparentPass));
+            targets.SetDepth(m_DepthHandle, AllSubresources, true);
+            builder.SetRenderTargets(targets);
             builder.Read(m_SSAOHandle, ResourceStates::ShaderResource);
             builder.Read(m_DirShadowHandle, ResourceStates::ShaderResource);
             builder.Read(m_OtherShadowHandle, ResourceStates::ShaderResource);
+            builder.Read(m_ShadowConstantsBuffer, ResourceStates::ShaderResource);
+            builder.Read(m_DirectionalShadowMatricesBuffer, ResourceStates::ShaderResource);
+            builder.Read(m_OtherLightShadowDataBuffer, ResourceStates::ShaderResource);
+            builder.Read(m_LightDataBuffer, ResourceStates::ShaderResource);
+            builder.Read(m_DirLightDataBuffer, ResourceStates::ShaderResource);
+            builder.Read(m_OtherLightDataBuffer, ResourceStates::ShaderResource);
+            builder.Read(m_TileInfoBuffer, ResourceStates::ShaderResource);
         }
 
-        void ExecutePass(RenderGraphContext& ctx) override
+        void ExecutePass(RenderGraphContext& ctx)
         {
             auto& renderer = ctx.GetRenderer();
             auto& cmdList = ctx.GetCommandList();
             auto device = renderer.GetDevice();
             auto& renderRes = RenderResource::GetInstance();
 
-            auto fb = renderRes.GetFramebuffer();
+            auto fb = ctx.GetFramebuffer();
             assert(fb != nullptr && 
                 fb->GetDesc().colorAttachments.size() > 0 && 
                 fb->GetDesc().depthAttachment.Valid());
             float width = (float)fb->GetFramebufferInfo().width;
             float height = (float)fb->GetFramebufferInfo().height;
 
-            if(m_CacheMeshBuffer != renderRes.GetMeshBuffer() ||
-                m_CacheMaterialBuffer != renderRes.GetMaterialBuffer() ||
-                m_CacheDirectionalShadowMap != renderRes.GetCommonTexture(CommonTextureSlot::DirectionalShadowMap) ||
-                m_CacheOtherShadowMap != renderRes.GetCommonTexture(CommonTextureSlot::OtherShadowMap) ||
-                m_CacheTileInfoBuffer != LightingPass::sm_TileInfoBuffer)
-            {
+            auto ssaoTexture = ctx.GetTexture(m_SSAOHandle);
+            auto directionalShadowMap = ctx.GetTexture(m_DirShadowHandle);
+            auto otherShadowMap = ctx.GetTexture(m_OtherShadowHandle);
+            auto shadowConstantsBuffer = ctx.GetBuffer(m_ShadowConstantsBuffer);
+            auto directionalShadowMatricesBuffer = ctx.GetBuffer(m_DirectionalShadowMatricesBuffer);
+            auto otherLightShadowDataBuffer = ctx.GetBuffer(m_OtherLightShadowDataBuffer);
+            auto lightDataBuffer = ctx.GetBuffer(m_LightDataBuffer);
+            auto dirLightDataBuffer = ctx.GetBuffer(m_DirLightDataBuffer);
+            auto otherLightDataBuffer = ctx.GetBuffer(m_OtherLightDataBuffer);
+            auto tileInfoBuffer = ctx.GetBuffer(m_TileInfoBuffer);
+            // Color/SSAO/Shadow 的物理对象按帧轮换；缓存键必须覆盖全部实际绑定资源。
+            const auto cachedBinding = std::find_if(
+                m_BindingSetCache.begin(),
+                m_BindingSetCache.end(),
+                [&](const BindingCacheEntry& entry) {
+                    return entry.mesh == renderRes.GetMeshBuffer()
+                        && entry.material == renderRes.GetMaterialBuffer()
+                        && entry.ssao == ssaoTexture
+                        && entry.directionalShadow == directionalShadowMap
+                        && entry.otherShadow == otherShadowMap
+                        && entry.shadowConstants == shadowConstantsBuffer
+                        && entry.directionalMatrices == directionalShadowMatricesBuffer
+                        && entry.otherShadowData == otherLightShadowDataBuffer
+                        && entry.lightData == lightDataBuffer
+                        && entry.directionalLights == dirLightDataBuffer
+                        && entry.otherLights == otherLightDataBuffer
+                        && entry.tileInfo == tileInfoBuffer;
+                });
+            if (cachedBinding != m_BindingSetCache.end()) {
+                m_BindingSet = cachedBinding->bindingSet;
+            }
+            else {
                 m_CacheMeshBuffer = renderRes.GetMeshBuffer();
                 m_CacheMaterialBuffer = renderRes.GetMaterialBuffer();
-                m_CacheDirectionalShadowMap = renderRes.GetCommonTexture(CommonTextureSlot::DirectionalShadowMap);
-                m_CacheOtherShadowMap = renderRes.GetCommonTexture(CommonTextureSlot::OtherShadowMap);
-                m_CacheTileInfoBuffer = LightingPass::sm_TileInfoBuffer;
-                CreateBindingSet(device);
+                m_CacheSSAO = ssaoTexture;
+                m_CacheDirectionalShadowMap = directionalShadowMap;
+                m_CacheOtherShadowMap = otherShadowMap;
+                m_CacheShadowConstantsBuffer = shadowConstantsBuffer;
+                m_CacheDirectionalShadowMatricesBuffer = directionalShadowMatricesBuffer;
+                m_CacheOtherLightShadowDataBuffer = otherLightShadowDataBuffer;
+                m_CacheLightDataBuffer = lightDataBuffer;
+                m_CacheDirLightDataBuffer = dirLightDataBuffer;
+                m_CacheOtherLightDataBuffer = otherLightDataBuffer;
+                m_CacheTileInfoBuffer = tileInfoBuffer;
+                CreateBindingSet(
+                    device,
+                    ssaoTexture,
+                    directionalShadowMap,
+                    otherShadowMap,
+                    shadowConstantsBuffer,
+                    directionalShadowMatricesBuffer,
+                    otherLightShadowDataBuffer,
+                    lightDataBuffer,
+                    dirLightDataBuffer,
+                    otherLightDataBuffer,
+                    tileInfoBuffer);
+                m_BindingSetCache.push_back({
+                    m_CacheMeshBuffer,
+                    m_CacheMaterialBuffer,
+                    m_CacheSSAO,
+                    m_CacheDirectionalShadowMap,
+                    m_CacheOtherShadowMap,
+                    m_CacheShadowConstantsBuffer,
+                    m_CacheDirectionalShadowMatricesBuffer,
+                    m_CacheOtherLightShadowDataBuffer,
+                    m_CacheLightDataBuffer,
+                    m_CacheDirLightDataBuffer,
+                    m_CacheOtherLightDataBuffer,
+                    m_CacheTileInfoBuffer,
+                    m_BindingSet });
             }
 
             // 使用了 PreZ Pass 无需清除深度
@@ -165,7 +248,7 @@ namespace DSM {
                     }
 
                     state.vertexBuffers.resize(0);
-                    state.SetPipeline(GetPipelineState(renderer, *mesh, *material))
+                    state.SetPipeline(GetPipelineState(renderer, *mesh, *material, fb))
                         .SetIndexBuffer(mesh->GetIndexBufferBinding(subMeshIndex));
                     if(auto slot = Mesh::VertexAttributeSlot::Position; mesh->HasVertexAttribute(slot)) {
                         state.AddVertexBuffer(mesh->GetVertexBufferBinding(slot));
@@ -198,9 +281,23 @@ namespace DSM {
             // graphics 列表上完成转换。
         }
 
-        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override
+        void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
         {
-            CreateBindingSet(renderer.GetDevice());
+            m_BindingSet = nullptr;
+            m_CacheMeshBuffer = nullptr;
+            m_CacheMaterialBuffer = nullptr;
+            m_CacheTileInfoBuffer = nullptr;
+            m_CacheLightDataBuffer = nullptr;
+            m_CacheDirLightDataBuffer = nullptr;
+            m_CacheOtherLightDataBuffer = nullptr;
+            m_CacheSSAO = nullptr;
+            m_CacheDirectionalShadowMap = nullptr;
+            m_CacheOtherShadowMap = nullptr;
+            m_CacheShadowConstantsBuffer = nullptr;
+            m_CacheDirectionalShadowMatricesBuffer = nullptr;
+            m_CacheOtherLightShadowDataBuffer = nullptr;
+            m_BindingSetCache.clear();
+            m_Pipelines.clear();
         }
 
     private:
@@ -220,18 +317,25 @@ namespace DSM {
             return index;
         }
 
-        GraphicsPipelineHandle GetPipelineState(GraphicsRenderer& renderer, Mesh& mesh, Material& material)
+        GraphicsPipelineHandle GetPipelineState(
+            GraphicsRenderer& renderer,
+            Mesh& mesh,
+            Material& material,
+            IFramebuffer* framebuffer)
         {
             auto psoIndex = GetPSOIndex(mesh, material, renderer.GetCamera().IsReversedZ());
             if(psoIndex >= std::size(m_Pipelines) || m_Pipelines[psoIndex] == nullptr){
                 m_Pipelines.resize(std::max(m_Pipelines.size() * 2, psoIndex + 1));
-                // 创建对应的 PSO
-                m_Pipelines[psoIndex] = CreatePipelineState(renderer, mesh, material);
+                m_Pipelines[psoIndex] = CreatePipelineState(renderer, mesh, material, framebuffer);
             }
             return m_Pipelines[psoIndex];
         }
 
-        GraphicsPipelineHandle CreatePipelineState(GraphicsRenderer& renderer, Mesh& mesh, Material& material)
+        GraphicsPipelineHandle CreatePipelineState(
+            GraphicsRenderer& renderer,
+            Mesh& mesh,
+            Material& material,
+            IFramebuffer* framebuffer)
         {
             auto device = renderer.GetDevice();
 
@@ -284,7 +388,7 @@ namespace DSM {
                 .AddBindingLayout(m_BindingLayout, 0)
                 .AddBindingLayout(RenderResource::GetInstance().GetTextureBindlessLayout(), 1);
 
-            return device->CreateGraphicsPipeline(pipelineDesc, RenderResource::GetInstance().GetFramebuffer());
+            return device->CreateGraphicsPipeline(pipelineDesc, framebuffer);
         }
 
         void CreateShader(GraphicsRenderer& renderer)
@@ -325,30 +429,47 @@ namespace DSM {
                 ShaderCompileDesc{litPSDesc}.AddDefine("USE_TANGENT", "1").AddDefine("DIRECTIONAL_PCF7", "1"));
         }
 
-        void CreateBindingSet(IDevice* device)
+        void CreateBindingSet(
+            IDevice* device,
+            ITexture* ssao,
+            ITexture* directionalShadowMap,
+            ITexture* otherShadowMap,
+            IBuffer* shadowConstantsBuffer,
+            IBuffer* directionalShadowMatricesBuffer,
+            IBuffer* otherLightShadowDataBuffer,
+            IBuffer* lightDataBuffer,
+            IBuffer* dirLightDataBuffer,
+            IBuffer* otherLightDataBuffer,
+            IBuffer* tileInfoBuffer)
         {
             auto& renderRes = RenderResource::GetInstance();
             auto bindingSetDesc = BindingSetDesc{}
                 .AddItem(BindingSetItem::StructuredBuffer_SRV(0, m_CacheMeshBuffer))
                 .AddItem(BindingSetItem::StructuredBuffer_SRV(1, m_CacheMaterialBuffer))
                 .AddItem(BindingSetItem::StructuredBuffer_SRV(2, m_CacheTileInfoBuffer))
-                .AddItem(BindingSetItem::Texture_SRV(3, renderRes.GetCommonTexture(CommonTextureSlot::SSAO)))
+                .AddItem(BindingSetItem::Texture_SRV(3, ssao))
                 .AddItem(BindingSetItem::ConstantBuffer(0, m_PassCB))
                 .AddItem(BindingSetItem::PushConstants(1, sizeof(PushConstants)))
-                .AddItem(BindingSetItem::ConstantBuffer(2, LightCullPass::sm_LightDataBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(4, LightCullPass::sm_DirLightDataBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(5, LightCullPass::sm_OtherLightDataBuffer))
-                .AddItem(BindingSetItem::ConstantBuffer(3, Shadows::sm_ShadowCB))
-                .AddItem(BindingSetItem::Texture_SRV(6, m_CacheDirectionalShadowMap))
-                .AddItem(BindingSetItem::Texture_SRV(7, m_CacheOtherShadowMap))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(8, Shadows::sm_DirectionalShadowMatrixBuffer))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(9, Shadows::sm_OtherLightShadowDataBuffer))
+                .AddItem(BindingSetItem::ConstantBuffer(2, lightDataBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(4, dirLightDataBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(5, otherLightDataBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(2, tileInfoBuffer))
+                .AddItem(BindingSetItem::ConstantBuffer(3, shadowConstantsBuffer))
+                .AddItem(BindingSetItem::Texture_SRV(6, directionalShadowMap))
+                .AddItem(BindingSetItem::Texture_SRV(7, otherShadowMap))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(8, directionalShadowMatricesBuffer))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(9, otherLightShadowDataBuffer))
                 .AddItem(BindingSetItem::Sampler(uint32_t(SamplerSlot::Shadow), renderRes.GetCommonSampler(SamplerSlot::Shadow)))
                 .AddItem(BindingSetItem::Sampler(uint32_t(SamplerSlot::AnisoWrap), renderRes.GetCommonSampler(SamplerSlot::AnisoWrap)));
             m_BindingSet = device->CreateBindingSet(bindingSetDesc, m_BindingLayout);
         }
 
     private:
+        const ISceneGeometryProvider& m_Geometry;
+        const SSAOPass& m_SSAO;
+        const ShadowsPass& m_Shadows;
+        const LightingPass& m_Lighting;
+
         struct PushConstants
         {
             uint32_t objectIndex;
@@ -360,11 +481,35 @@ namespace DSM {
         IBuffer* m_CacheMeshBuffer = nullptr;
         IBuffer* m_CacheMaterialBuffer = nullptr;
         IBuffer* m_CacheTileInfoBuffer = nullptr;
+        IBuffer* m_CacheLightDataBuffer = nullptr;
+        IBuffer* m_CacheDirLightDataBuffer = nullptr;
+        IBuffer* m_CacheOtherLightDataBuffer = nullptr;
+        ITexture* m_CacheSSAO = nullptr;
         ITexture* m_CacheDirectionalShadowMap = nullptr;
         ITexture* m_CacheOtherShadowMap = nullptr;
+        IBuffer* m_CacheShadowConstantsBuffer = nullptr;
+        IBuffer* m_CacheDirectionalShadowMatricesBuffer = nullptr;
+        IBuffer* m_CacheOtherLightShadowDataBuffer = nullptr;
         
         BindingLayoutHandle m_BindingLayout{};
         BindingSetHandle m_BindingSet{};
+        struct BindingCacheEntry
+        {
+            IBuffer* mesh = nullptr;
+            IBuffer* material = nullptr;
+            ITexture* ssao = nullptr;
+            ITexture* directionalShadow = nullptr;
+            ITexture* otherShadow = nullptr;
+            IBuffer* shadowConstants = nullptr;
+            IBuffer* directionalMatrices = nullptr;
+            IBuffer* otherShadowData = nullptr;
+            IBuffer* lightData = nullptr;
+            IBuffer* directionalLights = nullptr;
+            IBuffer* otherLights = nullptr;
+            IBuffer* tileInfo = nullptr;
+            BindingSetHandle bindingSet{};
+        };
+        std::vector<BindingCacheEntry> m_BindingSetCache{};
 
         // 本 pass 声明的资源句柄（Setup 赋值）
         RGTextureHandle m_ColorHandle{};
@@ -372,6 +517,13 @@ namespace DSM {
         RGTextureHandle m_SSAOHandle{};
         RGTextureHandle m_DirShadowHandle{};
         RGTextureHandle m_OtherShadowHandle{};
+        RGBufferHandle m_ShadowConstantsBuffer{};
+        RGBufferHandle m_DirectionalShadowMatricesBuffer{};
+        RGBufferHandle m_OtherLightShadowDataBuffer{};
+        RGBufferHandle m_LightDataBuffer{};
+        RGBufferHandle m_DirLightDataBuffer{};
+        RGBufferHandle m_OtherLightDataBuffer{};
+        RGBufferHandle m_TileInfoBuffer{};
         
         std::vector<GraphicsPipelineHandle> m_Pipelines{};
 
