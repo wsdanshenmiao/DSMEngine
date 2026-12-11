@@ -90,8 +90,8 @@ namespace DSM {
         void Setup(RenderGraphBuilder& builder)
         {
             const auto& frame = builder.GetFrame();
-            const uint32_t width = std::max(frame.viewportWidth / 2u, 1u);
-            const uint32_t height = std::max(frame.viewportHeight / 2u, 1u);
+            const uint32_t width = std::max(frame.renderWidth / 2u, 1u);
+            const uint32_t height = std::max(frame.renderHeight / 2u, 1u);
             m_NormalHandle = m_Geometry.GetNormalHandle();
             m_DepthHandle = m_Geometry.GetDepthHandle();
 

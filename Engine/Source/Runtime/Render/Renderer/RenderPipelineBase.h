@@ -52,9 +52,13 @@ namespace DSM {
             frame.deltaTime = deltaTime;
             frame.frameIndex = renderer.GetFrameIndex();
             frame.framesInFlight = renderer.GetBackBufferCount();
-            const auto& viewport = renderer.GetCamera().GetViewPort();
-            frame.viewportWidth = static_cast<uint32_t>(viewport.Width());
-            frame.viewportHeight = static_cast<uint32_t>(viewport.Height());
+            const auto renderExtent = renderer.GetRenderExtent();
+            const auto outputExtent = renderer.GetOutputExtent();
+            frame.renderWidth = renderExtent.width;
+            frame.renderHeight = renderExtent.height;
+            frame.outputWidth = outputExtent.width;
+            frame.outputHeight = outputExtent.height;
+            frame.upscalerMode = renderer.GetUpscalerMode();
 
             auto& graph = m_RenderGraph;
             graph.NewFrame(renderer.GetDevice(), frame);
@@ -77,6 +81,37 @@ namespace DSM {
                 if (ImGui::SliderFloat("Camera Move Speed", &cameraSpeed, 0.1f, 10.0f)) {
                     m_CameraController->SetMoveSpeed(cameraSpeed);
                 }
+
+                static constexpr UpscalerMode modes[] = {
+                    UpscalerMode::Taa,
+                    UpscalerMode::DlssQuality,
+                    UpscalerMode::DlssBalanced,
+                    UpscalerMode::DlssPerformance,
+                    UpscalerMode::DlssUltraPerformance,
+                    UpscalerMode::Dlaa};
+                const UpscalerMode currentMode = renderer.GetUpscalerMode();
+                if (ImGui::BeginCombo("Upscaler", ToString(currentMode))) {
+                    for (const UpscalerMode mode : modes) {
+                        const bool available =
+                            !IsDlssMode(mode) || renderer.IsDlssSupported();
+                        if (!available) {
+                            ImGui::BeginDisabled();
+                        }
+                        const bool selected = mode == currentMode;
+                        if (ImGui::Selectable(ToString(mode), selected) && available) {
+                            renderer.SetUpscalerMode(mode);
+                        }
+                        if (!available) {
+                            ImGui::EndDisabled();
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                const auto renderExtent = renderer.GetRenderExtent();
+                const auto outputExtent = renderer.GetOutputExtent();
+                ImGui::Text("%u x %u -> %u x %u",
+                    renderExtent.width, renderExtent.height,
+                    outputExtent.width, outputExtent.height);
             }
             ImGui::End();
         }
@@ -164,15 +199,49 @@ namespace DSM {
             const FrameContext& frame)
         {
             // 最终颜色由 Graph 创建和池化，UI 只消费 FrameGraphOutput。
-            const uint32_t width = std::max(frame.viewportWidth, 1u);
-            const uint32_t height = std::max(frame.viewportHeight, 1u);
-            const Format colorFormat = renderer.GetCurrentBackBuffer()->GetDesc().format;
+            const uint32_t renderWidth = std::max(frame.renderWidth, 1u);
+            const uint32_t renderHeight = std::max(frame.renderHeight, 1u);
+            const uint32_t outputWidth = std::max(frame.outputWidth, 1u);
+            const uint32_t outputHeight = std::max(frame.outputHeight, 1u);
+
+            TextureDesc sceneDesc = TextureDesc()
+                .SetWidth(renderWidth)
+                .SetHeight(renderHeight)
+                .SetFormat(Format::RGBA16_FLOAT)
+                .SetInitialState(ResourceStates::RenderTarget)
+                .SetIsRenderTarget(true)
+                .SetClearValue(Color{0.0f, 0.0f, 0.0f, 1.0f})
+                .SetDebugName("FrameGraph.SceneColor");
+            m_SceneColor = graph.CreateTexture({
+                sceneDesc,
+                "Frame.SceneColor",
+                RGResourceKind::Transient,
+                ResourceStates::RenderTarget,
+                ResourceStates::Unknown });
+
+            TextureDesc temporalDesc = TextureDesc()
+                .SetWidth(outputWidth)
+                .SetHeight(outputHeight)
+                .SetFormat(Format::RGBA16_FLOAT)
+                .SetInitialState(ResourceStates::UnorderedAccess)
+                .SetIsRenderTarget(true)
+                .SetIsUAV(true)
+                .SetDebugName("FrameGraph.TemporalColor");
+            m_TemporalColor = graph.CreateTexture({
+                temporalDesc,
+                "Frame.TemporalColor",
+                RGResourceKind::Transient,
+                ResourceStates::UnorderedAccess,
+                ResourceStates::Unknown });
+
+            const Format colorFormat = Format::RGBA8_UNORM;
             TextureDesc colorDesc = TextureDesc()
-                .SetWidth(width)
-                .SetHeight(height)
+                .SetWidth(outputWidth)
+                .SetHeight(outputHeight)
                 .SetFormat(colorFormat)
                 .SetInitialState(ResourceStates::RenderTarget)
                 .SetIsRenderTarget(true)
+                .SetIsUAV(true)
                 .SetClearValue(Color{0.0f, 0.0f, 0.0f, 1.0f})
                 .SetDebugName("FrameGraph.Color");
             m_FrameColor = graph.CreateTexture({
@@ -181,6 +250,8 @@ namespace DSM {
                 RGResourceKind::Extracted,
                 ResourceStates::RenderTarget,
                 ResourceStates::Common });
+            graph.SetSceneOutput(m_SceneColor);
+            graph.SetTemporalOutput(m_TemporalColor);
             graph.SetFinalOutput(m_FrameColor);
         }
 
@@ -189,6 +260,8 @@ namespace DSM {
         std::vector<std::string> m_PassNames{};
         RenderGraph m_RenderGraph{};
         std::unique_ptr<CameraController> m_CameraController{};
+        RGTextureHandle m_SceneColor{};
+        RGTextureHandle m_TemporalColor{};
         RGTextureHandle m_FrameColor{};
     };
 }

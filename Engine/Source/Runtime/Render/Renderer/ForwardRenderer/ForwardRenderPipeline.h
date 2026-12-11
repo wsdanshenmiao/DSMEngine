@@ -41,12 +41,8 @@ namespace DSM {
             AddPass<LitPass>(renderer, false, geometry, ssao, shadows, lighting);
             AddPass<SkyboxPass>(renderer, geometry);
             AddPass<LitPass>(renderer, true, geometry, ssao, shadows, lighting);
-            if (TaaPass::GetSettings().enable) {
-                AddPass<TaaPass>(renderer, geometry, motionVectorObjects);
-            }
-            if (PostEffectManager::sm_Enable) {
-                AddPass<PostEffectManager>(renderer);
-            }
+            AddPass<TaaPass>(renderer, geometry, motionVectorObjects);
+            AddPass<PostEffectManager>(renderer);
 
             LogPipelineSetup(renderer, "Forward");
         }

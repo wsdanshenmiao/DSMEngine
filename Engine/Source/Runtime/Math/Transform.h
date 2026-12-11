@@ -28,8 +28,8 @@ namespace DSM::Math {
         inline Math::Vector3 GetUpAxis() const noexcept { return Math::Matrix3::GetRotate(m_Rotation).Get(1); }
         inline Math::Vector3 GetForwardAxis() const noexcept { return Math::Matrix3::GetRotate(m_Rotation).Get(2); }
 
-        inline Math::Matrix4 GetLocalToWorld() const noexcept { return DSM::Math::GetLocalToWorld(m_Position, m_Scale, m_Rotation); }
-        inline Math::Matrix4 GetWorldToLocal() const noexcept { return Math::Matrix4::Inverse(GetLocalToWorld());}
+        inline Math::Matrix4 GetLocalMatrix() const noexcept { return DSM::Math::GetLocalMatrix(m_Position, m_Scale, m_Rotation); }
+        inline Math::Matrix4 GetWorldToLocal() const noexcept { return Math::Matrix4::Inverse(GetLocalMatrix());}
 
         inline void SetPosition(Math::Vector3 pos) noexcept { m_Position = std::move(pos); }
         inline void SetPosition(float x, float y, float z) noexcept { m_Position = Math::Vector3{x, y, z}; }

@@ -58,8 +58,8 @@ namespace DSM {
         {
             // GBuffer 同时生产颜色附件和供光照阶段消费的 Depth/Normal。
             const auto& frame = builder.GetFrame();
-            const uint32_t width = std::max(frame.viewportWidth, 1u);
-            const uint32_t height = std::max(frame.viewportHeight, 1u);
+            const uint32_t width = std::max(frame.renderWidth, 1u);
+            const uint32_t height = std::max(frame.renderHeight, 1u);
 
             m_AlbedoHandle = builder.CreateTexture({
                 TextureDesc()

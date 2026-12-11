@@ -30,8 +30,10 @@ namespace ShaderResource{
         float normalTexScale;
         float metallicFactor;
         float roughnessFactor;
+        float alphaCutoff;
+        int alphaMode;
         int textureIndex[MaterialTex::kNumTextures];
-        float pad[3];
+        float pad;
     };
 
     struct MeshData

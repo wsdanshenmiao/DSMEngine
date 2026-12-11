@@ -7,6 +7,9 @@ target("DSMEngine")
     -- 提供 <dxcapi.h>、dxcompiler.lib，并让 dxcompiler.dll / dxil.dll 进入运行环境。
     add_packages("directxshadercompiler")
     add_links("dxcompiler")
+    add_includedirs(path.join(os.projectdir(), "Engine", "ThirdParty", "Streamline", "include"), {public = true})
+    add_linkdirs(path.join(os.projectdir(), "Engine", "ThirdParty", "Streamline", "lib", "x64"), {public = true})
+    add_links("sl.interposer", {public = true})
 
     add_includedirs(path.join(os.projectdir(), "Engine", "Source"), {public = true})
     add_includedirs(path.join(os.projectdir(), "Engine"), {public = true})

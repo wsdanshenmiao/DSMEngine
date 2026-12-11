@@ -9,9 +9,12 @@ target_compile_options(DSMEngine PRIVATE /utf-8)
 target_include_directories(DSMEngine PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Source"
     "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(DSMEngine PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Streamline/include")
 target_link_libraries(DSMEngine PUBLIC EngineThirdParty)
 target_link_libraries(DSMEngine PRIVATE
     EngineAssimp EngineDXC EngineDDSTextureLoader
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Streamline/lib/x64/sl.interposer.lib"
     d3d12 dxgi d3dcompiler dxguid user32 comdlg32)
 set_target_properties(DSMEngine PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/engine/$<CONFIG>")

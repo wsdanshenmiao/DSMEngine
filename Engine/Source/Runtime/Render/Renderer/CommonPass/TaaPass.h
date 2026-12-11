@@ -8,6 +8,8 @@
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
 #include "Runtime/Render/Renderer/RenderPassInterfaces.h"
+#include "Runtime/Render/Upscaler/TemporalJitter.h"
+#include "Runtime/Render/Upscaler/UpscalerContext.h"
 
 #include <algorithm>
 
@@ -17,9 +19,9 @@ namespace DSM {
     public:
         struct TaaSettings
         {
-            // false 时管线不注册 TAA，MotionVector 会被后续剔除。
+            // false 时时间解析退化为直拷贝，仅用于性能隔离。
             bool enable = true;
-            size_t sampleCount = 10;
+            size_t sampleCount = TemporalJitter::SampleCount;
             float baseHistoryWeight = 0.9f;
             float varianceClip = 100;
             bool enableColorClip = true;
@@ -81,40 +83,55 @@ namespace DSM {
 
         void Setup(RenderGraphBuilder& builder)
         {
-            m_ColorHandle = builder.GetFinalOutput();
+            m_ColorHandle = builder.GetSceneOutput();
+            m_OutputHandle = builder.GetTemporalOutput();
             m_MotionVectorHandle = m_MotionVector.GetMotionVectorHandle();
             m_DepthHandle = m_Geometry.GetDepthHandle();
-
-            const TextureDesc colorDesc = builder.GetTextureDesc(m_ColorHandle);
-            const uint64_t frameIndex = builder.GetFrame().frameIndex;
-            m_HistoryReadHandle = builder.GetPersistentTexture(
-                (frameIndex & 1u) == 0u ? "TAA.History0" : "TAA.History1",
-                TextureDesc(colorDesc)
-                    .SetInitialState(ResourceStates::Common)
-                    .SetDebugName("FrameGraph.TaaHistoryRead"));
-            m_HistoryWriteHandle = builder.GetPersistentTexture(
-                (frameIndex & 1u) == 0u ? "TAA.History1" : "TAA.History0",
-                TextureDesc(colorDesc)
-                    .SetInitialState(ResourceStates::Common)
-                    .SetDebugName("FrameGraph.TaaHistoryWrite"));
-            m_CurrentHandle = builder.CreateTexture({
-                TextureDesc(colorDesc)
-                    .SetInitialState(ResourceStates::CopyDest)
-                    .SetDebugName("FrameGraph.TaaCurrent"),
-                "TAA.Current",
-                RGResourceKind::Transient,
-                ResourceStates::CopyDest,
-                ResourceStates::Unknown });
-
-            builder.Read(m_ColorHandle, ResourceStates::CopySource);
+            const TextureDesc outputDesc = builder.GetTextureDesc(m_OutputHandle);
+            const bool taaSkipped =
+                builder.GetFrame().upscalerMode == UpscalerMode::Taa &&
+                !sm_Settings.enable;
+            const bool useTaa =
+                builder.GetFrame().upscalerMode == UpscalerMode::Taa &&
+                !taaSkipped;
+            builder.Read(m_ColorHandle, ResourceStates::ShaderResource);
             builder.Read(m_MotionVectorHandle, ResourceStates::ShaderResource);
             builder.Read(m_DepthHandle, ResourceStates::ShaderResource);
-            builder.Read(m_HistoryReadHandle, ResourceStates::ShaderResource);
-            builder.Write(m_CurrentHandle, ResourceStates::CopyDest);
-            builder.Write(m_HistoryWriteHandle, ResourceStates::CopyDest);
-            RGRenderTargetInfo targets{};
-            targets.AddColor(RGRenderTargetBinding{}.SetTexture(m_ColorHandle));
-            builder.SetRenderTargets(targets);
+
+            if (taaSkipped) {
+                builder.Write(m_OutputHandle, ResourceStates::CopyDest);
+            }
+            else if (useTaa) {
+                const uint64_t frameIndex = builder.GetFrame().frameIndex;
+                m_HistoryReadHandle = builder.GetPersistentTexture(
+                    (frameIndex & 1u) == 0u ? "TAA.History0" : "TAA.History1",
+                    TextureDesc(outputDesc)
+                        .SetInitialState(ResourceStates::Common)
+                        .SetDebugName("FrameGraph.TaaHistoryRead"));
+                m_HistoryWriteHandle = builder.GetPersistentTexture(
+                    (frameIndex & 1u) == 0u ? "TAA.History1" : "TAA.History0",
+                    TextureDesc(outputDesc)
+                        .SetInitialState(ResourceStates::Common)
+                        .SetDebugName("FrameGraph.TaaHistoryWrite"));
+                m_CurrentHandle = builder.CreateTexture({
+                    TextureDesc(outputDesc)
+                        .SetInitialState(ResourceStates::CopyDest)
+                        .SetDebugName("FrameGraph.TaaCurrent"),
+                    "TAA.Current",
+                    RGResourceKind::Transient,
+                    ResourceStates::CopyDest,
+                    ResourceStates::Unknown });
+
+                builder.Read(m_HistoryReadHandle, ResourceStates::ShaderResource);
+                builder.Write(m_CurrentHandle, ResourceStates::CopyDest);
+                builder.Write(m_HistoryWriteHandle, ResourceStates::CopyDest);
+                RGRenderTargetInfo targets{};
+                targets.AddColor(RGRenderTargetBinding{}.SetTexture(m_OutputHandle));
+                builder.SetRenderTargets(targets);
+            }
+            else {
+                builder.Write(m_OutputHandle, ResourceStates::UnorderedAccess);
+            }
         }
 
         RGTextureHandle GetHistoryReadHandle() const noexcept { return m_HistoryReadHandle; }
@@ -128,12 +145,62 @@ namespace DSM {
             auto colorTex = ctx.GetTexture(m_ColorHandle);
             auto motionVectorTex = ctx.GetTexture(m_MotionVectorHandle);
             auto depthTex = ctx.GetTexture(m_DepthHandle);
+            auto outputTex = ctx.GetTexture(m_OutputHandle);
+            if (colorTex == nullptr || motionVectorTex == nullptr ||
+                depthTex == nullptr || outputTex == nullptr) {
+                return;
+            }
+
+            const UpscalerMode mode = renderer.GetUpscalerMode();
+            if (mode == UpscalerMode::Taa && !sm_Settings.enable) {
+                cmdList.CopyTexture(outputTex, {}, colorTex, {});
+                m_PreviousViewProjection = renderer.GetCamera().GetViewProjMatrix();
+                m_ResetHistory = false;
+                return;
+            }
+            if (IsDlssMode(mode)) {
+                UpscalerEvaluateDesc desc{};
+                desc.commandList = &cmdList;
+                desc.color = colorTex.Get();
+                desc.depth = depthTex.Get();
+                desc.motionVectors = motionVectorTex.Get();
+                desc.output = outputTex.Get();
+                desc.mode = mode;
+                desc.renderExtent = ctx.GetFrame().renderWidth > 0
+                    ? RenderExtent{ctx.GetFrame().renderWidth, ctx.GetFrame().renderHeight}
+                    : RenderExtent{colorTex->GetDesc().width, colorTex->GetDesc().height};
+                desc.outputExtent = {
+                    outputTex->GetDesc().width, outputTex->GetDesc().height};
+                desc.currentViewProjection = renderer.GetCamera().GetViewProjMatrix();
+                desc.previousViewProjection = m_ResetHistory
+                    ? desc.currentViewProjection : m_PreviousViewProjection;
+                desc.projection = renderer.GetCamera().GetProjMatrix();
+                desc.cameraPosition = renderer.GetCamera().GetPosition();
+                desc.cameraUp = renderer.GetCamera().GetUpAxis();
+                desc.cameraRight = renderer.GetCamera().GetRightAxis();
+                desc.cameraForward = renderer.GetCamera().GetLookAxis();
+                desc.jitterPixels = TemporalJitter::GetJitterOffset(
+                    static_cast<uint32_t>(ctx.GetFrame().frameIndex));
+                desc.cameraNear = renderer.GetCamera().GetNearZ();
+                desc.cameraFar = renderer.GetCamera().GetFarZ();
+                desc.cameraFovY = renderer.GetCamera().GetFovY();
+                desc.cameraAspectRatio = renderer.GetCamera().GetAspectRatio();
+                desc.reversedZ = renderer.GetCamera().IsReversedZ();
+                desc.resetHistory = m_ResetHistory;
+                if (!UpscalerContext::Get().Evaluate(desc)) {
+                    cmdList.ClearTextureFloat(
+                        outputTex, AllSubresources, Color{0.0f, 0.0f, 0.0f, 1.0f});
+                }
+                m_PreviousViewProjection = desc.currentViewProjection;
+                m_ResetHistory = false;
+                return;
+            }
+
             auto historyReadTex = ctx.GetTexture(m_HistoryReadHandle);
             auto historyWriteTex = ctx.GetTexture(m_HistoryWriteHandle);
             auto currentTex = ctx.GetTexture(m_CurrentHandle);
             auto framebuffer = ctx.GetFramebuffer();
-            if (colorTex == nullptr || motionVectorTex == nullptr || depthTex == nullptr
-                || historyReadTex == nullptr || historyWriteTex == nullptr
+            if (historyReadTex == nullptr || historyWriteTex == nullptr
                 || currentTex == nullptr || framebuffer == nullptr) {
                 return;
             }
@@ -152,7 +219,9 @@ namespace DSM {
                 historyReadTex,
                 historyWriteTex,
                 currentTex,
+                outputTex,
                 framebuffer);
+            m_PreviousViewProjection = renderer.GetCamera().GetViewProjMatrix();
             m_ResetHistory = false;
         }
 
@@ -168,44 +237,22 @@ namespace DSM {
 
         static float Halton(uint32_t index, uint32_t base)
         {
-            float result = 0.0f;
-            float invBase = 1.0f / float(base);
-            float fraction = invBase;
-            uint32_t i = index + 1;
-
-            while (i > 0) {
-                result += float(i % base) * fraction;
-                i /= base;
-                fraction *= invBase;
-            }
-            return result;
+            return TemporalJitter::Halton(index, base);
         }
 
         static Math::Vector2 GetJitterOffset(uint32_t frameIndex)
         {
-            // 使用 Halton 序列生成 2D 抖动偏移
-            frameIndex %= std::max(sm_Settings.sampleCount, 1zu);
-            float jitterX = Halton(frameIndex, 2) - 0.5f;
-            float jitterY = Halton(frameIndex, 3) - 0.5f;
-            return Math::Vector2{jitterX, jitterY};
+            return TemporalJitter::GetJitterOffset(frameIndex);
         }
 
         static Math::Matrix4 GetJitteredProjection(const Camera& camera, uint32_t frameIndex)
         {
-            auto proj = camera.GetProjMatrix();
-            const auto& viewport = camera.GetViewPort();
-            const auto jitter = GetJitterOffset(frameIndex);
-            proj.Set(2, 0, proj.Get(2, 0) + float(jitter.Get(0)) * 2.f / viewport.Width());
-            proj.Set(2, 1, proj.Get(2, 1) + float(jitter.Get(1)) * 2.f / viewport.Height());
-            return proj;
+            return TemporalJitter::GetJitteredProjection(camera, frameIndex);
         }
 
         static Math::Vector2 GetJitterUV(const Camera& camera, uint32_t frameIndex)
         {
-            const auto jitter = GetJitterOffset(frameIndex);
-            const auto& viewport = camera.GetViewPort();
-            // 返回图像位移而非采样位置；纹理 UV 的 Y 方向与 NDC 相反。
-            return {float(jitter.Get(0)) / viewport.Width(), -float(jitter.Get(1)) / viewport.Height()};
+            return TemporalJitter::GetJitterUV(camera, frameIndex);
         }
 
     private:
@@ -276,6 +323,7 @@ namespace DSM {
             ITexture* historyReadTex,
             ITexture* historyWriteTex,
             ITexture* currentTex,
+            ITexture* outputTex,
             IFramebuffer* framebuffer)
         {
             cmdList->CopyTexture(currentTex, {}, colorTex, {});
@@ -313,18 +361,14 @@ namespace DSM {
             constants.texelSizeX = 1.f / viewPort.Width();
             constants.texelSizeY = 1.f / viewPort.Height();
             const auto jitterUV = GetJitterUV(renderer.GetCamera(), renderer.GetFrameIndex());
-            const auto jitterDeltaUV = m_ResetHistory ? Math::Vector2{} : jitterUV - m_PreviousJitterUV;
             constants.jitterUVX = jitterUV.Get(0);
             constants.jitterUVY = jitterUV.Get(1);
-            constants.jitterDeltaUVX = jitterDeltaUV.Get(0);
-            constants.jitterDeltaUVY = jitterDeltaUV.Get(1);
             cmdList->SetPushConstants(&constants, sizeof(constants));
 
             cmdList->Draw(DrawArguments().SetVertexCount(3));
 
             // 拷贝历史帧
-            cmdList->CopyTexture(historyWriteTex, {}, colorTex, {});
-            m_PreviousJitterUV = jitterUV;
+            cmdList->CopyTexture(historyWriteTex, {}, outputTex, {});
             (void)historyReadTex;
         }
 
@@ -346,8 +390,6 @@ namespace DSM {
             float texelSizeY;
             float jitterUVX;
             float jitterUVY;
-            float jitterDeltaUVX;
-            float jitterDeltaUVY;
         };
 
         inline static TaaSettings sm_Settings{};
@@ -375,6 +417,7 @@ namespace DSM {
 
         // 本 pass 声明的资源句柄（Setup 赋值）
         RGTextureHandle m_ColorHandle{};
+        RGTextureHandle m_OutputHandle{};
         RGTextureHandle m_MotionVectorHandle{};
         RGTextureHandle m_DepthHandle{};
         RGTextureHandle m_HistoryReadHandle{};
@@ -382,7 +425,7 @@ namespace DSM {
         RGTextureHandle m_CurrentHandle{};
 
         bool m_ResetHistory = true;
-        Math::Vector2 m_PreviousJitterUV{};
+        Math::Matrix4 m_PreviousViewProjection = Math::Matrix4::Identity;
     };
 }
 

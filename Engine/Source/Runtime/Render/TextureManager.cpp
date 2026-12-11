@@ -28,6 +28,92 @@ namespace DSM::TextureManager {
 	std::array<TextureHandle, kNumDefaultTexture> s_DefaultTextures;
 	std::mutex s_Mutex;
 
+	TextureHandle CreateTextureFromRGBA8(
+		const std::string& texName,
+		const stbi_uc* imgData,
+		uint32_t width,
+		uint32_t height,
+		bool forceSRGB)
+	{
+		if (imgData == nullptr || width == 0 || height == 0) {
+			return nullptr;
+		}
+
+		TextureDesc texDesc{};
+		texDesc.format = forceSRGB ? Format::SRGBA8_UNORM : Format::RGBA8_UNORM;
+		texDesc.width = width;
+		texDesc.height = height;
+		texDesc.debugName = texName;
+		texDesc.initialState = ResourceStates::CopyDest;
+
+		constexpr uint32_t kChannels = 4;
+		uint32_t mipLevels = 1;
+		for (uint32_t maxDim = std::max(texDesc.width, texDesc.height); maxDim > 1; maxDim >>= 1) {
+			++mipLevels;
+		}
+		texDesc.SetMipLevels(mipLevels);
+
+		struct MipLevel {
+			uint32_t width;
+			uint32_t height;
+			std::vector<std::uint8_t> pixels;
+		};
+
+		std::vector<MipLevel> mips{};
+		mips.push_back(MipLevel{
+			texDesc.width,
+			texDesc.height,
+			std::vector<std::uint8_t>(
+				imgData,
+				imgData + size_t(width) * height * kChannels)});
+		for (uint32_t level = 1; level < mipLevels; ++level) {
+			const auto& prev = mips.back();
+			const uint32_t mipW = std::max(1u, texDesc.width >> level);
+			const uint32_t mipH = std::max(1u, texDesc.height >> level);
+			std::vector<std::uint8_t> pixels(size_t(mipW) * mipH * kChannels);
+			for (uint32_t y = 0; y < mipH; ++y) {
+				for (uint32_t x = 0; x < mipW; ++x) {
+					const uint32_t sx0 = std::min(x * 2, prev.width - 1);
+					const uint32_t sx1 = std::min(x * 2 + 1, prev.width - 1);
+					const uint32_t sy0 = std::min(y * 2, prev.height - 1);
+					const uint32_t sy1 = std::min(y * 2 + 1, prev.height - 1);
+					for (uint32_t c = 0; c < kChannels; ++c) {
+						const uint32_t sum =
+							prev.pixels[(size_t(sy0) * prev.width + sx0) * kChannels + c] +
+							prev.pixels[(size_t(sy0) * prev.width + sx1) * kChannels + c] +
+							prev.pixels[(size_t(sy1) * prev.width + sx0) * kChannels + c] +
+							prev.pixels[(size_t(sy1) * prev.width + sx1) * kChannels + c];
+						pixels[(size_t(y) * mipW + x) * kChannels + c] =
+							static_cast<std::uint8_t>((sum + 2) / 4);
+					}
+				}
+			}
+			mips.push_back(MipLevel{mipW, mipH, std::move(pixels)});
+		}
+
+		TextureHandle texture = s_GraphicsDevice->CreateTexture(texDesc);
+		if (texture == nullptr) {
+			return nullptr;
+		}
+
+		auto cmdList = s_GraphicsDevice->CreateCommandList(
+			CommandListParameters().SetDebugName("Init Texture: " + texName));
+		cmdList->Open();
+		for (uint32_t level = 0; level < mipLevels; ++level) {
+			const auto& mip = mips[level];
+			cmdList->WriteTexture(
+				texture,
+				0,
+				level,
+				mip.pixels.data(),
+				size_t(mip.width) * kChannels);
+		}
+		cmdList->SetTextureState(texture, AllSubresources, ResourceStates::ShaderResource);
+		cmdList->Close();
+		s_GraphicsDevice->ExecuteCommandList(cmdList);
+		return texture;
+	}
+
 	void Init(IDevice* device)
 	{
 		assert(device != nullptr);
@@ -147,68 +233,12 @@ namespace DSM::TextureManager {
 		imgData = stbi_load(filename.c_str(), &width, &height, &components, 4);
 		if (imgData == nullptr) return nullptr;
 
-		// stbi_load 强制 4 通道 8-bit，源数据恒为 4 B/px。原实现用 stbi_is_hdr
-		// 切到 RGB32_FLOAT (12 B/px)，会让 WriteTexture 按 12 B/px 读源数据而越界。
-		// 这里统一按 8-bit 布局，forceSRGB 决定采样时是否由 GPU 做 sRGB 解码。
-		texDesc.format = forceSRGB ? Format::SRGBA8_UNORM : Format::RGBA8_UNORM;
-		texDesc.width = static_cast<uint32_t>(width);
-		texDesc.height = static_cast<uint32_t>(height);
-		texDesc.debugName = texName;
-		texDesc.initialState = ResourceStates::CopyDest;
-
-		// 生成完整 mip 链。原实现只出 1 级，远处采样会走 mip0 导致闪烁。
-		// 采用 CPU 端 2x2 box filter：加载期可能在 std::async 中并发执行，
-		// 不引入 GPU compute pass，避免与帧渲染的命令队列耦合。
-		constexpr uint32_t kChannels = 4;
-		uint32_t mipLevels = 1;
-		for (uint32_t maxDim = std::max(texDesc.width, texDesc.height); maxDim > 1; maxDim >>= 1) {
-			++mipLevels;
-		}
-		texDesc.SetMipLevels(mipLevels);
-
-		struct MipLevel { uint32_t width, height; std::vector<std::uint8_t> pixels; };
-		std::vector<MipLevel> mips{};
-		mips.push_back(MipLevel{texDesc.width, texDesc.height,
-			std::vector<std::uint8_t>(imgData, imgData + size_t(width) * height * kChannels)});
-		for (uint32_t level = 1; level < mipLevels; ++level) {
-			const auto& prev = mips.back();
-			const uint32_t mipW = std::max(1u, texDesc.width >> level);
-			const uint32_t mipH = std::max(1u, texDesc.height >> level);
-			std::vector<std::uint8_t> pixels(size_t(mipW) * mipH * kChannels);
-			for (uint32_t y = 0; y < mipH; ++y) {
-				for (uint32_t x = 0; x < mipW; ++x) {
-					const uint32_t sx0 = std::min(x * 2, prev.width - 1);
-					const uint32_t sx1 = std::min(x * 2 + 1, prev.width - 1);
-					const uint32_t sy0 = std::min(y * 2, prev.height - 1);
-					const uint32_t sy1 = std::min(y * 2 + 1, prev.height - 1);
-					for (uint32_t c = 0; c < kChannels; ++c) {
-						const uint32_t sum =
-							prev.pixels[(size_t(sy0) * prev.width + sx0) * kChannels + c] +
-							prev.pixels[(size_t(sy0) * prev.width + sx1) * kChannels + c] +
-							prev.pixels[(size_t(sy1) * prev.width + sx0) * kChannels + c] +
-							prev.pixels[(size_t(sy1) * prev.width + sx1) * kChannels + c];
-						pixels[(size_t(y) * mipW + x) * kChannels + c] =
-							static_cast<std::uint8_t>((sum + 2) / 4);
-					}
-				}
-			}
-			mips.push_back(MipLevel{mipW, mipH, std::move(pixels)});
-		}
-
-		texture = s_GraphicsDevice->CreateTexture(texDesc);
-		if(texture != nullptr) {
-			auto debugName = "Init Texture: " + texName;
-			auto cmdList = s_GraphicsDevice->CreateCommandList(CommandListParameters().SetDebugName(debugName));
-			cmdList->Open();
-			for (uint32_t level = 0; level < mipLevels; ++level) {
-				const auto& mip = mips[level];
-				cmdList->WriteTexture(texture, 0, level, mip.pixels.data(),
-					size_t(mip.width) * kChannels);
-			}
-			cmdList->SetTextureState(texture, AllSubresources, ResourceStates::ShaderResource);
-			cmdList->Close();
-			s_GraphicsDevice->ExecuteCommandList(cmdList);
-		}
+		texture = CreateTextureFromRGBA8(
+			texName,
+			imgData,
+			static_cast<uint32_t>(width),
+			static_cast<uint32_t>(height),
+			forceSRGB);
 
 		if(imgData != nullptr) {
 			stbi_image_free(imgData);
@@ -216,6 +246,82 @@ namespace DSM::TextureManager {
 
         return texture;
     }
+
+	TextureHandle LoadTextureFromMemory(
+		const std::string& name,
+		const void* data,
+		size_t dataSize,
+		bool forceSRGB)
+	{
+		if (data == nullptr || dataSize == 0) {
+			DSM_CORE_ERROR("内嵌纹理数据为空: {}", name);
+			return GetDefaultTexture(kMagenta2D);
+		}
+
+		std::shared_ptr<TextureCacheEntry> entry{};
+		bool shouldLoad = false;
+		{
+			std::lock_guard lock{s_Mutex};
+			if (auto it = s_Textures.find(name); it != s_Textures.end()) {
+				entry = it->second;
+			}
+			else {
+				entry = std::make_shared<TextureCacheEntry>();
+				s_Textures.emplace(name, entry);
+				shouldLoad = true;
+			}
+		}
+
+		if (!shouldLoad) {
+			std::unique_lock entryLock(entry->mutex);
+			entry->cv.wait(entryLock, [&] { return entry->ready; });
+			return entry->texture;
+		}
+
+		int width = 0;
+		int height = 0;
+		int components = 0;
+		stbi_uc* imgData = stbi_load_from_memory(
+			static_cast<const stbi_uc*>(data),
+			static_cast<int>(dataSize),
+			&width,
+			&height,
+			&components,
+			4);
+		TextureHandle texture = CreateTextureFromRGBA8(
+			name,
+			imgData,
+			static_cast<uint32_t>(width),
+			static_cast<uint32_t>(height),
+			forceSRGB);
+		if (imgData != nullptr) {
+			stbi_image_free(imgData);
+		}
+
+		if (texture == nullptr) {
+			{
+				std::lock_guard lock{s_Mutex};
+				s_Textures.erase(name);
+			}
+			{
+				std::lock_guard entryLock(entry->mutex);
+				entry->texture = GetDefaultTexture(kMagenta2D);
+				entry->ready = true;
+			}
+			entry->cv.notify_all();
+			DSM_CORE_WARN("内嵌纹理解码失败，回退默认纹理: {}", name);
+			return GetDefaultTexture(kMagenta2D);
+		}
+
+		{
+			std::lock_guard entryLock(entry->mutex);
+			entry->texture = texture;
+			entry->ready = true;
+		}
+		entry->cv.notify_all();
+		return texture;
+	}
+
     TextureHandle CreateTextureFromMemory(const std::string& name, const TextureDesc& texDesc, const void* data)
 	{
 		TextureHandle texture = s_GraphicsDevice->CreateTexture(texDesc);

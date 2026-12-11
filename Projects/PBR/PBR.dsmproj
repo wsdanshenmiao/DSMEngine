@@ -3,10 +3,10 @@
     "modules": [
         "PBR"
     ],
-    "name": "",
+    "name": "PBR",
     "plugins": [],
     "schemaVersion": 2,
-    "startupScene": "/Game/Scenes/Untitled.dsmscene",
+    "startupScene": "/Game/Scenes/Stress_Bistro.dsmscene",
     "startupTarget": "PBR",
     "targets": [
         "PBRGame",

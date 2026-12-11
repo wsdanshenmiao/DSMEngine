@@ -5,19 +5,24 @@ struct Attributes
 {
     float3 posOS : POSITION;
     float3 normal : NORMAL;
+    float2 uv : TEXCOORD0;
 };
 
 struct Varyings
 {
     float4 posCS : SV_POSITION;
     float3 normal : NORMAL;
+    float2 uv : TEXCOORD0;
 };
 
 StructuredBuffer<ShaderResource::MeshData> gMeshBuffer : register(t0);
+StructuredBuffer<ShaderResource::MaterialData> gMaterialBuffer : register(t1);
+Texture2D gTextures[] : register(t0, space1);
 
 cbuffer gObjectConstants : register(b0)
 {
     int gObjectIndex;
+    int gMaterialIndex;
 }
 cbuffer gPassConstants : register(b1)
 {
@@ -36,12 +41,21 @@ Varyings GeometryPassVS(Attributes input)
     float4x4 viewProj = mul(gView, gProj);
     output.posCS = mul(posWS, viewProj);
     output.normal = normal;
+    output.uv = input.uv;
     return output;
 }
 
 
 float2 GeometryPassPS(Varyings input) : SV_TARGET0
 {
+    ShaderResource::MaterialData matData = gMaterialBuffer[gMaterialIndex];
+    Texture2D baseColorTex = gTextures[matData.textureIndex[ShaderResource::kBaseColor]];
+    float alpha = baseColorTex.Sample(gAnisoWrapSampler, input.uv).a * matData.baseColor.a;
+    if (matData.alphaMode == 1 && alpha < matData.alphaCutoff)
+    {
+        discard;
+    }
+
     // 压缩法线
     return EncodeFloat3ToFloat2(normalize(input.normal));
 }

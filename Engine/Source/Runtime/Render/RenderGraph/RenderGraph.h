@@ -69,6 +69,10 @@ namespace DSM {
         FrameGraphOutput Execute(GraphicsRenderer& renderer);
 
         void SetDumpCompileInfo(bool enable) noexcept { m_DumpCompileInfo = enable; }
+        void SetSceneOutput(RGTextureHandle handle) noexcept { m_SceneOutput = handle; }
+        RGTextureHandle GetSceneOutput() const noexcept { return m_SceneOutput; }
+        void SetTemporalOutput(RGTextureHandle handle) noexcept { m_TemporalOutput = handle; }
+        RGTextureHandle GetTemporalOutput() const noexcept { return m_TemporalOutput; }
         void SetFinalOutput(RGTextureHandle handle) noexcept { m_FinalOutput = handle; }
         RGTextureHandle GetFinalOutput() const noexcept { return m_FinalOutput; }
 
@@ -198,6 +202,8 @@ namespace DSM {
         RGCompiledGraph m_CompiledGraph{};
         RGCompileStats m_CompileStats{};
         std::vector<RGTextureExtraction> m_Extractions{};
+        RGTextureHandle m_SceneOutput{};
+        RGTextureHandle m_TemporalOutput{};
         RGTextureHandle m_FinalOutput{};
         size_t m_LastWaitCount = 0;
         bool m_DumpCompileInfo = false;

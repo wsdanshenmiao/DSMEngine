@@ -35,8 +35,11 @@ namespace DSM {
         float height = ImGui::GetContentRegionAvail().y;
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
         auto& renderer = DSMEngine::sm_GlobalContext.renderer;
-        Viewport cameraViewport = renderer->GetCamera().GetViewPort();
-        if(cameraViewport.Width() != width || cameraViewport.Height() != height){
+        // DLSS 下 Camera 视口是内部渲染尺寸，显示尺寸应使用 Renderer 的输出尺寸。
+        const auto outputExtent = renderer->GetOutputExtent();
+        const auto requestedWidth = static_cast<uint32_t>(std::max(width, 1.0f));
+        const auto requestedHeight = static_cast<uint32_t>(std::max(height, 1.0f));
+        if(outputExtent.width != requestedWidth || outputExtent.height != requestedHeight){
             m_EditorUI->GetEditor()->SetShouldResizeRenderer(width, height);
         }
 
@@ -93,7 +96,7 @@ namespace DSM {
         auto cameraView = camera.GetViewMatrix();
         auto cameraProj = camera.GetProjMatrix();
         auto transfrom = selectedObject->GetComponent<TransformComponent>();
-        Math::Matrix4 transMat = transfrom->GetLocalToWorld();
+        Math::Matrix4 transMat = transfrom->GetLocalMatrix();
         ImGuizmo::Manipulate((float*)&cameraView, (float*)&cameraProj, 
             static_cast<ImGuizmo::OPERATION>(m_GizmoType), ImGuizmo::LOCAL, (float*)&transMat);
         if(ImGuizmo::IsUsing()){

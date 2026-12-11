@@ -107,7 +107,7 @@ Tools\\dsm.ps1 run Projects\\PBR\\PBR.dsmproj
 
 ```powershell
 xmake
-xmake project -k vsxmake2022
+xmake project -k vsxmake2026
 ```
 
 成功标准：

@@ -169,7 +169,6 @@ namespace DSM::D3D12 {
 
         ResourceStates GetTextureSubresourceState(ITexture* texture, uint32_t arraySlice, uint32_t mipLevel) override;
         ResourceStates GetBufferState(IBuffer* b) override;
-
         void CommitBarriers() override;
 
 

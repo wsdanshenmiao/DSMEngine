@@ -47,12 +47,26 @@ add_compile_definitions(UNICODE _UNICODE SPDLOG_WCHAR_TO_UTF8_SUPPORT SPDLOG_UTF
 function(dsm_stage_dxc target_name)
     get_filename_component(system_programs_root "$ENV{ProgramFiles}" DIRECTORY)
     set(sdk_bin "${system_programs_root}/Program Files (x86)/Windows Kits/10/bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/x64")
-    if(NOT EXISTS "${sdk_bin}/dxcompiler.dll" OR NOT EXISTS "${sdk_bin}/dxil.dll")
-        message(FATAL_ERROR "未找到 Windows SDK DXC 运行库: ${sdk_bin}")
+    set(dxc_runtime "${sdk_bin}/dxcompiler.dll")
+    set(dxil_runtime "${sdk_bin}/dxil.dll")
+    if(NOT EXISTS "${dxil_runtime}")
+        set(dxil_runtime "${system_programs_root}/Program Files (x86)/Windows Kits/10/Redist/D3D/x64/dxil.dll")
+    endif()
+    if(NOT EXISTS "${dxc_runtime}" OR NOT EXISTS "${dxil_runtime}")
+        message(FATAL_ERROR "未找到 Windows SDK DXC 运行库: ${dxc_runtime}; ${dxil_runtime}")
     endif()
     add_custom_command(TARGET ${target_name} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${sdk_bin}/dxcompiler.dll" "${sdk_bin}/dxil.dll" "$<TARGET_FILE_DIR:${target_name}>"
+            "${dxc_runtime}" "${dxil_runtime}" "$<TARGET_FILE_DIR:${target_name}>"
+        VERBATIM)
+endfunction()
+
+function(dsm_stage_streamline target_name)
+    file(GLOB streamline_runtime_dlls
+        "${CMAKE_SOURCE_DIR}/Engine/ThirdParty/Streamline/bin/x64/*.dll")
+    add_custom_command(TARGET ${target_name} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            ${streamline_runtime_dlls} "$<TARGET_FILE_DIR:${target_name}>"
         VERBATIM)
 endfunction()
 add_subdirectory(Engine)

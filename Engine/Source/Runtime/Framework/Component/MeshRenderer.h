@@ -22,7 +22,7 @@ namespace DSM {
             if (!m_LocalBounds.IsValid()) return {};
             auto obj = m_GameObject.lock();
             auto transform = obj != nullptr ? obj->GetComponent<TransformComponent>() : nullptr;
-            return transform != nullptr ? m_LocalBounds * transform->GetLocalToWorld() : Math::AxisAlignedBox{};
+            return transform != nullptr ? m_LocalBounds * transform->GetWorldMatrix() : Math::AxisAlignedBox{};
         }
         void SetLocalBounds(const Math::AxisAlignedBox& bounds) noexcept
         {

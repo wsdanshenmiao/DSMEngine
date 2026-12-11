@@ -2,9 +2,9 @@
 #ifndef __DSMENGINE_H__
 #define __DSMENGINE_H__
 
-#include <unordered_set>
 #include <memory>
 #include "Runtime/Core/CpuTimer.h"
+#include "Runtime/Render/Upscaler/UpscalerSettings.h"
 
 namespace DSM {
     class IRenderPipeline;
@@ -28,6 +28,7 @@ namespace DSM {
     {
         bool enableDebugLayer = true;
         IMessageCallback* graphicsMessageCallback = nullptr;
+        UpscalerMode upscalerMode = UpscalerMode::Taa;
     };
 
     class DSMEngine

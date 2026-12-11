@@ -1,0 +1,166 @@
+[
+  {
+    "name": "Stress_Bistro",
+    "scenePath": "/Game/Scenes/Stress_Bistro.dsmscene",
+    "models": [
+      {
+        "name": "BistroExterior",
+        "assetPath": "/Game/External/Bistro/Bistro_v5_2/BistroExterior.fbx",
+        "position": [
+          15.263658,
+          4.726173,
+          -2.670154
+        ],
+        "rotation": [
+          0.0,
+          -0.7071067811865476,
+          0.7071067811865476,
+          0.0
+        ],
+        "scale": [
+          0.01,
+          0.01,
+          0.01
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Stress_OSM2World",
+    "scenePath": "/Game/Scenes/Stress_OSM2World.dsmscene",
+    "models": [
+      {
+        "name": "OSM15_17608_11312",
+        "assetPath": "/Game/External/OSM2World/Tiles/lod3/15/17608/11312.glb",
+        "position": [
+          -200.0,
+          1.25,
+          -200.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "name": "OSM15_17609_11312",
+        "assetPath": "/Game/External/OSM2World/Tiles/lod3/15/17609/11312.glb",
+        "position": [
+          200.0,
+          1.25,
+          -200.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "name": "OSM15_17608_11313",
+        "assetPath": "/Game/External/OSM2World/Tiles/lod3/15/17608/11313.glb",
+        "position": [
+          -200.0,
+          1.25,
+          200.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "name": "OSM15_17609_11313",
+        "assetPath": "/Game/External/OSM2World/Tiles/lod3/15/17609/11313.glb",
+        "position": [
+          200.0,
+          1.25,
+          200.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Stress_EmeraldSquare",
+    "scenePath": "/Game/Scenes/Stress_EmeraldSquare.dsmscene",
+    "models": [
+      {
+        "name": "EmeraldSquareDay",
+        "assetPath": "/Game/External/EmeraldSquare/EmeraldSquare_v4_1/EmeraldSquare_Day.fbx",
+        "position": [
+          -4.824187,
+          2.488207,
+          0.498999
+        ],
+        "rotation": [
+          0.5,
+          0.5,
+          -0.5,
+          0.5
+        ],
+        "scale": [
+          0.01,
+          0.01,
+          0.01
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Stress_Plateau",
+    "scenePath": "/Game/Scenes/Stress_Plateau.dsmscene",
+    "models": [
+      {
+        "name": "53392586_bldg_6677",
+        "assetPath": "/Game/External/Plateau/Tokyo533925/LOD1/53392586_bldg_6677.fbx",
+        "position": [
+          2882.33203125,
+          12.11975,
+          -11903.6640625
+        ],
+        "rotation": [
+          -0.7071067811865476,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "scale": [
+          0.25,
+          0.25,
+          0.25
+        ]
+      }
+    ]
+  }
+]

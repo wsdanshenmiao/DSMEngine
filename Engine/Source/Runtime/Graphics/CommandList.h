@@ -120,7 +120,6 @@ namespace DSM{
 
         virtual ResourceStates GetTextureSubresourceState(ITexture* texture, uint32_t arraySlice, uint32_t mipLevel) = 0;
         virtual ResourceStates GetBufferState(IBuffer* buffer) = 0;
-
         virtual void CommitBarriers() = 0;
 
         virtual IDevice* GetDevice() = 0;

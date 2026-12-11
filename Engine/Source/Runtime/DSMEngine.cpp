@@ -3,6 +3,7 @@
 #include "Runtime/Core/ContentPaths.h"
 #include "Runtime/Core/Config/EngineConfig.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
+#include "Runtime/Render/Upscaler/UpscalerContext.h"
 #include "Runtime/Event/ApplicationEvent.h"
 #include "Runtime/Core/Input/InputSystem.h"
 #include "Runtime/Framework/Scene.h"
@@ -25,6 +26,20 @@ namespace DSM {
             // 分层配置：Engine/Config/BaseEngine.json + 项目 Config/DefaultEngine.json；
             // 读取回退 WindowProps 默认值，无配置文件时行为与硬编码一致
             EngineConfig::LoadBase();
+            const uint32_t streamlineApplicationId =
+                EngineConfig::Get<uint32_t>("streamline.applicationId", 0);
+            const std::string streamlineProjectId =
+                EngineConfig::Get<std::string>(
+                    "streamline.projectId",
+                    "5d6f7de4-2c95-4f67-9da5-cf6f3c8b1a71");
+            const std::string streamlineEngineVersion =
+                EngineConfig::Get<std::string>("streamline.engineVersion", "0.1.0");
+            UpscalerContext::Get().Initialize(
+                streamlineApplicationId,
+                streamlineProjectId,
+                streamlineEngineVersion,
+                params.enableDebugLayer,
+                params.graphicsMessageCallback);
             WindowProps windowProps{};
             windowProps.m_Title = EngineConfig::Get<std::string>("window.title", windowProps.m_Title);
             windowProps.m_Width = EngineConfig::Get<uint32_t>("window.width", windowProps.m_Width);
@@ -37,6 +52,7 @@ namespace DSM {
             renderParams.window = sm_GlobalContext.window.get();
             renderParams.enableDebugLayer = params.enableDebugLayer;
             renderParams.callback = params.graphicsMessageCallback;
+            renderParams.upscalerMode = params.upscalerMode;
             sm_GlobalContext.renderer = std::make_shared<GraphicsRenderer>(renderParams);
             sm_GlobalContext.scene = std::make_shared<Scene>();
 
@@ -66,6 +82,7 @@ namespace DSM {
         ContentPaths::ClearProjectRoot();
         sm_GlobalContext.scene = nullptr;
         sm_GlobalContext.renderer = nullptr;
+        UpscalerContext::Get().Shutdown();
         sm_GlobalContext.inputSystem = nullptr;
         sm_GlobalContext.window = nullptr;
         sm_GlobalContext.loggerSystem = nullptr;
@@ -77,6 +94,7 @@ namespace DSM {
         ContentPaths::ClearProjectRoot();
         DSMEngine::sm_GlobalContext.scene = nullptr;
         DSMEngine::sm_GlobalContext.renderer = nullptr;
+        UpscalerContext::Get().Shutdown();
         DSMEngine::sm_GlobalContext.inputSystem = nullptr;
         DSMEngine::sm_GlobalContext.window = nullptr;
         DSMEngine::sm_GlobalContext.loggerSystem = nullptr;

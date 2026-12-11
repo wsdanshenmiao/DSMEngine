@@ -63,6 +63,7 @@ namespace DSM {
             graph.textures.clear();
             graph.extractions.clear();
         }
+
     }
 
     void RenderGraph::NewFrame(IDevice* device, const FrameContext& frame)
@@ -937,8 +938,8 @@ namespace DSM {
         }
 
         FrameGraphOutput output{};
-        output.viewportWidth = m_Frame.viewportWidth;
-        output.viewportHeight = m_Frame.viewportHeight;
+        output.viewportWidth = m_Frame.outputWidth;
+        output.viewportHeight = m_Frame.outputHeight;
         if (m_FinalOutput.Valid()) {
             output.finalColor = m_FinalOutput;
             output.finalColorPhysical = GetPhysicalTexture(m_FinalOutput);
@@ -1074,6 +1075,16 @@ namespace DSM {
     RGTextureHandle RenderGraphBuilder::GetFinalOutput() const noexcept
     {
         return m_Graph.m_FinalOutput;
+    }
+
+    RGTextureHandle RenderGraphBuilder::GetSceneOutput() const noexcept
+    {
+        return m_Graph.m_SceneOutput;
+    }
+
+    RGTextureHandle RenderGraphBuilder::GetTemporalOutput() const noexcept
+    {
+        return m_Graph.m_TemporalOutput;
     }
 
     TextureDesc RenderGraphBuilder::GetTextureDesc(RGTextureHandle handle) const

@@ -28,7 +28,7 @@ namespace DSM {
 		ToneMappingType method = ToneMappingType::ACESFitted;
 		float exposure = 1.0f;
         float whitePoint = 11.2f; // 仅在使用 ReinhardExtended 时有效
-        bool gammaCorrection = true;
+        bool gammaCorrection = false;
 	};
 
 	class ToneMappingPass : public IPostEffect

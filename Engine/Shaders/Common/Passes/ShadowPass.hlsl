@@ -50,6 +50,6 @@ void ShadowPassPS(Varyings input)
     baseCol *= matData.baseColor;
 
 #if defined(SHADOWS_CLIP)
-    clip(baseCol.a - 0.1);
+    clip(baseCol.a - matData.alphaCutoff);
 #endif
 }

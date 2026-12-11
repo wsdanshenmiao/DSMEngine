@@ -1,25 +1,34 @@
 #include "Editor/DSMEditor.h"
 #include "Editor/Project.h"
+#include "Editor/Serializer/Serializer.h"
 #include "Runtime/DSMEngine.h"
 #include "Runtime/Core/ContentPaths.h"
 #include "Runtime/Core/InstrumentorTimer.h"
 #include "Runtime/Core/Window.h"
 #include "Runtime/Framework/Scene.h"
 #include "Runtime/Framework/Component/MeshRenderer.h"
+#include "Runtime/Framework/Component/Light.h"
+#include "Runtime/Framework/Component/TransformComponent.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
 #include "Runtime/Render/Renderer/ForwardRenderer/ForwardRenderPipeline.h"
 #include "Runtime/Render/Renderer/DeferredRenderer/DeferredRenderPipeline.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
 #include "Runtime/Render/RenderGraph/RenderGraphContext.h"
 
+#include <nlohmann/json.hpp>
+
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <map>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include <d3d12.h>
@@ -27,6 +36,17 @@
 using namespace DSM;
 
 namespace {
+    std::optional<UpscalerMode> ParseUpscalerMode(std::string_view value)
+    {
+        if (value == "taa") return UpscalerMode::Taa;
+        if (value == "dlss-quality") return UpscalerMode::DlssQuality;
+        if (value == "dlss-balanced") return UpscalerMode::DlssBalanced;
+        if (value == "dlss-performance") return UpscalerMode::DlssPerformance;
+        if (value == "dlss-ultra-performance") return UpscalerMode::DlssUltraPerformance;
+        if (value == "dlaa") return UpscalerMode::Dlaa;
+        return std::nullopt;
+    }
+
     struct RgTestResources
     {
         RGTextureHandle kept{};
@@ -53,6 +73,156 @@ namespace {
             return repositoryRelative;
         }
         return direct.lexically_normal();
+    }
+
+    Math::Vector3 ReadVector3(const nlohmann::json& value, const Math::Vector3& fallback)
+    {
+        if (!value.is_array() || value.size() != 3) {
+            return fallback;
+        }
+        return Math::Vector3{
+            value.at(0).get<float>(),
+            value.at(1).get<float>(),
+            value.at(2).get<float>()};
+    }
+
+    Math::Quaternion ReadQuaternion(const nlohmann::json& value)
+    {
+        if (!value.is_array() || value.size() != 4) {
+            return Math::Quaternion{};
+        }
+        return Math::Quaternion{
+            value.at(0).get<float>(),
+            value.at(1).get<float>(),
+            value.at(2).get<float>(),
+            value.at(3).get<float>()};
+    }
+
+    int GenerateScenesFromSpec(const std::filesystem::path& specPath)
+    {
+        std::ifstream specFile{specPath};
+        if (!specFile.is_open()) {
+            std::fprintf(stderr, "场景清单无法打开: %s\n", specPath.string().c_str());
+            return 11;
+        }
+
+        nlohmann::json spec{};
+        try {
+            specFile >> spec;
+        }
+        catch (const std::exception& error) {
+            std::fprintf(stderr, "场景清单解析失败: %s\n", error.what());
+            return 11;
+        }
+
+        if (!spec.is_array()) {
+            std::fprintf(stderr, "场景清单必须是 JSON 数组\n");
+            return 11;
+        }
+
+        for (const auto& sceneSpec : spec) {
+            const std::string sceneVirtualPath = sceneSpec.value("scenePath", std::string{});
+            const std::string sceneName = sceneSpec.value("name", sceneVirtualPath);
+            if (sceneVirtualPath.empty() || !sceneSpec.contains("models") ||
+                !sceneSpec.at("models").is_array()) {
+                std::fprintf(stderr, "场景条目缺少 scenePath 或 models: %s\n", sceneVirtualPath.c_str());
+                return 11;
+            }
+
+            Scene scene{};
+            scene.SetSceneFilePath(sceneVirtualPath);
+
+            const auto lightObject = scene.GetObjectByID(scene.CreateObject("Stress Key Light")).lock();
+            if (lightObject != nullptr) {
+                auto* light = lightObject->AddComponent<Light>();
+                light->SetType(LightType::Directional)
+                    .SetColor(Math::Vector4{3.0f, 3.0f, 3.0f, 1.0f})
+                    .SetDirection(Math::Vector3{-0.45f, -1.0f, -0.35f});
+            }
+
+            for (const auto& modelSpec : sceneSpec.at("models")) {
+                const std::string assetPath = modelSpec.value("assetPath", std::string{});
+                const std::string modelName = modelSpec.value("name", assetPath);
+                if (assetPath.empty()) {
+                    std::fprintf(stderr, "场景 %s 包含空模型路径\n", sceneName.c_str());
+                    return 11;
+                }
+
+                const auto model = Model::LoadModel(assetPath);
+                if (model == nullptr || model->meshes.empty()) {
+                    std::fprintf(stderr, "模型加载失败: %s\n", assetPath.c_str());
+                    return 11;
+                }
+
+                const auto rootObject = scene.GetObjectByID(scene.CreateObject(modelName)).lock();
+                if (rootObject == nullptr) {
+                    std::fprintf(stderr, "模型根对象创建失败: %s\n", modelName.c_str());
+                    return 11;
+                }
+
+                if (auto* transform = rootObject->GetComponent<TransformComponent>(); transform != nullptr) {
+                    transform->SetPosition(ReadVector3(
+                        modelSpec.value("position", nlohmann::json::array({0.0f, 0.0f, 0.0f})),
+                        Math::Vector3{}));
+                    transform->SetScale(ReadVector3(
+                        modelSpec.value("scale", nlohmann::json::array({1.0f, 1.0f, 1.0f})),
+                        Math::Vector3{1.0f, 1.0f, 1.0f}));
+                    transform->SetRotation(ReadQuaternion(
+                        modelSpec.value("rotation", nlohmann::json::array({0.0f, 0.0f, 0.0f, 1.0f}))));
+                }
+
+                for (size_t meshIndex = 0; meshIndex < model->meshes.size(); ++meshIndex) {
+                    const auto& mesh = model->meshes[meshIndex];
+                    const auto child = scene.GetObjectByID(scene.CreateObject(mesh->GetName())).lock();
+                    if (child == nullptr) {
+                        std::fprintf(stderr, "模型子对象创建失败: %s / %zu\n", modelName.c_str(), meshIndex);
+                        return 11;
+                    }
+
+                    auto* meshRenderer = child->AddComponent<MeshRenderer>();
+                    meshRenderer->SetMesh(mesh);
+                    meshRenderer->SetModel(model);
+
+                    std::map<std::shared_ptr<Material>, size_t> materials{};
+                    std::vector<std::shared_ptr<Material>> meshMaterials{};
+                    for (const auto& [subMeshIndex, materialIndex] :
+                         model->meshMaterialIndices.at(meshIndex) | std::views::enumerate) {
+                        if (materialIndex >= model->materials.size()) {
+                            std::fprintf(stderr, "模型材质索引越界: %s / %llu\n",
+                                assetPath.c_str(),
+                                static_cast<unsigned long long>(materialIndex));
+                            return 11;
+                        }
+
+                        size_t localMaterialIndex = 0;
+                        const auto material = model->materials[materialIndex];
+                        if (const auto existing = materials.find(material); existing != materials.end()) {
+                            localMaterialIndex = existing->second;
+                        }
+                        else {
+                            localMaterialIndex = materials.size();
+                            materials[material] = localMaterialIndex;
+                            meshMaterials.push_back(material);
+                        }
+                        meshRenderer->SetMaterialIndex(subMeshIndex, localMaterialIndex);
+                    }
+                    meshRenderer->SetMaterials(std::move(meshMaterials));
+                    rootObject->AddChild(child);
+                }
+            }
+
+            const auto scenePhysicalPath = ContentPaths::ResolveVirtualForWrite(sceneVirtualPath);
+            if (!scenePhysicalPath.has_value() ||
+                !Serializer::SerializeToFile(scenePhysicalPath->string(), scene)) {
+                std::fprintf(stderr, "场景保存失败: %s\n", sceneVirtualPath.c_str());
+                return 12;
+            }
+            std::printf("场景已生成: %s，模型数=%llu\n",
+                sceneVirtualPath.c_str(),
+                static_cast<unsigned long long>(sceneSpec.at("models").size()));
+        }
+
+        return 0;
     }
 
     // ---- RenderGraph culling 双向测试用的最小 pass ----
@@ -138,6 +308,9 @@ int main(int argc, char** argv)
     bool lowShadows = false;
     bool rgCullingTest = false;
     bool validateRuntime = false;
+    std::filesystem::path sceneSpecPath{};
+    std::string scenePathOverride{};
+    UpscalerMode upscalerMode = UpscalerMode::Taa;
     int smokeFrames = 0;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument{argv[index]};
@@ -180,8 +353,23 @@ int main(int argc, char** argv)
         else if (argument == "--rg-culling-test") {
             rgCullingTest = true;
         }
+        else if (argument == "--scene-spec" && index + 1 < argc) {
+            sceneSpecPath = argv[++index];
+        }
+        else if (argument == "--scene" && index + 1 < argc) {
+            scenePathOverride = argv[++index];
+        }
         else if (argument == "--validate-runtime") {
             validateRuntime = true;
+        }
+        else if (argument.starts_with("--upscaler=")) {
+            const auto parsed = ParseUpscalerMode(
+                argument.substr(std::string_view{"--upscaler="}.size()));
+            if (!parsed.has_value()) {
+                std::fprintf(stderr, "无效的超分模式: %s\n", std::string{argument}.c_str());
+                return 2;
+            }
+            upscalerMode = *parsed;
         }
         else {
             std::fprintf(stderr, "PBR 参数无效: %s\n", argv[index]);
@@ -190,6 +378,14 @@ int main(int argc, char** argv)
     }
     if ((validateProject || validateRuntime) && projectPath.empty()) {
         std::fprintf(stderr, "--validate-project / --validate-runtime 需要 --project <file.dsmproj>\n");
+        return 2;
+    }
+    if (!sceneSpecPath.empty() && projectPath.empty()) {
+        std::fprintf(stderr, "--scene-spec 需要 --project <file.dsmproj>\n");
+        return 2;
+    }
+    if (!scenePathOverride.empty() && projectPath.empty()) {
+        std::fprintf(stderr, "--scene 需要 --project <file.dsmproj>\n");
         return 2;
     }
     if (debugCallbackProbe && !debugLayer) {
@@ -225,6 +421,7 @@ int main(int argc, char** argv)
     DSMEngine engine;
     EngineParameters params{};
     params.enableDebugLayer = debugLayer;
+    params.upscalerMode = upscalerMode;
     if (!engine.StartEngine(params)) {
         return 1;
     }
@@ -253,6 +450,21 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "PBR 项目加载失败: %s\n", projectPath.string().c_str());
         engine.ShutDownEngine();
         return 3;
+    }
+    if (!sceneSpecPath.empty()) {
+        sceneSpecPath = ResolveProjectArgument(sceneSpecPath);
+        const int sceneResult = GenerateScenesFromSpec(sceneSpecPath);
+        engine.ShutDownEngine();
+        return sceneResult;
+    }
+    if (!scenePathOverride.empty()) {
+        Project::GetInstance().LoadScene(scenePathOverride);
+        const auto& scene = DSMEngine::sm_GlobalContext.scene;
+        if (scene == nullptr || scene->GetSceneFilePath() != scenePathOverride) {
+            std::fprintf(stderr, "场景加载失败: %s\n", scenePathOverride.c_str());
+            engine.ShutDownEngine();
+            return 13;
+        }
     }
     // profiler 采用显式 opt-in；Instrumentor 每个事件都会 flush，默认开启会显著污染帧时间。
     if (Project::GetInstance().IsProjectOpen() && enableProfiling) {
@@ -302,10 +514,33 @@ int main(int argc, char** argv)
         const auto& scene = DSMEngine::sm_GlobalContext.scene;
         const size_t objectCount = scene != nullptr ? scene->GetAllObjects().size() : 0;
         size_t loadedMeshCount = 0;
+        size_t opaqueMaterialCount = 0;
+        size_t maskedMaterialCount = 0;
+        size_t blendedMaterialCount = 0;
+        std::unordered_set<const Material*> materials{};
+        Math::AxisAlignedBox sceneBounds{};
         if (scene != nullptr) {
             for (const auto [entity, renderer] : scene->GetObjectsWithComponents<MeshRenderer>().each()) {
                 if (renderer.GetModel() != nullptr && renderer.GetMesh() != nullptr) {
                     ++loadedMeshCount;
+                    sceneBounds = Math::AxisAlignedBox::Union(sceneBounds, renderer.GetBounds());
+                    for (const auto& material : renderer.GetMaterials()) {
+                        if (material == nullptr || !materials.emplace(material.get()).second) {
+                            continue;
+                        }
+                        switch (material->GetAlphaMode()) {
+                        case Material::AlphaMode::Mask:
+                            ++maskedMaterialCount;
+                            break;
+                        case Material::AlphaMode::Blend:
+                            ++blendedMaterialCount;
+                            break;
+                        case Material::AlphaMode::Opaque:
+                        default:
+                            ++opaqueMaterialCount;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -320,6 +555,21 @@ int main(int argc, char** argv)
         std::fprintf(stdout, "PBR 项目验证：对象=%zu，有效网格=%zu，加载后未标脏=%s，虚拟路径=%s，文件=%s\n",
             objectCount, loadedMeshCount, cleanScene ? "是" : "否",
             virtualPathPassed ? "通过" : "失败", projectPath.string().c_str());
+        std::fprintf(stdout, "材质 alpha：Opaque=%zu，Mask=%zu，Blend=%zu\n",
+            opaqueMaterialCount, maskedMaterialCount, blendedMaterialCount);
+        if (sceneBounds.IsValid()) {
+            const auto size = sceneBounds.GetSize();
+            std::fprintf(stdout, "世界包围盒：Min=(%.3f, %.3f, %.3f)，Max=(%.3f, %.3f, %.3f)，Size=(%.3f, %.3f, %.3f)\n",
+                static_cast<double>(sceneBounds.GetMin().Get(0)),
+                static_cast<double>(sceneBounds.GetMin().Get(1)),
+                static_cast<double>(sceneBounds.GetMin().Get(2)),
+                static_cast<double>(sceneBounds.GetMax().Get(0)),
+                static_cast<double>(sceneBounds.GetMax().Get(1)),
+                static_cast<double>(sceneBounds.GetMax().Get(2)),
+                static_cast<double>(size.Get(0)),
+                static_cast<double>(size.Get(1)),
+                static_cast<double>(size.Get(2)));
+        }
         engine.ShutDownEngine();
         return objectCount > 0 && loadedMeshCount > 0 && cleanScene && virtualPathPassed ? 0 : 4;
     }
@@ -423,8 +673,8 @@ int main(int argc, char** argv)
 
             const auto& frameOutput = renderer->GetFrameGraphOutput();
             if (!frameOutput.Valid()
-                || frameOutput.viewportWidth != static_cast<uint32_t>(renderer->GetCamera().GetViewPort().Width())
-                || frameOutput.viewportHeight != static_cast<uint32_t>(renderer->GetCamera().GetViewPort().Height())) {
+                || frameOutput.viewportWidth != renderer->GetOutputExtent().width
+                || frameOutput.viewportHeight != renderer->GetOutputExtent().height) {
                 std::fprintf(stderr, "smoke 渲染失败: RenderGraph 没有返回有效最终颜色\n");
                 engine.ShutDownEngine();
                 return 10;

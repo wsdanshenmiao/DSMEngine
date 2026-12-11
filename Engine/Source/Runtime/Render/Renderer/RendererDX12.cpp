@@ -6,6 +6,7 @@
 #include "Runtime/Render/Model.h"
 #include "Runtime/Render/WindowUI.h"
 #include "Runtime/Core/InstrumentorTimer.h"
+#include "Runtime/Render/Upscaler/UpscalerContext.h"
 
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3.h>
@@ -30,6 +31,7 @@ namespace DSM{
         deviceDesc.logBufferLifetime = desc.logBufferLifetime;
         deviceDesc.enableDebugLayer = desc.enableDebugLayer;
         device = CreateDevice(deviceDesc);
+        UpscalerContext::Get().SetDevice(device->GetNativeObject(ObjectTypes::D3D12_Device));
 
         TextureManager::Init(device);
         Model::Create(device);

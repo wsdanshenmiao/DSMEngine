@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #ifndef __MATERIAL_H__
 #define __MATERIAL_H__
 
@@ -21,6 +21,13 @@ namespace DSM {
     class Material
     {
     public:
+        enum class AlphaMode : uint8_t
+        {
+            Opaque = 0,
+            Mask = 1,
+            Blend = 2
+        };
+
         Material(std::shared_ptr<Shader> shader)
             : m_Shader(std::move(shader)) {}
 
@@ -48,8 +55,18 @@ namespace DSM {
         inline bool IsBothSide() const noexcept { return m_BothSide; }
         inline void SetBothSide(bool bothSide) noexcept { m_BothSide = bothSide; }
 
-        inline bool IsTransparent() const noexcept { return m_Transparent; }
-        inline void SetTransparent(bool transparent) noexcept { m_Transparent = transparent; }
+        inline AlphaMode GetAlphaMode() const noexcept { return m_AlphaMode; }
+        inline void SetAlphaMode(AlphaMode alphaMode) noexcept { m_AlphaMode = alphaMode; }
+
+        inline float GetAlphaCutoff() const noexcept { return m_AlphaCutoff; }
+        inline void SetAlphaCutoff(float alphaCutoff) noexcept { m_AlphaCutoff = alphaCutoff; }
+
+        inline bool IsTransparent() const noexcept { return m_AlphaMode == AlphaMode::Blend; }
+        inline bool IsAlphaMasked() const noexcept { return m_AlphaMode == AlphaMode::Mask; }
+        inline void SetTransparent(bool transparent) noexcept
+        {
+            m_AlphaMode = transparent ? AlphaMode::Blend : AlphaMode::Opaque;
+        }
 
     private:
         std::shared_ptr<Shader> m_Shader{};
@@ -60,9 +77,10 @@ namespace DSM {
         float m_NormalTexScale{1.0f};
         float m_MetallicFactor{0.0f};
         float m_RoughnessFactor{1.0f};
+        float m_AlphaCutoff{0.5f};
 
         bool m_BothSide{false};
-        bool m_Transparent{false};
+        AlphaMode m_AlphaMode{AlphaMode::Opaque};
     };
 } // namespace DSM
 

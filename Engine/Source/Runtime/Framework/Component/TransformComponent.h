@@ -37,8 +37,22 @@ namespace DSM {
         inline Math::Vector3 GetUpAxis() const noexcept { return Math::Matrix3::GetRotate(m_Rotation).Get(1); }
         inline Math::Vector3 GetForwardAxis() const noexcept { return Math::Matrix3::GetRotate(m_Rotation).Get(2); }
 
-        inline Math::Matrix4 GetLocalToWorld() const noexcept { return DSM::Math::GetLocalToWorld(m_Position, m_Scale, m_Rotation); }
-        inline Math::Matrix4 GetWorldToLocal() const noexcept { return Math::Matrix4::Inverse(GetLocalToWorld());}
+        inline Math::Matrix4 GetLocalMatrix() const noexcept { return DSM::Math::GetLocalMatrix(m_Position, m_Scale, m_Rotation); }
+        inline Math::Matrix4 GetWorldMatrix() const noexcept
+        {
+            Math::Matrix4 worldMatrix = GetLocalMatrix();
+            auto gameObject = m_GameObject.lock();
+            for (auto parent = gameObject != nullptr ? gameObject->GetParent() : nullptr;
+                 parent != nullptr;
+                 parent = parent->GetParent()) {
+                if (auto parentTransform = parent->GetComponent<TransformComponent>(); parentTransform != nullptr) {
+                    // 采用行向量约定，子节点局部矩阵左乘父节点世界矩阵。
+                    worldMatrix = worldMatrix * parentTransform->GetLocalMatrix();
+                }
+            }
+            return worldMatrix;
+        }
+        inline Math::Matrix4 GetWorldToLocal() const noexcept { return Math::Matrix4::Inverse(GetWorldMatrix());}
 
         inline void SetPosition(Math::Vector3 pos) noexcept { m_Position = std::move(pos); m_IsDirty = true; }
         inline void SetPosition(float x, float y, float z) noexcept { m_Position = Math::Vector3{x, y, z}; m_IsDirty = true; }

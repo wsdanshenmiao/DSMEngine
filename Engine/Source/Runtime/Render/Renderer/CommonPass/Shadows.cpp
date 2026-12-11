@@ -510,8 +510,12 @@ namespace DSM {
                 if(material == nullptr)
                     continue;
 
+                const bool needsAlphaClip =
+                    material->IsTransparent() || material->IsAlphaMasked();
+                // clip 与非 clip 阴影管线根签名不同，不能把上一种材质的 bindless 表留到下一次 draw。
+                state.bindings.resize(needsAlphaClip ? 2 : 1);
                 size_t option = ShadowOption::None;
-                if(material->IsTransparent()){
+                if(needsAlphaClip){
                     option |= ShadowOption::AlphaClip;
                 }
                 if(!isDirectionalLightShadow){
@@ -519,7 +523,7 @@ namespace DSM {
                 }
                 state.SetPipeline(GetShadowPipeline(option, filterMode))
                     .SetIndexBuffer(mesh->GetIndexBufferBinding(subMeshIndex));
-                if(material->IsTransparent()){
+                if(needsAlphaClip){
                     state.AddBindingSet(renderRes.GetTextureBindlessTable(), 1);
                 }
 

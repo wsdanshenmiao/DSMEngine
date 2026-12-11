@@ -30,6 +30,7 @@ void TileBasedLightingCS(uint3 dispatchThreadID : SV_DispatchThreadID, uint grou
         gsNearPlane = 0x7f7fffff;
         gsFarPlane = 0;
         gsTileNumLights = 0;
+        gsTileInfo = (ShaderResource::TileInfo)0;
     }
 
     // 写入组内数据后进行同步

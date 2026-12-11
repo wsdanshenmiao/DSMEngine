@@ -3,6 +3,7 @@
 #define __FRAME_CONTEXT_H__
 
 #include "Runtime/Render/Camera/Camera.h"
+#include "Runtime/Render/Upscaler/UpscalerSettings.h"
 
 #include <cstdint>
 
@@ -16,8 +17,11 @@ namespace DSM {
         uint64_t frameIndex = 0;
         // 决定图资源池的帧槽数量，必须与交换链在途帧数一致。
         uint32_t framesInFlight = 1;
-        uint32_t viewportWidth = 0;
-        uint32_t viewportHeight = 0;
+        uint32_t renderWidth = 0;
+        uint32_t renderHeight = 0;
+        uint32_t outputWidth = 0;
+        uint32_t outputHeight = 0;
+        UpscalerMode upscalerMode = UpscalerMode::Taa;
 
         [[nodiscard]] const Camera& GetCamera() const noexcept { return *camera; }
         [[nodiscard]] bool IsValid() const noexcept { return camera != nullptr; }

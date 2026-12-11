@@ -71,7 +71,6 @@ namespace DSM {
         // 记录资源的状态转换
         void RequireTextureState(ITexture* texture, TextureSubresourceSet subresources, ResourceStates state);
         void RequireBufferState(IBuffer* buffer, ResourceStates state);
-
         void KeepTextureInitialStates();
         void KeepBufferInitialStates();
 

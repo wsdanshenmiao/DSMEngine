@@ -117,7 +117,7 @@ namespace DSM{
             }
 
             ShaderResource::MeshData meshData{};
-            meshData.world = Math::Matrix4::Transpose(transform.GetLocalToWorld());
+            meshData.world = Math::Matrix4::Transpose(transform.GetWorldMatrix());
             meshData.worldIT = Math::Matrix4::Inverse(meshData.world);
             meshDataArr.push_back(std::move(meshData));
 
@@ -145,6 +145,8 @@ namespace DSM{
                     matData.normalTexScale = material->GetNormalTexScale();
                     matData.metallicFactor = material->GetMetallicFactor();
                     matData.roughnessFactor = material->GetRoughnessFactor();
+                    matData.alphaCutoff = material->GetAlphaCutoff();
+                    matData.alphaMode = static_cast<int>(material->GetAlphaMode());
 
                     for (const auto& [index, tex] : material->GetTextures() | std::views::enumerate) {
                         if (auto texSize = std::size(m_Textures); !m_Textures.contains(tex)) {

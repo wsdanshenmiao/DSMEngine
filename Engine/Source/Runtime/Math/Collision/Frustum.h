@@ -149,7 +149,7 @@ namespace DSM::Math {
 
         BoundingPlane GetPlane( PlaneID id ) const
         {
-            Math::Matrix4 matrix = Math::GetLocalToWorld(m_Origin, {1,1,1}, m_Orientation);
+            Math::Matrix4 matrix = Math::GetLocalMatrix(m_Origin, {1,1,1}, m_Orientation);
             return GetPlane(id, matrix);
         }
 
@@ -159,7 +159,7 @@ namespace DSM::Math {
         const std::array<BoundingPlane, PlaneCount>& GetPlanes() const
         {
             if (m_PlanesDirty) {
-                Math::Matrix4 matrix = Math::GetLocalToWorld(m_Origin, {1,1,1}, m_Orientation);
+                Math::Matrix4 matrix = Math::GetLocalMatrix(m_Origin, {1,1,1}, m_Orientation);
                 for (size_t i = 0; i < PlaneCount; i++)
                 {
                     m_CachedPlanes[i] = GetPlane(static_cast<PlaneID>(i), matrix);
@@ -224,7 +224,7 @@ namespace DSM::Math {
             return true;
         }
 
-        Frustum& operator*=(const Transform& transform) noexcept { return operator*=(transform.GetLocalToWorld()); }
+        Frustum& operator*=(const Transform& transform) noexcept { return operator*=(transform.GetLocalMatrix()); }
 
         Frustum& operator*=(const Matrix4& viewMat) noexcept
         {

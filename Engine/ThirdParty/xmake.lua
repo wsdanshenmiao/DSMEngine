@@ -2,6 +2,7 @@
 -- 供应商源码位于当前脚本目录，构建不解析系统包或用户缓存中的其他版本。
 
 local thirdPartyDir = os.scriptdir()
+local streamlineDir = path.join(thirdPartyDir, "Streamline")
 
 package("assimp")
     add_deps("cmake")
@@ -33,6 +34,15 @@ add_requires("assimp", {system = false})
 -- 这样构建不再依赖本机 Windows SDK 的目录布局（SDK 各版本 bin 目录并不保证携带 dxil.dll），
 -- 同时替代了原先 after_build 里手动复制 DXC 运行库的规则。
 add_requires("directxshadercompiler")
+
+function stage_streamline_runtime(target)
+    after_build(function(target)
+        local targetDir = target:targetdir()
+        for _, dll in ipairs(os.files(path.join(streamlineDir, "bin", "x64", "*.dll"))) do
+            os.cp(dll, targetDir)
+        end
+    end)
+end
 
 target("EngineThirdParty")
     set_kind("static")

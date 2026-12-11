@@ -95,7 +95,7 @@ namespace DSM {
 
         void Setup(RenderGraphBuilder& builder)
         {
-            m_ColorHandle = builder.GetFinalOutput();
+            m_ColorHandle = builder.GetSceneOutput();
             m_DepthHandle = m_GBuffer.GetDepthHandle();
             m_AlbedoHandle = m_GBuffer.GetAlbedoMetallicHandle();
             m_NormalHandle = m_GBuffer.GetNormalHandle();

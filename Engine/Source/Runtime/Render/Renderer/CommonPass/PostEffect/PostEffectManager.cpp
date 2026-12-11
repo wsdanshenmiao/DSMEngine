@@ -11,8 +11,12 @@
 namespace DSM{
     PostEffectManager::PostEffectManager(GraphicsRenderer& renderer)
     {
-        AddPostEffect(std::make_unique<BloomPass>(renderer));
-        AddPostEffect(std::make_unique<ToneMappingPass>(renderer));
+        auto bloom = std::make_unique<BloomPass>(renderer);
+        m_Bloom = bloom.get();
+        AddPostEffect(std::move(bloom));
+        auto toneMapping = std::make_unique<ToneMappingPass>(renderer);
+        m_ToneMapping = toneMapping.get();
+        AddPostEffect(std::move(toneMapping));
     }
 
     void PostEffectManager::AddPostEffect(std::unique_ptr<IPostEffect> postEffect)
@@ -28,14 +32,15 @@ namespace DSM{
 
     void PostEffectManager::Setup(RenderGraphBuilder& builder)
     {
-        m_ColorHandle = builder.GetFinalOutput();
-        const TextureDesc colorDesc = builder.GetTextureDesc(m_ColorHandle);
+        m_InputHandle = builder.GetTemporalOutput();
+        m_OutputHandle = builder.GetFinalOutput();
+        const TextureDesc colorDesc = builder.GetTextureDesc(m_InputHandle);
         const uint32_t postMipLevels =
             static_cast<uint32_t>(std::log2(std::max(colorDesc.width, colorDesc.height))) + 1u;
         const auto makeTemp = [&](const char* name) {
             return builder.CreateTexture({
                 TextureDesc(colorDesc)
-                    .SetFormat(Format::RGBA8_UNORM)
+                    .SetFormat(Format::RGBA16_FLOAT)
                     .SetMipLevels(postMipLevels)
                     .SetIsRenderTarget(false)
                     .SetIsUAV(true)
@@ -49,32 +54,37 @@ namespace DSM{
         };
         m_Temp0Handle = makeTemp("PostEffect.Temp0");
         m_Temp1Handle = makeTemp("PostEffect.Temp1");
-        builder.ReadWrite(m_ColorHandle, ResourceStates::Common);
-        builder.ReadWrite(m_Temp0Handle, ResourceStates::Common);
-        builder.ReadWrite(m_Temp1Handle, ResourceStates::Common);
+        builder.Read(m_InputHandle, ResourceStates::ShaderResource);
+        builder.Write(m_OutputHandle, ResourceStates::UnorderedAccess);
+        builder.ReadWrite(m_Temp0Handle, ResourceStates::UnorderedAccess);
+        builder.ReadWrite(m_Temp1Handle, ResourceStates::UnorderedAccess);
     }
 
     void PostEffectManager::ExecutePass(RenderGraphContext& context)
     {
         auto& renderer = context.GetRenderer();
         auto& cmdList = context.GetCommandList();
-        auto colorTex = context.GetTexture(m_ColorHandle);
+        auto inputTex = context.GetTexture(m_InputHandle);
+        auto outputTex = context.GetTexture(m_OutputHandle);
         auto temp0 = context.GetTexture(m_Temp0Handle);
         auto temp1 = context.GetTexture(m_Temp1Handle);
-        if (colorTex == nullptr || temp0 == nullptr || temp1 == nullptr) {
+        if (inputTex == nullptr || outputTex == nullptr ||
+            temp0 == nullptr || temp1 == nullptr || m_ToneMapping == nullptr) {
             return;
         }
 
         auto& enabledEffects = m_EnabledEffects;
         enabledEffects.clear();
         for (const auto& postEffect : m_PostEffects) {
-            if (postEffect != nullptr && postEffect->m_Enable) {
+            if (postEffect != nullptr && postEffect->m_Enable &&
+                postEffect.get() != m_ToneMapping &&
+                (postEffect.get() != m_Bloom || sm_Enable)) {
                 enabledEffects.push_back(postEffect.get());
             }
         }
 
-        // 图输出先复制到临时纹理，效果链在 temp0/temp1 间乒乓，最后写回 Color。
-        cmdList.CopyTexture(temp0, {}, colorTex, {});
+        // 时间处理输出先复制到 HDR 临时纹理，再执行 Bloom，最后单独 ToneMapping。
+        cmdList.CopyTexture(temp0, {}, inputTex, {});
         for (size_t i = 0; i < std::size(enabledEffects); ++i) {
             auto* srcTex = (i % 2 == 0) ? temp0.Get() : temp1.Get();
             auto* dstTex = (i % 2 == 0) ? temp1.Get() : temp0.Get();
@@ -87,7 +97,12 @@ namespace DSM{
         }
 
         auto* finalTemp = (enabledEffects.size() % 2 == 0) ? temp0.Get() : temp1.Get();
-        cmdList.CopyTexture(colorTex, {}, finalTemp, {});
+        m_ToneMapping->Record(
+            renderer,
+            &cmdList,
+            context.GetFrame().deltaTime,
+            finalTemp,
+            outputTex);
     }
     
     void PostEffectManager::OnResize(GraphicsRenderer &renderer, uint32_t width, uint32_t height)

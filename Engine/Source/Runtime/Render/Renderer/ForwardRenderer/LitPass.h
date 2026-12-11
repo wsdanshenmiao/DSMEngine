@@ -83,7 +83,7 @@ namespace DSM {
 
         void Setup(RenderGraphBuilder& builder)
         {
-            m_ColorHandle = builder.GetFinalOutput();
+            m_ColorHandle = builder.GetSceneOutput();
             m_DepthHandle = m_Geometry.GetDepthHandle();
             m_SSAOHandle = m_SSAO.GetSSAOHandle();
             m_DirShadowHandle = m_Shadows.GetDirectionalShadowHandle();
@@ -312,7 +312,7 @@ namespace DSM {
             if(!HasFlags(filterMode, ShadowSetting::_PCF3x3)) index |= 1 << 4;
             if(HasFlags(filterMode, ShadowSetting::_PCF5x5)) index |= 1 << 5;
             if(material.IsTransparent()) index |= 1 << 6;
-            if(material.IsBothSide() && material.IsTransparent()) index |= 1 << 7;
+            if(material.IsBothSide()) index |= 1 << 7;
             if(reverseZ) index |= 1 << 8;
             return index;
         }
@@ -375,7 +375,7 @@ namespace DSM {
 
             const auto& depthState = readDepth;
             const auto& blendState = material.IsTransparent() ? hasBlend : noBlend;
-            const auto& rasterState = (material.IsBothSide() && material.IsTransparent()) ? twoSided : defaultRaster;
+            const auto& rasterState = material.IsBothSide() ? twoSided : defaultRaster;
             // 创建渲染配置
             auto shadowFilter = Shadows::sm_Setting.directionalSetting.filter;
             ShaderHandle ps = hasTangent ? m_Shaders[size_t(ShaderSlot::LitPS) + shadowFilter] : 

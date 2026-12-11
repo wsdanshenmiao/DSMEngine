@@ -286,7 +286,6 @@ namespace DSM::D3D12{
         
         // 创建设备相关资源
         m_Context.device = device;
-
         if (m_Desc.enableDebugLayer) {
             // 把 D3D12 验证消息接进引擎日志。仅 EnableDebugLayer 时消息只走调试器输出，
             // 自动化 smoke 无从断言「零验证错误」，必须注册 info queue 回调。

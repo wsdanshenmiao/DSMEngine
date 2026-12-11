@@ -22,6 +22,8 @@ namespace DSM {
         RGPassHandle GetPassHandle() const noexcept;
         // 取得管线预先声明的最终颜色句柄。
         RGTextureHandle GetFinalOutput() const noexcept;
+        RGTextureHandle GetSceneOutput() const noexcept;
+        RGTextureHandle GetTemporalOutput() const noexcept;
         TextureDesc GetTextureDesc(RGTextureHandle handle) const;
 
         RGTextureHandle CreateTexture(const RGTextureResourceDesc& desc);

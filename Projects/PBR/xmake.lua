@@ -7,5 +7,6 @@ target("PBR")
     add_includedirs(path.join(os.projectdir(), "Engine"), {public = true})
     add_files("Source/PBR/**.cpp")
     add_headerfiles("Source/PBR/**.h")
+    stage_streamline_runtime(target)
 
 target_end()

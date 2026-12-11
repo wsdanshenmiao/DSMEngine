@@ -6,17 +6,21 @@
 #include "TextureManager.h"
 #include "Runtime/Core/InstrumentorTimer.h"
 
+#include <algorithm>
 #include <cstring>
+#include <cctype>
 #include <filesystem>
 #include <list>
 #include <map>
 #include <thread>
 #include <future>
 #include <stack>
+#include <string_view>
 #include <execution>
 #include <ranges>
 
 #include "assimp/Importer.hpp"
+#include "assimp/GltfMaterial.h"
 #include "assimp/postprocess.h"
 #include "assimp/scene.h"
 
@@ -33,6 +37,44 @@ namespace DSM {
 			Math::Vector3 vector{};
 			uint32_t num = 3;
 			float value{};
+			aiString materialName{};
+			material->Get(AI_MATKEY_NAME, materialName);
+			std::string normalizedMaterialName = materialName.C_Str();
+			std::transform(
+				normalizedMaterialName.begin(),
+				normalizedMaterialName.end(),
+				normalizedMaterialName.begin(),
+				[](unsigned char character) {
+					return static_cast<char>(std::tolower(character));
+				});
+			const auto materialNameContains = [&](std::string_view token) {
+				return normalizedMaterialName.find(token) != std::string::npos;
+			};
+			const bool nameHasVegetationAlpha =
+				materialNameContains("doublesided") ||
+				materialNameContains("foliage") ||
+				materialNameContains("grass") ||
+				materialNameContains("leaf") ||
+				materialNameContains("leaves") ||
+				materialNameContains("fern") ||
+				materialNameContains("hedge") ||
+				materialNameContains("flower") ||
+				materialNameContains("azalea") ||
+				materialNameContains("maple") ||
+				materialNameContains("ivy") ||
+				materialNameContains("masked");
+			const bool nameIsOpaqueSurface =
+				materialNameContains("pavement") ||
+				materialNameContains("road") ||
+				materialNameContains("trunk") ||
+				materialNameContains("bark") ||
+				materialNameContains("stem") ||
+				materialNameContains("branch") ||
+				materialNameContains("ground_cover") ||
+				materialNameContains("patterned");
+			const bool nameSuggestsAlphaCard =
+				nameHasVegetationAlpha && !nameIsOpaqueSurface;
+
 			if (aiReturn_SUCCESS == material->Get(AI_MATKEY_BASE_COLOR, (float*)&vector, &num)) {
 				modelMat->SetBaseColor(Math::Vector4{vector, 1});
 			}
@@ -48,9 +90,56 @@ namespace DSM {
 			if (aiReturn_SUCCESS == material->Get(AI_MATKEY_TWOSIDED, value)) {
 				modelMat->SetBothSide(value != 0);
 			}
-			if(aiReturn_SUCCESS == material->Get(AI_MATKEY_OPACITY, value)) {
-				modelMat->SetTransparent(value < 1.0f);
+			if (materialNameContains("doublesided")) {
+				modelMat->SetBothSide(true);
 			}
+
+			Material::AlphaMode alphaMode = Material::AlphaMode::Opaque;
+			aiString gltfAlphaMode{};
+			bool hasExplicitAlphaMode = false;
+			if (aiReturn_SUCCESS == material->Get(AI_MATKEY_GLTF_ALPHAMODE, gltfAlphaMode)) {
+				const std::string_view mode = gltfAlphaMode.C_Str();
+				if (mode == "MASK") {
+					alphaMode = Material::AlphaMode::Mask;
+					hasExplicitAlphaMode = true;
+				}
+				else if (mode == "BLEND") {
+					alphaMode = Material::AlphaMode::Blend;
+					hasExplicitAlphaMode = true;
+				}
+				else if (mode == "OPAQUE") {
+					alphaMode = Material::AlphaMode::Opaque;
+					hasExplicitAlphaMode = true;
+				}
+			}
+
+			float alphaCutoff = 0.5f;
+			if (aiReturn_SUCCESS == material->Get(AI_MATKEY_GLTF_ALPHACUTOFF, alphaCutoff)) {
+				modelMat->SetAlphaCutoff(std::clamp(alphaCutoff, 0.0f, 1.0f));
+			}
+
+			if (!hasExplicitAlphaMode) {
+				float opacity = 1.0f;
+				const bool hasOpacityFactor =
+					aiReturn_SUCCESS == material->Get(AI_MATKEY_OPACITY, opacity);
+				const bool hasOpacityTexture =
+					material->GetTextureCount(aiTextureType_OPACITY) > 0;
+				const bool hasBaseColorTexture =
+					material->GetTextureCount(aiTextureType_BASE_COLOR) > 0 ||
+					material->GetTextureCount(aiTextureType_DIFFUSE) > 0;
+
+				if (hasOpacityTexture || nameSuggestsAlphaCard) {
+					alphaMode = Material::AlphaMode::Mask;
+				}
+				else if (hasOpacityFactor && opacity < 0.999f) {
+					alphaMode = Material::AlphaMode::Blend;
+				}
+				else if (modelMat->IsBothSide() && hasBaseColorTexture) {
+					// FBX 植被常用双面贴片加 BaseColor alpha 表达叶片。
+					alphaMode = Material::AlphaMode::Mask;
+				}
+			}
+			modelMat->SetAlphaMode(alphaMode);
 
 			std::array<TextureHandle, ShaderResource::kNumTextures> textures = sm_CommonTextures;
 			auto tryCreateTexture = [&](aiTextureType type) {
@@ -79,11 +168,20 @@ namespace DSM {
 					texName += aiPath.C_Str();
 					char* pEndStr = nullptr;
 					aiTexture* pTex = scene->mTextures[strtol(aiPath.data + 1, &pEndStr, 10)];
-					TextureDesc texDesc{};
-					texDesc.format = Format::RGBA8_UNORM;
-					texDesc.width = pTex->mWidth;
-					texDesc.height = pTex->mHeight;
-					texHandle = TextureManager::LoadTextureFromMemory(texName, texDesc, pTex->pcData);
+					if (pTex->mHeight == 0) {
+						// glTF 内嵌 PNG/JPEG 以压缩字节流保存，mWidth 表示字节数。
+						texHandle = TextureManager::LoadTextureFromMemory(
+							texName,
+							pTex->pcData,
+							pTex->mWidth);
+					}
+					else {
+						TextureDesc texDesc{};
+						texDesc.format = Format::RGBA8_UNORM;
+						texDesc.width = pTex->mWidth;
+						texDesc.height = pTex->mHeight;
+						texHandle = TextureManager::LoadTextureFromMemory(texName, texDesc, pTex->pcData);
+					}
 				}
 				else {
 					auto texFilename = filename.parent_path() / aiPath.C_Str();
@@ -225,6 +323,16 @@ namespace DSM {
 		std::vector<uint32_t> materialIndices{};
 		mesh->SetName(std::string(node->mName.C_Str()));
 		mesh->SetIndexFormat(Format::R32_UINT);
+
+		bool nodeHasTangents = false;
+		for (size_t meshIndex = 0; meshIndex < node->mNumMeshes; ++meshIndex) {
+			const auto* aiMesh = scene->mMeshes[node->mMeshes[meshIndex]];
+			if (aiMesh != nullptr && aiMesh->HasTangentsAndBitangents()) {
+				nodeHasTangents = true;
+				break;
+			}
+		}
+
 		for (size_t meshIndex = 0; meshIndex < node->mNumMeshes; ++meshIndex) {
 			auto aiMesh = scene->mMeshes[node->mMeshes[meshIndex]];
 			if (aiMesh == nullptr || !aiMesh->HasPositions()) {
@@ -237,13 +345,10 @@ namespace DSM {
 			const auto baseUV = uvs.size();
 			const auto baseTangent = tangents.size();
 			positions.resize(positions.size() + aiMesh->mNumVertices);
-			if (aiMesh->HasNormals()) {
-				normals.resize(normals.size() + aiMesh->mNumVertices);
-			}
-			if (aiMesh->HasTextureCoords(0)) {
-				uvs.resize(uvs.size() + aiMesh->mNumVertices);
-			}
-			if (aiMesh->HasTangentsAndBitangents()) {
+			// 同一节点可能合并多个属性不同的子网格，属性数组必须与顶点数组严格对齐。
+			normals.resize(normals.size() + aiMesh->mNumVertices);
+			uvs.resize(uvs.size() + aiMesh->mNumVertices);
+			if (nodeHasTangents) {
 				tangents.resize(tangents.size() + aiMesh->mNumVertices);
 			}
 
@@ -252,11 +357,22 @@ namespace DSM {
 				if (aiMesh->HasNormals()) {
 					normals[baseNormal + i] = Math::Vector3{ aiMesh->mNormals[i].x, aiMesh->mNormals[i].y, aiMesh->mNormals[i].z };
 				}
+				else {
+					normals[baseNormal + i] = Math::Vector3{0.0f, 1.0f, 0.0f};
+				}
 				if (aiMesh->HasTextureCoords(0)) {
 					uvs[baseUV + i] = Math::Vector2{ aiMesh->mTextureCoords[0][i].x, aiMesh->mTextureCoords[0][i].y };
 				}
-				if (aiMesh->HasTangentsAndBitangents()) {
-					tangents[baseTangent + i] = Math::Vector4{ aiMesh->mTangents[i].x, aiMesh->mTangents[i].y, aiMesh->mTangents[i].z, 1.0f };
+				else {
+					uvs[baseUV + i] = Math::Vector2{};
+				}
+				if (nodeHasTangents) {
+					if (aiMesh->HasTangentsAndBitangents()) {
+						tangents[baseTangent + i] = Math::Vector4{ aiMesh->mTangents[i].x, aiMesh->mTangents[i].y, aiMesh->mTangents[i].z, 1.0f };
+					}
+					else {
+						tangents[baseTangent + i] = Math::Vector4{1.0f, 0.0f, 0.0f, 1.0f};
+					}
 				}
 			};
 			auto indexView = std::views::iota(size_t{0}, static_cast<size_t>(aiMesh->mNumVertices));
@@ -323,6 +439,8 @@ namespace DSM {
 			physicalPath.string(),
 			aiProcess_ConvertToLeftHanded |
 			aiProcess_GenBoundingBoxes |
+			aiProcess_GenSmoothNormals |
+			aiProcess_GenUVCoords |
 			aiProcess_Triangulate |
 			aiProcess_ImproveCacheLocality |
 			aiProcess_SortByPType);

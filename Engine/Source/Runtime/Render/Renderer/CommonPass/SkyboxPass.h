@@ -70,7 +70,7 @@ namespace DSM {
 
         void Setup(RenderGraphBuilder& builder)
         {
-            m_ColorHandle = builder.GetFinalOutput();
+            m_ColorHandle = builder.GetSceneOutput();
             m_DepthHandle = m_Geometry.GetDepthHandle();
             m_SkyboxGraphTexture = builder.ImportTexture(
                 m_SkyboxTexture,

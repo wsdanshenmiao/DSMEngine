@@ -29,6 +29,11 @@
 
 原始论文请从 [NVIDIA Research 官方页面](https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct) 获取。中间翻译 PDF、页面图片、缓存和生成脚本不纳入仓库知识库；本地整理副本位于 `D:\Notes\ReSTIR\archive`。
 
+## Gaussian Splatting
+
+- [高斯溅射资料与学习入口](GaussianSplatting/README.md)：原始论文、官方实现文档、版本信息、许可证边界、阅读顺序和文件哈希。
+- [高斯溅射原理初步学习资料](GaussianSplatting/GaussianSplattingPrinciples.md)：从三维高斯表示、EWA 投影、瓦片排序、alpha 合成到 D3D12 实现边界的中文导读。
+
 ## Shader
 
 - [Shader Include 约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler 行为和静态检查入口。

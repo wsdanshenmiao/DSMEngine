@@ -24,6 +24,11 @@ namespace DSM::TextureManager {
     TextureHandle GetDefaultTexture(DefaultTexture texID);
 	
 	TextureHandle LoadTextureFromFile(const std::string& fileName, bool forceSRGB = false);
+	TextureHandle LoadTextureFromMemory(
+		const std::string& name,
+		const void* data,
+		size_t dataSize,
+		bool forceSRGB = false);
 	TextureHandle LoadTextureFromMemory(const std::string& name, const TextureDesc& texDesc, const void* data);
 	bool DestroyTexture(const std::string& name);
 }

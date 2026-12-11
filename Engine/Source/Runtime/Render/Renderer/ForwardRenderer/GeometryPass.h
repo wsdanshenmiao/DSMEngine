@@ -27,7 +27,7 @@ namespace DSM {
                 .SetIsVolatile(true)
                 .SetDebugName("GeometryPassConstants"));
 
-            std::array<VertexAttributeDesc, 2> attributes = {
+            std::array<VertexAttributeDesc, 3> attributes = {
                 VertexAttributeDesc()
                     .SetName("POSITION")
                     .SetFormat(Format::RGB32_FLOAT)
@@ -37,7 +37,12 @@ namespace DSM {
                     .SetName("NORMAL")
                     .SetFormat(Format::RGB32_FLOAT)
                     .SetBufferIndex(1)
-                    .SetElementStride(sizeof(Math::Vector3))
+                    .SetElementStride(sizeof(Math::Vector3)),
+                VertexAttributeDesc()
+                    .SetName("TEXCOORD")
+                    .SetFormat(Format::RG32_FLOAT)
+                    .SetBufferIndex(2)
+                    .SetElementStride(sizeof(Math::Vector2))
             };
 
             // 编译 Shader
@@ -53,9 +58,11 @@ namespace DSM {
             m_PixelShader = createShader(ShaderType::Pixel, "GeometryPassPS");
             m_InputLayout = device->CreateInputLayout(attributes, m_VertexShader);
             m_BindingLayout = device->CreateBindingLayout(BindingLayoutDesc()
-                .AddItem(BindingLayoutItem().PushConstants(0, sizeof(int))) // 物体索引
+                .AddItem(BindingLayoutItem().PushConstants(0, sizeof(int) * 2))
                 .AddItem(BindingLayoutItem().VolatileConstantBuffer(1))
-                .AddItem(BindingLayoutItem().StructuredBuffer_SRV(0)));
+                .AddItem(BindingLayoutItem().StructuredBuffer_SRV(0))
+                .AddItem(BindingLayoutItem().StructuredBuffer_SRV(1))
+                .AddItem(BindingLayoutItem().Sampler(uint32_t(SamplerSlot::AnisoWrap))));
 
             const Viewport& viewport = renderer.GetCamera().GetViewPort();
             OnResize(renderer, viewport.Width(), viewport.Height());
@@ -65,8 +72,8 @@ namespace DSM {
         {
             // 几何阶段声明 Normal/Depth 生产资源；后续 Pass 通过接口取得句柄。
             const auto& frame = builder.GetFrame();
-            const uint32_t width = std::max(frame.viewportWidth, 1u);
-            const uint32_t height = std::max(frame.viewportHeight, 1u);
+            const uint32_t width = std::max(frame.renderWidth, 1u);
+            const uint32_t height = std::max(frame.renderHeight, 1u);
 
             m_NormalHandle = builder.CreateTexture({
                 TextureDesc()
@@ -126,25 +133,35 @@ namespace DSM {
             std::array<Math::Matrix4, 2> viewProj = {Math::Matrix4::Transpose(view), Math::Matrix4::Transpose(proj)};
             cmdList.WriteBuffer(m_PassCB, viewProj.data(), sizeof(viewProj));
 
-            if(auto meshBuffer = RenderResource::GetInstance().GetMeshBuffer(); 
-                m_BindingSet == nullptr || m_CacheMeshBuffer != meshBuffer)
+            auto& renderRes = RenderResource::GetInstance();
+            auto meshBuffer = renderRes.GetMeshBuffer();
+            auto materialBuffer = renderRes.GetMaterialBuffer();
+            if(m_BindingSet == nullptr ||
+                m_CacheMeshBuffer != meshBuffer ||
+                m_CacheMaterialBuffer != materialBuffer)
             {
                 auto bindingSet = device->CreateBindingSet(BindingSetDesc()
                     .AddItem(BindingSetItem().ConstantBuffer(1, m_PassCB))
-                    .AddItem(BindingSetItem().StructuredBuffer_SRV(0, meshBuffer)),
+                    .AddItem(BindingSetItem().StructuredBuffer_SRV(0, meshBuffer))
+                    .AddItem(BindingSetItem().StructuredBuffer_SRV(1, materialBuffer))
+                    .AddItem(BindingSetItem().Sampler(
+                        uint32_t(SamplerSlot::AnisoWrap),
+                        renderRes.GetCommonSampler(uint32_t(SamplerSlot::AnisoWrap)))),
                     m_Pipeline->GetDesc().bindingLayouts[0]);
                 m_BindingSet = bindingSet;
                 m_CacheMeshBuffer = meshBuffer;
+                m_CacheMaterialBuffer = materialBuffer;
             }
 
             GraphicsState state = GraphicsState()
                 .SetPipeline(m_Pipeline)
                 .SetFramebuffer(m_Framebuffer)
                 .AddBindingSet(m_BindingSet, 0)
+                .AddBindingSet(renderRes.GetTextureBindlessTable(), 1)
                 .SetViewport(ViewportState().
                     AddViewportAndScissorRect(renderer.GetCamera().GetViewPort()));
-            for(const auto& obj : RenderResource::GetInstance().GetObjectInFrustum()){
-                int objIndex = RenderResource::GetInstance().GetObjectIndex().at(obj);
+            for(const auto& obj : renderRes.GetObjectInFrustum()){
+                int objIndex = renderRes.GetObjectIndex().at(obj);
                 auto meshRenderer = obj->GetComponent<MeshRenderer>();
                 if(meshRenderer == nullptr)
                     continue;
@@ -155,7 +172,7 @@ namespace DSM {
                 for(size_t subMeshIndex = 0; subMeshIndex < mesh->GetSubMeshCount(); ++subMeshIndex){
                     auto matIndex = meshRenderer->GetMaterialIndex(subMeshIndex);
                     auto material = meshRenderer->GetMaterial(matIndex);
-                    // 透明物体不需要渲染深度
+                    // Alpha Blend 不写 PreZ；Mask 在本 pass 中裁切并正常写入深度。
                     if(material->IsTransparent())
                         continue;
 
@@ -167,8 +184,14 @@ namespace DSM {
                     if(auto slot = Mesh::VertexAttributeSlot::Normal; mesh->HasVertexAttribute(slot)){
                         state.AddVertexBuffer(mesh->GetVertexBufferBinding(slot).SetSlot(1));
                     }
+                    if(auto slot = Mesh::VertexAttributeSlot::UV; mesh->HasVertexAttribute(slot)){
+                        state.AddVertexBuffer(mesh->GetVertexBufferBinding(slot).SetSlot(2));
+                    }
                     cmdList.SetGraphicsState(state);
-                    cmdList.SetPushConstants(&objIndex, sizeof(int));
+                    PushConstants pushConstants{
+                        objIndex,
+                        static_cast<int>(renderRes.GetObjectMaterialIndex().at(obj)[subMeshIndex])};
+                    cmdList.SetPushConstants(&pushConstants, sizeof(pushConstants));
 
                     // 绘制
                     cmdList.DrawIndexed(DrawArguments{}
@@ -187,6 +210,12 @@ namespace DSM {
         }
 
     private:
+        struct PushConstants
+        {
+            int objectIndex;
+            int materialIndex;
+        };
+
         void EnsurePipeline(IDevice* device, IFramebuffer* framebuffer)
         {
             if (m_Pipeline != nullptr) {
@@ -197,7 +226,8 @@ namespace DSM {
                 .SetPixelShader(m_PixelShader)
                 .SetInputLayout(m_InputLayout)
                 .SetRenderState(RenderState{})
-                .AddBindingLayout(m_BindingLayout, 0),
+                .AddBindingLayout(m_BindingLayout, 0)
+                .AddBindingLayout(RenderResource::GetInstance().GetTextureBindlessLayout(), 1),
                 framebuffer);
         }
 
@@ -207,6 +237,7 @@ namespace DSM {
 
         BufferHandle m_PassCB{};
         IBuffer* m_CacheMeshBuffer = nullptr;
+        IBuffer* m_CacheMaterialBuffer = nullptr;
 
         FramebufferHandle m_Framebuffer{};
 

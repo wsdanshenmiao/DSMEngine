@@ -124,7 +124,7 @@ namespace DSM::Math {
         }
         AxisAlignedBox& operator*=(const Transform& transform) noexcept
         {
-            return *this *= transform.GetLocalToWorld();
+            return *this *= transform.GetLocalMatrix();
         }
 
     private:

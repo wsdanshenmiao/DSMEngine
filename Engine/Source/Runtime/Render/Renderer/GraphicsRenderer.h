@@ -4,6 +4,7 @@
 
 #include <set>
 #include "Runtime/Graphics/DSMRHI.h"
+#include "Runtime/Render/Upscaler/UpscalerSettings.h"
 #include "Runtime/Core/Macro.h"
 #include "Runtime/Render/Camera/Camera.h"
 #include "Runtime/Render/RenderGraph/RenderGraphTypes.h"
@@ -64,6 +65,7 @@ namespace DSM {
         uint32_t refreshRate = 0;
         Window* window = nullptr;
         IMessageCallback* callback = nullptr;
+        UpscalerMode upscalerMode = UpscalerMode::DlssQuality;
     };
 
     class GraphicsRenderer
@@ -87,10 +89,15 @@ namespace DSM {
 
         void ResizeRenderTexture(uint32_t width, uint32_t height);
         void ResizeFrameBuffer(uint32_t width, uint32_t height) { m_Internal->ResizeFramebuffer(width, height); }
+        bool SetUpscalerMode(UpscalerMode mode);
 
         IDevice* GetDevice() const { return m_Internal->device; }
         GraphicsAPI GetGraphicsAPI() const { return m_Internal->GetGraphicsAPI(); };
         uint32_t GetFrameIndex() const { return m_Internal->frameIndex; }
+        UpscalerMode GetUpscalerMode() const noexcept { return m_UpscalerMode; }
+        RenderExtent GetRenderExtent() const noexcept { return m_RenderExtent; }
+        RenderExtent GetOutputExtent() const noexcept { return m_OutputExtent; }
+        bool IsDlssSupported() const;
         
         ITexture* GetCurrentBackBuffer() { return m_Internal->GetCurrentBackBuffer(); }
         ITexture* GetBackBuffer(uint32_t index) { return m_Internal->GetBackBuffer(index); }
@@ -166,6 +173,12 @@ namespace DSM {
         std::unique_ptr<IRenderPipeline> m_RenderPipeline;
         Camera m_Camera;
         FrameGraphOutput m_FrameGraphOutput{};
+        UpscalerMode m_UpscalerMode = UpscalerMode::Taa;
+        RenderExtent m_RenderExtent{};
+        RenderExtent m_OutputExtent{};
+
+        void UpdateRenderExtent();
+        void UpdateCameraExtent();
     };
 
 } // namespace DSM

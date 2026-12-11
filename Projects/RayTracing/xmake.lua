@@ -7,5 +7,6 @@ target("RayTracing")
     add_includedirs(path.join(os.projectdir(), "Engine"), {public = true})
     add_files("Source/RayTracing/**.cpp")
     add_headerfiles("Source/RayTracing/**.h")
+    stage_streamline_runtime(target)
 
 target_end()

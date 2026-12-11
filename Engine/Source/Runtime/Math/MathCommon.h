@@ -46,7 +46,7 @@ namespace DSM::Math {
     using Matrix4 = Matrix<float, 4, 4>;
 #endif
 
-    inline Matrix4 GetLocalToWorld(const Vector3& pos, const Vector3& scale, const Quaternion& q)
+    inline Matrix4 GetLocalMatrix(const Vector3& pos, const Vector3& scale, const Quaternion& q)
     {
 #if defined(DSM_PLATFORM_WINDOWS)
         return Matrix4{DirectX::XMMatrixAffineTransformation(

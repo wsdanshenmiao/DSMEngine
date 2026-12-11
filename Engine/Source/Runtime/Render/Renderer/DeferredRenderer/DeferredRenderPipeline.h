@@ -42,12 +42,8 @@ namespace DSM {
             AddPass<DeferredLightingPass>(renderer, gbuffer, ssao, shadows, lighting);
             AddPass<SkyboxPass>(renderer, gbuffer);
             AddPass<LitPass>(renderer, true, gbuffer, ssao, shadows, lighting);
-            if (TaaPass::GetSettings().enable) {
-                AddPass<TaaPass>(renderer, gbuffer, motionVectorObjects);
-            }
-            if (PostEffectManager::sm_Enable) {
-                AddPass<PostEffectManager>(renderer);
-            }
+            AddPass<TaaPass>(renderer, gbuffer, motionVectorObjects);
+            AddPass<PostEffectManager>(renderer);
 
             LogPipelineSetup(renderer, "Deferred");
         }

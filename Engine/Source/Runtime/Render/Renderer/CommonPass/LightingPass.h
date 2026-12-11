@@ -79,8 +79,8 @@ namespace DSM {
         void Setup(RenderGraphBuilder& builder)
         {
             const auto& frame = builder.GetFrame();
-            const uint32_t width = std::max(frame.viewportWidth, 1u);
-            const uint32_t height = std::max(frame.viewportHeight, 1u);
+            const uint32_t width = std::max(frame.renderWidth, 1u);
+            const uint32_t height = std::max(frame.renderHeight, 1u);
             const uint32_t tileSize = static_cast<uint32_t>(sm_Settings.tileSize);
             const uint32_t tileCountX = Math::DivideByMultiple(width, tileSize);
             const uint32_t tileCountY = Math::DivideByMultiple(height, tileSize);

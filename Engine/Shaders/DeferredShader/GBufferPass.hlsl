@@ -87,6 +87,10 @@ GBufferOutput GBufferPassPS(Varyings i, bool isFrontFace : SV_IsFrontFace)
     float3 emissive = emissiveTex.Sample(gAnisoWrapSampler, i.uv).rgb;
 
     baseCol *= matData.baseColor;
+    if (matData.alphaMode == 1 && baseCol.a < matData.alphaCutoff)
+    {
+        discard;
+    }
     roughness *= matData.roughnessFactor;
     metallic *= matData.metallicFactor;
     emissive *= matData.emissiveColor.rgb;

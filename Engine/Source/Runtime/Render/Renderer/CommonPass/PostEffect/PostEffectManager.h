@@ -5,6 +5,9 @@
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
 
 namespace DSM {
+    class BloomPass;
+    class ToneMappingPass;
+
     struct IPostEffect
     {
         virtual ~IPostEffect() = default;
@@ -37,9 +40,12 @@ namespace DSM {
         std::vector<std::unique_ptr<IPostEffect>> m_PostEffects;
         // 每帧只收集启用的效果，复用容器避免热路径分配。
         std::vector<IPostEffect*> m_EnabledEffects;
-        RGTextureHandle m_ColorHandle{};
+        RGTextureHandle m_InputHandle{};
+        RGTextureHandle m_OutputHandle{};
         RGTextureHandle m_Temp0Handle{};
         RGTextureHandle m_Temp1Handle{};
+        BloomPass* m_Bloom = nullptr;
+        ToneMappingPass* m_ToneMapping = nullptr;
     };
 }
 

@@ -7,5 +7,10 @@
         "height": 1024,
         "title": "DSMEngine",
         "vsync": true
+    },
+    "streamline": {
+        "applicationId": 0,
+        "projectId": "5d6f7de4-2c95-4f67-9da5-cf6f3c8b1a71",
+        "engineVersion": "0.1.0"
     }
 }

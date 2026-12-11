@@ -1,0 +1,6852 @@
+{
+    "isDirty": false,
+    "objects": [
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-a_070",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4417939782142639,
+                        1.2929999828338623,
+                        0.4699999690055847
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.4700000286102295
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-a",
+            "parent": 0,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-k_099",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-k.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.5499999523162842,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-k",
+            "parent": 2,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-h_077",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-h.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.44179391860961914,
+                        1.2929999828338623,
+                        0.5039456486701965
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.5039454698562622
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-h",
+            "parent": 4,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-a_084",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6799994111061096,
+                        2.879999876022339,
+                        0.6800000667572021
+                    ],
+                    "min": [
+                        -0.680000364780426,
+                        0.0,
+                        -0.6800000667572021
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-a",
+            "parent": 6,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-l_030",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-l.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.8499999046325684,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-l",
+            "parent": 8,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-g_041",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-g.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.48500001430511475,
+                        1.693000078201294,
+                        0.460999995470047
+                    ],
+                    "min": [
+                        -0.48500001430511475,
+                        0.0,
+                        -0.4610002040863037
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-g",
+            "parent": 10,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-b_085",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6799991726875305,
+                        4.480000019073486,
+                        0.6799999475479126
+                    ],
+                    "min": [
+                        -0.6800006031990051,
+                        0.0,
+                        -0.6800000071525574
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-b",
+            "parent": 12,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-d_087",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6399996876716614,
+                        5.469999313354492,
+                        0.6939456462860107
+                    ],
+                    "min": [
+                        -0.6400001049041748,
+                        0.0,
+                        -0.6939457058906555
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-d",
+            "parent": 14,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-d_017",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6399996876716614,
+                        5.469999313354492,
+                        0.6939456462860107
+                    ],
+                    "min": [
+                        -0.6400001049041748,
+                        0.0,
+                        -0.6939457058906555
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-d",
+            "parent": 16,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-b_036",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4850000739097595,
+                        1.2929999828338623,
+                        0.4699999690055847
+                    ],
+                    "min": [
+                        -0.48500001430511475,
+                        0.0,
+                        -0.4700000286102295
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-b",
+            "parent": 18,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-c_016",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6399996876716614,
+                        4.079999923706055,
+                        0.6939456462860107
+                    ],
+                    "min": [
+                        -0.6399999856948853,
+                        0.0,
+                        -0.6939457058906555
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-c",
+            "parent": 20,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-k_029",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-k.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.5499999523162842,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-k",
+            "parent": 22,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-a_014",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6799994111061096,
+                        2.879999876022339,
+                        0.6800000667572021
+                    ],
+                    "min": [
+                        -0.680000364780426,
+                        0.0,
+                        -0.6800000667572021
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-a",
+            "parent": 24,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-d_022",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.75,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-d",
+            "parent": 26,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-n_067",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-n.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        0.699999988079071,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-n",
+            "parent": 28,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-c_037",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4417939782142639,
+                        0.8930000066757202,
+                        0.5450000166893005
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.5450000762939453
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-c",
+            "parent": 30,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-d_003",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4200000464916229,
+                        1.2929999828338623,
+                        0.4500000476837158
+                    ],
+                    "min": [
+                        -0.41999998688697815,
+                        0.0,
+                        -0.4499998092651367
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-d",
+            "parent": 32,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-f_005",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-f.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.42000001668930054,
+                        1.693000078201294,
+                        0.5149999856948853
+                    ],
+                    "min": [
+                        -0.42000001668930054,
+                        0.0,
+                        -0.5150002241134644
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-f",
+            "parent": 34,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::Light": {
+                "color": [
+                    3.0,
+                    3.0,
+                    3.0,
+                    1.0
+                ],
+                "direction": [
+                    -0.3909350037574768,
+                    -0.8687444925308228,
+                    -0.30406051874160767
+                ],
+                "innerAngle": 0.0,
+                "outerAngle": 0.0,
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "range": 0.0,
+                "type": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    -0.22071442008018494,
+                    0.7767338156700134,
+                    -0.4512813687324524,
+                    -0.3798879384994507
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "Stress Key Light",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-h_007",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-h.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.44179391860961914,
+                        1.2929999828338623,
+                        0.5039456486701965
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.5039454698562622
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-h",
+            "parent": 37,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-c_002",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4417939782142639,
+                        0.8930000066757202,
+                        0.5450000166893005
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.5450000762939453
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-c",
+            "parent": 39,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-i_043",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-i.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6200000643730164,
+                        1.6800000667572021,
+                        0.6509999632835388
+                    ],
+                    "min": [
+                        -0.6200000047683716,
+                        0.0,
+                        -0.6510000228881836
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-i",
+            "parent": 41,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-a_019",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-a",
+            "parent": 43,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-j_079",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-j.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.0417940616607666,
+                        1.693000078201294,
+                        0.6700000166893005
+                    ],
+                    "min": [
+                        -1.041793942451477,
+                        0.0,
+                        -0.6700000166893005
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-j",
+            "parent": 45,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-f_040",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-f.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.42000001668930054,
+                        1.693000078201294,
+                        0.5149999856948853
+                    ],
+                    "min": [
+                        -0.42000001668930054,
+                        0.0,
+                        -0.5150002241134644
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-f",
+            "parent": 47,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-j_009",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-j.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.0417940616607666,
+                        1.693000078201294,
+                        0.6700000166893005
+                    ],
+                    "min": [
+                        -1.041793942451477,
+                        0.0,
+                        -0.6700000166893005
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-j",
+            "parent": 49,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-b_015",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6799991726875305,
+                        4.480000019073486,
+                        0.6799999475479126
+                    ],
+                    "min": [
+                        -0.6800006031990051,
+                        0.0,
+                        -0.6800000071525574
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-b",
+            "parent": 51,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-i_062",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-i.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.774999976158142,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-i",
+            "parent": 53,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-l_081",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-l.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6850000023841858,
+                        2.2699999809265137,
+                        0.7009999752044678
+                    ],
+                    "min": [
+                        -0.6850000023841858,
+                        0.0,
+                        -0.7010000348091125
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-l",
+            "parent": 55,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-e_004",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.8200000524520874,
+                        0.8930000066757202,
+                        0.5039456486701965
+                    ],
+                    "min": [
+                        -0.8199999928474426,
+                        0.0,
+                        -0.5039458870887756
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-e",
+            "parent": 57,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-c_021",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        2.25,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000596046448,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-c",
+            "parent": 59,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-m_031",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-m.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.975000023841858,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-m",
+            "parent": 61,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-e_053",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6475000381469727,
+                        4.079999923706055,
+                        0.6210000514984131
+                    ],
+                    "min": [
+                        -0.6474997997283936,
+                        0.0,
+                        -0.6210001707077026
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-e",
+            "parent": 63,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-j_063",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-j.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        1.75,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000298023224,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-j",
+            "parent": 65,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-h_026",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-h.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0999999046325684,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-h",
+            "parent": 67,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-j_028",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-j.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        1.75,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000298023224,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-j",
+            "parent": 69,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-d_038",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4200000464916229,
+                        1.2929999828338623,
+                        0.4500000476837158
+                    ],
+                    "min": [
+                        -0.41999998688697815,
+                        0.0,
+                        -0.4499998092651367
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-d",
+            "parent": 71,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-i_078",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-i.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6200000643730164,
+                        1.6800000667572021,
+                        0.6509999632835388
+                    ],
+                    "min": [
+                        -0.6200000047683716,
+                        0.0,
+                        -0.6510000228881836
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-i",
+            "parent": 73,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-a_089",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-a",
+            "parent": 75,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-c_072",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4417939782142639,
+                        0.8930000066757202,
+                        0.5450000166893005
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.5450000762939453
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-c",
+            "parent": 77,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-n_032",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-n.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        0.699999988079071,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-n",
+            "parent": 79,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-g_076",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-g.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.48500001430511475,
+                        1.693000078201294,
+                        0.460999995470047
+                    ],
+                    "min": [
+                        -0.48500001430511475,
+                        0.0,
+                        -0.4610002040863037
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-g",
+            "parent": 81,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-e_088",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6475000381469727,
+                        4.079999923706055,
+                        0.6210000514984131
+                    ],
+                    "min": [
+                        -0.6474997997283936,
+                        0.0,
+                        -0.6210001707077026
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-e",
+            "parent": 83,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-e_074",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.8200000524520874,
+                        0.8930000066757202,
+                        0.5039456486701965
+                    ],
+                    "min": [
+                        -0.8199999928474426,
+                        0.0,
+                        -0.5039458870887756
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-e",
+            "parent": 85,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-m_066",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-m.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.975000023841858,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-m",
+            "parent": 87,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-a_000",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4417939782142639,
+                        1.2929999828338623,
+                        0.4699999690055847
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.4700000286102295
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-a",
+            "parent": 89,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-g_025",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-g.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-g",
+            "parent": 91,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-c_051",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6399996876716614,
+                        4.079999923706055,
+                        0.6939456462860107
+                    ],
+                    "min": [
+                        -0.6399999856948853,
+                        0.0,
+                        -0.6939457058906555
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-c",
+            "parent": 93,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-b_050",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6799991726875305,
+                        4.480000019073486,
+                        0.6799999475479126
+                    ],
+                    "min": [
+                        -0.6800006031990051,
+                        0.0,
+                        -0.6800000071525574
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-b",
+            "parent": 95,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-l_065",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-l.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.8499999046325684,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-l",
+            "parent": 97,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-f_024",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-f.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-f",
+            "parent": 99,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-k_010",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-k.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.0417940616607666,
+                        1.4700000286102295,
+                        0.47099998593330383
+                    ],
+                    "min": [
+                        -1.041793942451477,
+                        0.0,
+                        -0.4709998071193695
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-k",
+            "parent": 101,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-i_008",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-i.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6200000643730164,
+                        1.6800000667572021,
+                        0.6509999632835388
+                    ],
+                    "min": [
+                        -0.6200000047683716,
+                        0.0,
+                        -0.6510000228881836
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-i",
+            "parent": 103,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-m_012",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-m.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6200000643730164,
+                        3.1500000953674316,
+                        0.6209999918937683
+                    ],
+                    "min": [
+                        -0.6200000643730164,
+                        0.0,
+                        -0.6210001707077026
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-m",
+            "parent": 105,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-a_035",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4417939782142639,
+                        1.2929999828338623,
+                        0.4699999690055847
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.4700000286102295
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-a",
+            "parent": 107,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-h_042",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-h.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.44179391860961914,
+                        1.2929999828338623,
+                        0.5039456486701965
+                    ],
+                    "min": [
+                        -0.44179391860961914,
+                        0.0,
+                        -0.5039454698562622
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-h",
+            "parent": 109,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-g_060",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-g.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-g",
+            "parent": 111,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-l_046",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-l.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6850000023841858,
+                        2.2699999809265137,
+                        0.7009999752044678
+                    ],
+                    "min": [
+                        -0.6850000023841858,
+                        0.0,
+                        -0.7010000348091125
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-l",
+            "parent": 113,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-b_001",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4850000739097595,
+                        1.2929999828338623,
+                        0.4699999690055847
+                    ],
+                    "min": [
+                        -0.48500001430511475,
+                        0.0,
+                        -0.4700000286102295
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-b",
+            "parent": 115,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-k_064",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-k.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.5499999523162842,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-k",
+            "parent": 117,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-e_023",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        1.7999999523162842,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000596046448,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-e",
+            "parent": 119,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-e_058",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        1.7999999523162842,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000596046448,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-e",
+            "parent": 121,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-f_059",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-f.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-f",
+            "parent": 123,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-a_033",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-wide-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.5,
+                        1.100000023841858,
+                        0.25
+                    ],
+                    "min": [
+                        -0.5,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-a",
+            "parent": 125,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-b_034",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-wide-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.5,
+                        1.149999976158142,
+                        0.25
+                    ],
+                    "min": [
+                        -0.5,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-b",
+            "parent": 127,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-e_018",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6475000381469727,
+                        4.079999923706055,
+                        0.6210000514984131
+                    ],
+                    "min": [
+                        -0.6474997997283936,
+                        0.0,
+                        -0.6210001707077026
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-e",
+            "parent": 129,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-c_091",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        2.25,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000596046448,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-c",
+            "parent": 131,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    -126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-g_006",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-g.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.48500001430511475,
+                        1.693000078201294,
+                        0.460999995470047
+                    ],
+                    "min": [
+                        -0.48500001430511475,
+                        0.0,
+                        -0.4610002040863037
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-g",
+            "parent": 133,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-i_027",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-i.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.774999976158142,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-i",
+            "parent": 135,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-n_048",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-n.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.160000205039978,
+                        2.4800000190734863,
+                        0.9100000262260437
+                    ],
+                    "min": [
+                        -1.1600000858306885,
+                        0.0,
+                        -0.9100000262260437
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-n",
+            "parent": 137,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-j_044",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-j.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.0417940616607666,
+                        1.693000078201294,
+                        0.6700000166893005
+                    ],
+                    "min": [
+                        -1.041793942451477,
+                        0.0,
+                        -0.6700000166893005
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-j",
+            "parent": 139,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    -70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-b_020",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.2250001430511475,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-b",
+            "parent": 141,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-a_054",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-a",
+            "parent": 143,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-l_011",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-l.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6850000023841858,
+                        2.2699999809265137,
+                        0.7009999752044678
+                    ],
+                    "min": [
+                        -0.6850000023841858,
+                        0.0,
+                        -0.7010000348091125
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-l",
+            "parent": 145,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-k_045",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-k.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.0417940616607666,
+                        1.4700000286102295,
+                        0.47099998593330383
+                    ],
+                    "min": [
+                        -1.041793942451477,
+                        0.0,
+                        -0.4709998071193695
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-k",
+            "parent": 147,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-d_057",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.75,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-d",
+            "parent": 149,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    -98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-n_013",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-n.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.160000205039978,
+                        2.4800000190734863,
+                        0.9100000262260437
+                    ],
+                    "min": [
+                        -1.1600000858306885,
+                        0.0,
+                        -0.9100000262260437
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-n",
+            "parent": 151,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-b_090",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.2250001430511475,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-b",
+            "parent": 153,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-h_061",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-h.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0999999046325684,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-h",
+            "parent": 155,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-m_047",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-m.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6200000643730164,
+                        3.1500000953674316,
+                        0.6209999918937683
+                    ],
+                    "min": [
+                        -0.6200000643730164,
+                        0.0,
+                        -0.6210001707077026
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-m",
+            "parent": 157,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    -42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-e_039",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.8200000524520874,
+                        0.8930000066757202,
+                        0.5039456486701965
+                    ],
+                    "min": [
+                        -0.8199999928474426,
+                        0.0,
+                        -0.5039458870887756
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-e",
+            "parent": 159,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-d_073",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4200000464916229,
+                        1.2929999828338623,
+                        0.4500000476837158
+                    ],
+                    "min": [
+                        -0.41999998688697815,
+                        0.0,
+                        -0.4499998092651367
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-d",
+            "parent": 161,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-b_055",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.2250001430511475,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-b",
+            "parent": 163,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-n_083",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-n.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.160000205039978,
+                        2.4800000190734863,
+                        0.9100000262260437
+                    ],
+                    "min": [
+                        -1.1600000858306885,
+                        0.0,
+                        -0.9100000262260437
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-n",
+            "parent": 165,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    -14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-a_049",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6799994111061096,
+                        2.879999876022339,
+                        0.6800000667572021
+                    ],
+                    "min": [
+                        -0.680000364780426,
+                        0.0,
+                        -0.6800000667572021
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-a",
+            "parent": 167,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-d_052",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6399996876716614,
+                        5.469999313354492,
+                        0.6939456462860107
+                    ],
+                    "min": [
+                        -0.6400001049041748,
+                        0.0,
+                        -0.6939457058906555
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-d",
+            "parent": 169,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    14.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-c_056",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        2.25,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000596046448,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-c",
+            "parent": 171,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-j_098",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-j.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        1.75,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000298023224,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-j",
+            "parent": 173,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    98.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-a_068",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-wide-a.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.5,
+                        1.100000023841858,
+                        0.25
+                    ],
+                    "min": [
+                        -0.5,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-a",
+            "parent": 175,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    126.0,
+                    0.0,
+                    42.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-b_069",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-wide-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.5,
+                        1.149999976158142,
+                        0.25
+                    ],
+                    "min": [
+                        -0.5,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-wide-b",
+            "parent": 177,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -98.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-b_071",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-b.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.4850000739097595,
+                        1.2929999828338623,
+                        0.4699999690055847
+                    ],
+                    "min": [
+                        -0.48500001430511475,
+                        0.0,
+                        -0.4700000286102295
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-b",
+            "parent": 179,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    70.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-f_075",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-f.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.42000001668930054,
+                        1.693000078201294,
+                        0.5149999856948853
+                    ],
+                    "min": [
+                        -0.42000001668930054,
+                        0.0,
+                        -0.5150002241134644
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-f",
+            "parent": 181,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -126.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-k_080",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-k.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        1.0417940616607666,
+                        1.4700000286102295,
+                        0.47099998593330383
+                    ],
+                    "min": [
+                        -1.041793942451477,
+                        0.0,
+                        -0.4709998071193695
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-k",
+            "parent": 183,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-m_082",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-m.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6200000643730164,
+                        3.1500000953674316,
+                        0.6209999918937683
+                    ],
+                    "min": [
+                        -0.6200000643730164,
+                        0.0,
+                        -0.6210001707077026
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-m",
+            "parent": 185,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    98.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-c_086",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/building-skyscraper-c.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.6399996876716614,
+                        4.079999923706055,
+                        0.6939456462860107
+                    ],
+                    "min": [
+                        -0.6399999856948853,
+                        0.0,
+                        -0.6939457058906555
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "building-skyscraper-c",
+            "parent": 187,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -70.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-d_092",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-d.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.75,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-d",
+            "parent": 189,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -42.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-e_093",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-e.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.2500000596046448,
+                        1.7999999523162842,
+                        0.2500000596046448
+                    ],
+                    "min": [
+                        -0.2500000596046448,
+                        0.0,
+                        -0.2500000596046448
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-e",
+            "parent": 191,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    -14.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-f_094",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-f.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-f",
+            "parent": 193,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    14.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-g_095",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-g.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-g",
+            "parent": 195,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    42.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-h_096",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-h.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        2.0999999046325684,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-h",
+            "parent": 197,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::TransformComponent": {
+                "position": [
+                    70.0,
+                    0.0,
+                    126.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-i_097",
+            "parent": -1,
+            "tag": "Untagged"
+        },
+        {
+            "class DSM::MeshRenderer": {
+                "assetPath": "/Game/External/KenneyCity/Models/GLB format/low-detail-building-i.glb",
+                "castShadow": true,
+                "enabled": true,
+                "localBounds": {
+                    "max": [
+                        0.25,
+                        1.774999976158142,
+                        0.25
+                    ],
+                    "min": [
+                        -0.25,
+                        0.0,
+                        -0.25
+                    ]
+                },
+                "meshKey": "/",
+                "receiveShadow": true,
+                "renderLayer": 0
+            },
+            "class DSM::TransformComponent": {
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "enabled": true,
+            "name": "low-detail-building-i",
+            "parent": 199,
+            "tag": "Untagged"
+        }
+    ],
+    "scenePath": "/Game/Scenes/Stress_KenneyCity.dsmscene"
+}

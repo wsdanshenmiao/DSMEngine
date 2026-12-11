@@ -82,6 +82,10 @@ float4 LitPassPS(Varyings i) : SV_TARGET0
     float3 emissive = emissiveTex.Sample(gAnisoWrapSampler, i.uv).rgb;
     
     baseCol *= matData.baseColor;
+    if (matData.alphaMode == 1 && baseCol.a < matData.alphaCutoff)
+    {
+        discard;
+    }
     roughness *= matData.roughnessFactor;
     metallic *= matData.metallicFactor;
     emissive *= matData.emissiveColor.rgb;

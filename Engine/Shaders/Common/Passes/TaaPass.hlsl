@@ -17,7 +17,6 @@ cbuffer gTaaConstants : register(b0)
 	float gVarianceClip;
     float2 gTexelSize;
     float2 gJitterUV;
-    float2 gJitterDeltaUV;
 }
 
 Texture2D<float4> gCurrColor : register(t0);
@@ -163,8 +162,7 @@ float4 TaaPassPS(Varyings input) : SV_TARGET
 #else
     float2 uv = rasterUV;
 #endif
-    // 输入速度含当前/上一帧的 jitter 差；稳定历史不能把采样偏移当成真实运动。
-    float2 motionVec = gMotionVec.Sample(gPointClampSampler, uv) - gJitterDeltaUV;
+    float2 motionVec = gMotionVec.Sample(gPointClampSampler, uv);
     float2 prevUV = input.uv - motionVec;
     if(any(prevUV < 0.5f * gTexelSize) || any(prevUV > 1.0f - 0.5f * gTexelSize))
         return ResolveColor(currCol);

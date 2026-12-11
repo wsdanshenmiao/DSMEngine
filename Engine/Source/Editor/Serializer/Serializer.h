@@ -473,7 +473,9 @@ namespace DSM::SerializationDetail {
                 {"metallicFactor", material.GetMetallicFactor()},
                 {"roughnessFactor", material.GetRoughnessFactor()},
                 {"bothSide", material.IsBothSide()},
-                {"transparent", material.IsTransparent()}};
+                {"transparent", material.IsTransparent()},
+                {"alphaMode", static_cast<int>(material.GetAlphaMode())},
+                {"alphaCutoff", material.GetAlphaCutoff()}};
         }
 
         inline std::shared_ptr<DSM::Material> DeserializeMaterial(const json& value)
@@ -489,7 +491,15 @@ namespace DSM::SerializationDetail {
             material->SetMetallicFactor(value.value("metallicFactor", 0.0f));
             material->SetRoughnessFactor(value.value("roughnessFactor", 1.0f));
             material->SetBothSide(value.value("bothSide", false));
-            material->SetTransparent(value.value("transparent", false));
+            const int alphaMode = value.value("alphaMode", -1);
+            if (alphaMode >= static_cast<int>(DSM::Material::AlphaMode::Opaque) &&
+                alphaMode <= static_cast<int>(DSM::Material::AlphaMode::Blend)) {
+                material->SetAlphaMode(static_cast<DSM::Material::AlphaMode>(alphaMode));
+            }
+            else {
+                material->SetTransparent(value.value("transparent", false));
+            }
+            material->SetAlphaCutoff(value.value("alphaCutoff", 0.5f));
             return material;
         }
 
