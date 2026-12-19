@@ -356,6 +356,29 @@ git push origin main
 - `--dry-run` 不再报告大文件。
 - 最终 push 成功，远程 `main` 前进到验证过的候选提交。
 
+### 执行记录（2026-12-19）
+
+- 候选历史重写后保持 `origin/main` 为祖先；初始 4 个提交重放后候选范围不含四个大资产
+  目录和四个大型场景，最大普通 blob 为 `35.94 MiB` 论文 PDF。后续实现提交加入后，
+  门禁仍返回 0，仅对四篇原有 PDF 输出非阻断提醒。
+- `TestRepositoryHygiene.ps1` 与 `TestAssetPackWorkflow.ps1` 均通过；覆盖 20/50/100 MiB
+  阈值、历史范围、LFS pointer、hook 安装、可复现打包、哈希篡改、zip 越界、离线安装、
+  `-Force`、`-DryRun` 和失败提示。
+- 四个归档实际大小与 SHA-256 已写回清单：Bistro `918226069` 字节
+  `2a46bc74...5468f6d`，Emerald Square `636990892` 字节 `7cbe1a8c...059659`，
+  OSM2World `23873726` 字节 `6eb6f3cd...4dd084`，Plateau `60460827` 字节
+  `2609ef75...5cc64`；完整值以 `AssetPacks.json` 为准。
+- 干净候选 worktree 不含四个大型资产目录和对应场景，已独立初始化递归子模块。由于
+  Streamline SDK 导入库/运行库被 `.gitignore` 排除且 Assimp 当前 Xmake 包为 Release
+  CRT，使用 `xmake f -m release --dsm_streamline=n -y` 和 `xmake build PBR` 成功构建
+  `Projects/PBR/Binaries/Release-Capture/PBR.exe`，耗时约 102 秒。
+- 默认 Sponza、仓库内 Kenney City、离线安装 Bistro 后的 `Stress_Bistro` 均完成
+  `--smoke-frames 1 --upscaler=taa --no-streamline`，退出码 0 并输出
+  `smoke 渲染完成：1 帧，GPU 已空闲`。
+- `VirtualFileSystemTests`、`SceneBoundsTests`、`RenderGraphCompilerTests` 均构建并
+  运行通过。
+- `git push --dry-run` 与正式 push 待本轮提交完成后执行。
+
 ## 进展 (Progress)
 
 - [x] 已读取 `AGENTS.md`、`PLANS.md`、`Docs/Verification.md`。
@@ -368,7 +391,8 @@ git push origin main
 - [x] 已实现 Asset Pack 清单、下载安装器、`dsm.ps1 assets`、大小门禁和 hook 安装器。
 - [x] 已新增自动化测试、仓库卫生 CI 和无外部资产 CI。
 - [x] 已通过脚本语法、工具测试和候选历史对象检查。
-- [ ] 待完成独立无资产工作树的构建、默认 Sponza smoke、Kenney smoke 和 Bistro smoke。
+- [x] 已通过独立无资产工作树的构建、默认 Sponza smoke、Kenney smoke 和 Bistro smoke。
+- [x] 已通过三项无 D3D12 硬件依赖的单元测试。
 - [ ] 待完成 `git push --dry-run` 与正式推送验证。
 
 ## 意外与发现 (Surprises & Discoveries)
@@ -377,6 +401,12 @@ git push origin main
 - `origin/main` 中 `Projects/PBR/Content/External` 文件数为 0，因此所有 1328 个大资产文件都只存在于本地未推送历史，适合在首次成功推送前清理。
 - 外部资产目录累计约 3.40 GB，不只是三个超限 FBX；仅删除三个文件仍会把其余约 2.86 GB 资源送入主仓库。
 - `Engine/ThirdParty/imgui` 子模块当前有未提交改动，不能直接在原工作区执行全仓库历史重写。
+- `适配dlss` 提交跟踪了 Streamline 头文件和许可，但 `.gitignore` 排除了 `bin/` 与
+  `*.lib`。原工作树存在本地 `Streamline/bin/x64` 和 `lib/x64/sl.interposer.lib`，
+  干净克隆默认启用 DLSS 时会在链接阶段缺少 `sl.interposer.lib`；Capture 配置可构建，
+  完整 NVIDIA 二进制供给仍需独立第三方治理。
+- Xmake 为当前 Assimp 包生成的是 Release CRT 静态库，Debug 引擎对象与其链接会产生
+  `LNK2038/LNK1319`。本次不扩大到第三方构建修复，无资产构建和 CI 使用 Release Capture。
 
 ## 决策记录 (Decision Log)
 
@@ -392,6 +422,9 @@ git push origin main
   - 原因：本次大资产全部只在未推送提交中，重写已发布历史没有必要且风险更高。
 - 决策：不启用全量二进制 LFS 跟踪。
   - 原因：大规模外部资产应使用 Asset Pack；LFS 只保留 PDF 等已有精确规则。
+- 决策：干净克隆 CI 使用 `xmake f -m release --dsm_streamline=n -y` 的 Release Capture。
+  - 原因：不把被忽略的约 60 MB NVIDIA 运行库强行塞入普通 Git/全量 LFS，同时绕开当前
+    Assimp 包只有 Release CRT 的既有构建缺陷；DLSS 二进制治理留待独立第三方任务。
 
 ## 结果与复盘 (Outcomes & Retrospective)
 

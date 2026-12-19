@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-debug:
+  windows-release-capture:
     runs-on: windows-latest
     steps:
       - name: Checkout source and submodules
@@ -22,18 +22,18 @@ jobs:
         with:
           xmake-version: latest
 
-      - name: Configure Debug
+      - name: Configure Release Capture
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          & xmake f -m debug -y
+          & xmake f -m release --dsm_streamline=n -y
           exit $LASTEXITCODE
 
       - name: Build PBR without external asset packs
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          & xmake build PBR -y
+          & xmake build PBR
           exit $LASTEXITCODE
 
       - name: Build CPU-side unit tests
@@ -45,7 +45,7 @@ jobs:
               "SceneBoundsTests",
               "RenderGraphCompilerTests"
             )) {
-            & xmake build $target -y
+            & xmake build $target
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 

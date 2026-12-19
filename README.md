@@ -142,6 +142,18 @@ xmake
 xmake f -m debug
 ```
 
+干净克隆不包含被 `.gitignore` 排除的 NVIDIA Streamline 导入库与运行库。无需 DLSS
+二进制即可构建和运行 Capture 版本：
+
+```powershell
+xmake f -m release --dsm_streamline=n -y
+xmake build PBR
+```
+
+该配置输出到 `Projects/PBR/Binaries/Release-Capture/`。需要 DLSS 时，按
+`Engine/ThirdParty/Streamline/README.md` 准备对应 SDK 文件并保持 `dsm_streamline`
+启用。
+
 生成 Visual Studio 工程：
 
 ```powershell

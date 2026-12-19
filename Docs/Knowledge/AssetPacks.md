@@ -16,8 +16,8 @@
 | `plateau` | `dsm-pbr-plateau-v1.0.0.zip` | `External/Plateau/**`、`Scenes/Stress_Plateau.dsmscene` |
 
 `External/KenneyCity/**`、`Scenes/Stress_KenneyCity.dsmscene` 和默认 Sponza 场景继续
-随仓库提供。四个按需包的目录、对应压力场景、`.cache/assets/` 和
-`artifacts/asset-packs/` 均由 `.gitignore` 忽略。
+随仓库提供。四个按需包的目录、`External/ASSET-PACK-NOTICES/`、对应压力场景、
+`.cache/assets/` 和 `artifacts/asset-packs/` 均由 `.gitignore` 忽略。
 
 ## 清单与归档格式
 
@@ -136,9 +136,10 @@ External/ASSET-PACK-NOTICES/bistro.txt
 确认后使用 `-Force`，旧 hook 会保留为 `.pre-dsm-hygiene.bak`。
 
 `.github/workflows/repository-hygiene.yml` 在 PR 和 push 上运行 PowerShell 工具
-测试与相同门禁；`.github/workflows/ci.yml` 不下载 Asset Pack，只使用仓库内基线
-构建 PBR 并运行不依赖 D3D12 硬件的单元测试。需要真实 D3D12 GPU 的 smoke 与 GPU
-测试仍在具备显卡的环境执行。
+测试与相同门禁；`.github/workflows/ci.yml` 不下载 Asset Pack，只使用仓库内基线，
+以 `--dsm_streamline=n` 的 Release Capture 配置构建 PBR，并运行不依赖 D3D12
+硬件的单元测试。干净克隆不携带被忽略的 NVIDIA Streamline SDK 二进制；需要真实
+D3D12 GPU 的 smoke、DLSS 与 GPU 测试仍在具备显卡和完整运行库的环境执行。
 
 ## 许可与来源
 
