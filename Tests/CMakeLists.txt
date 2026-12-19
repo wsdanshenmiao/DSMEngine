@@ -5,6 +5,7 @@ target_include_directories(VirtualFileSystemTests PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine/Source"
     "${CMAKE_SOURCE_DIR}/Engine")
 target_link_libraries(VirtualFileSystemTests PRIVATE DSMEngine)
+dsm_stage_runtime(VirtualFileSystemTests FALSE)
 set_target_properties(VirtualFileSystemTests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/verification/$<CONFIG>")
 
@@ -15,6 +16,7 @@ target_include_directories(SceneBoundsTests PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine/Source"
     "${CMAKE_SOURCE_DIR}/Engine")
 target_link_libraries(SceneBoundsTests PRIVATE DSMEngine)
+dsm_stage_runtime(SceneBoundsTests FALSE)
 set_target_properties(SceneBoundsTests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/scene-bounds/$<CONFIG>")
 
@@ -26,6 +28,7 @@ target_include_directories(TemporalAATests PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine/Source"
     "${CMAKE_SOURCE_DIR}/Engine")
 target_link_libraries(TemporalAATests PRIVATE DSMEngine)
+dsm_stage_runtime(TemporalAATests FALSE)
 set_target_properties(TemporalAATests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/temporal-aa/$<CONFIG>")
 
@@ -37,6 +40,7 @@ target_include_directories(ShaderCacheTests PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine/Source"
     "${CMAKE_SOURCE_DIR}/Engine")
 target_link_libraries(ShaderCacheTests PRIVATE DSMEngine)
+dsm_stage_runtime(ShaderCacheTests FALSE)
 set_target_properties(ShaderCacheTests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/shader-cache/$<CONFIG>")
 
@@ -47,6 +51,7 @@ target_include_directories(RenderGraphCompilerTests PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine/Source"
     "${CMAKE_SOURCE_DIR}/Engine")
 target_link_libraries(RenderGraphCompilerTests PRIVATE DSMEngine)
+dsm_stage_runtime(RenderGraphCompilerTests FALSE)
 set_target_properties(RenderGraphCompilerTests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/render-graph/$<CONFIG>")
 
@@ -57,5 +62,6 @@ target_include_directories(RenderGraphTests PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine/Source"
     "${CMAKE_SOURCE_DIR}/Engine")
 target_link_libraries(RenderGraphTests PRIVATE DSMEngine)
+dsm_stage_runtime(RenderGraphTests FALSE)
 set_target_properties(RenderGraphTests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/verification/render-graph/$<CONFIG>")

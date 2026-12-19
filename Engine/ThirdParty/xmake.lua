@@ -2,7 +2,6 @@
 -- 供应商源码位于当前脚本目录，构建不解析系统包或用户缓存中的其他版本。
 
 local thirdPartyDir = os.scriptdir()
-local streamlineDir = path.join(thirdPartyDir, "Streamline")
 
 package("assimp")
     add_deps("cmake")
@@ -21,6 +20,8 @@ package("assimp")
             "-DASSIMP_INSTALL=ON",
             "-DASSIMP_WARNINGS_AS_ERRORS=OFF",
             "-DASSIMP_INJECT_DEBUG_POSTFIX=OFF",
+            "-DCMAKE_MSVC_RUNTIME_LIBRARY=" ..
+                (package:debug() and "MultiThreadedDebugDLL" or "MultiThreadedDLL"),
             "-DCMAKE_BUILD_TYPE=" .. (package:debug() and "Debug" or "Release")
         }
         import("package.tools.cmake").install(package, configs)
@@ -35,18 +36,18 @@ add_requires("assimp", {system = false})
 -- 同时替代了原先 after_build 里手动复制 DXC 运行库的规则。
 add_requires("directxshadercompiler")
 
-function stage_streamline_runtime(target)
-    after_build(function(target)
-        local targetDir = target:targetdir()
-        for _, dll in ipairs(os.files(path.join(streamlineDir, "bin", "x64", "*.dll"))) do
-            os.cp(dll, targetDir)
-        end
-    end)
-end
-
 target("EngineThirdParty")
-    set_kind("static")
+    set_kind("shared")
     set_targetdir(thirdPartyBinDir)
+    add_rules("utils.symbols.export_all", {
+        export_classes = true,
+        export_filter = dsm_export_filter
+    })
+    add_defines("ENGINETHIRDPARTY_EXPORTS")
+    add_cxflags("/FI" .. path.join(thirdPartyDir, "DsmImguiConfig.h"))
+    add_cxflags(
+        "/FI" .. path.join(thirdPartyDir, "DsmImguiConfig.h"),
+        {interface = true})
 
     add_headerfiles(path.join(thirdPartyDir, "spdlog/include/**.h"))
     add_includedirs(path.join(thirdPartyDir, "spdlog/include"), {public = true})
@@ -55,7 +56,8 @@ target("EngineThirdParty")
     add_files(path.join(thirdPartyDir, "glfw/src/*.c"))
     add_includedirs(path.join(thirdPartyDir, "glfw/include"), {public = true})
     if is_plat("windows") then
-        add_defines("_GLFW_WIN32")
+        add_defines("_GLFW_WIN32", "_GLFW_BUILD_DLL")
+        add_defines("GLFW_DLL", {interface = true})
         add_syslinks("gdi32", "shell32")
     end
 

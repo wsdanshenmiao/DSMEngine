@@ -3,6 +3,7 @@
 #define __TAA_PASS_H__
 
 #include "RenderResource.h"
+#include "Runtime/Core/DSMEngineAPI.h"
 #include "Runtime/Math/MathCommon.h"
 #include "Runtime/Render/Shader/ShaderCache.h"
 #include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
@@ -361,14 +362,19 @@ namespace DSM {
             constants.texelSizeX = 1.f / viewPort.Width();
             constants.texelSizeY = 1.f / viewPort.Height();
             const auto jitterUV = GetJitterUV(renderer.GetCamera(), renderer.GetFrameIndex());
-            constants.jitterUVX = jitterUV.Get(0);
-            constants.jitterUVY = jitterUV.Get(1);
+            constants.currentJitterUVX = jitterUV.Get(0);
+            constants.currentJitterUVY = jitterUV.Get(1);
+            constants.previousJitterUVX = m_ResetHistory
+                ? jitterUV.Get(0) : m_PreviousJitterUV.Get(0);
+            constants.previousJitterUVY = m_ResetHistory
+                ? jitterUV.Get(1) : m_PreviousJitterUV.Get(1);
             cmdList->SetPushConstants(&constants, sizeof(constants));
 
             cmdList->Draw(DrawArguments().SetVertexCount(3));
 
             // 拷贝历史帧
             cmdList->CopyTexture(historyWriteTex, {}, outputTex, {});
+            m_PreviousJitterUV = jitterUV;
             (void)historyReadTex;
         }
 
@@ -388,11 +394,13 @@ namespace DSM {
             float varianceClip;
             float texelSizeX;
             float texelSizeY;
-            float jitterUVX;
-            float jitterUVY;
+            float currentJitterUVX;
+            float currentJitterUVY;
+            float previousJitterUVX;
+            float previousJitterUVY;
         };
 
-        inline static TaaSettings sm_Settings{};
+        static DSMENGINE_API TaaSettings sm_Settings;
 
         const ISceneGeometryProvider& m_Geometry;
         const IMotionVectorProvider& m_MotionVector;
@@ -426,6 +434,7 @@ namespace DSM {
 
         bool m_ResetHistory = true;
         Math::Matrix4 m_PreviousViewProjection = Math::Matrix4::Identity;
+        Math::Vector2 m_PreviousJitterUV{};
     };
 }
 

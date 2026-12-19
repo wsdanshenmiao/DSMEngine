@@ -8,3 +8,11 @@
 - 许可文本：`licenses`
 
 当前接入仅启用 DLSS Super Resolution/DLAA 所需的 Streamline、PCL 和 DLSS 插件。更新 SDK 时同步替换头文件、库、运行库和许可文本。
+
+## 应用身份
+
+- `streamline.applicationId` 是 NVIDIA 分配的应用 ID；`0` 仅用于本地开发，正式发布必须替换。
+- `streamline.projectId` 是项目级 GUID，用于区分不同工程并匹配 NVIDIA 应用配置。项目可通过 `Config/DefaultEngine.json` 覆盖引擎默认值。
+- `applicationId=0` 时必须提供有效的 `projectId`，否则 NGX DLSS Feature 可能无法通过支持检查。
+- `streamline.engineVersion` 用于项目 ID 未命中时匹配引擎级配置。
+- `projectId` 接受标准 `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` 形式和带花括号形式；格式错误时不会传给 Streamline，并会记录警告。

@@ -18,7 +18,7 @@ DSMEngine 是基于 Xmake/CMake、MSVC、C++23 和 Direct3D 12 的 Windows 引�
 
 Runtime 模块包括 `Core`、`Framework`、`Graphics`、`Render`、`Math`、`Platform`、`Event` 和 `Utils`。
 
-当前 Engine 和 Editor 构建为静态库；PBR、RayTracing 和测试目标分别提供可执行入口。Engine 尚未提供独立的 Editor Host 可执行程序。
+当前 Runtime 采用 `DSMEngineCore` 静态库加 `DSMEngine.dll` Facade 的混合边界，Editor 构建为共享库；PBR、RayTracing 和测试目标分别提供可执行入口。Engine 尚未提供独立的 Editor Host 可执行程序。
 
 ## 文档地图
 

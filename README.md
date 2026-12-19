@@ -2,7 +2,7 @@
 
 DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项目。项目使用 Xmake 作为默认构建入口，同时提供 CMake 构建方式。
 
-仓库包含 Runtime、Editor、PBR 示例和 RayTracing/ReSTIR DI 示例。
+仓库包含 Runtime、Editor、PBR 示例、RayTracing/ReSTIR DI 示例和 GaussianSplatting 示例。
 
 ## 项目特点
 
@@ -15,12 +15,13 @@ DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项�
 
 ## 当前状态
 
-Engine 和 Editor 当前构建为静态库。仓库没有独立的 `EditorHost.exe`，编辑器通过 PBR 或 RayTracing 示例进程启动。
+Runtime 热路径实现构建为静态库 `DSMEngineCore`，再整库链接进 `DSMEngine.dll` Facade。PBR、RayTracing、GaussianSplatting、测试和 `DSMEditor.dll` 只链接 `DSMEngine.dll`，不会把 Runtime 实现再次链接进各自的 PE。Editor 当前构建为 DLL；仓库没有独立的 `EditorHost.exe`，编辑器通过项目示例进程启动。
 
 可直接运行的目标：
 
 - `PBR`：PBR、阴影、后处理和 DLSS 示例。
 - `RayTracing`：DXR 与 ReSTIR DI 示例。
+- `GaussianSplatting`：标准 3DGS PLY 的 D3D12 实时前向查看器。
 
 ## 目录结构
 
@@ -35,7 +36,8 @@ DSMEngine/
 │  └─ ThirdParty/
 ├─ Projects/
 │  ├─ PBR/
-│  └─ RayTracing/
+│  ├─ RayTracing/
+│  └─ GaussianSplatting/
 ├─ Tests/
 ├─ Tools/
 ├─ Docs/
@@ -94,6 +96,7 @@ xmake
 xmake build DSMEngine
 xmake build PBR
 xmake build RayTracing
+xmake build GaussianSplatting
 ```
 
 Release 构建：
@@ -138,6 +141,13 @@ cmake --preset raytracing
 cmake --build build\cmake\raytracing --config Debug --target RayTracing --parallel
 ```
 
+构建 GaussianSplatting：
+
+```powershell
+cmake --preset gaussiansplatting
+cmake --build build\cmake\gaussiansplatting --config Debug --target GaussianSplatting --parallel
+```
+
 ## 运行示例
 
 运行 PBR：
@@ -162,6 +172,12 @@ xmake run PBR --project Projects\PBR\PBR.dsmproj --upscaler=dlss-quality
 
 ```powershell
 xmake run RayTracing --project Projects\RayTracing\RayTracing.dsmproj
+```
+
+运行 GaussianSplatting：
+
+```powershell
+xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj
 ```
 
 `Tools/dsm.ps1` 提供 `check`、`build` 和 `run` 三个统一项目入口，也可以直接使用上面的 Xmake 或 CMake 命令。

@@ -10,7 +10,6 @@ Texture2D<float4> gAlbedoTex : register(t10);
 Texture2D<float2> gNormalTex : register(t11);
 Texture2D<float4> gMaterialAttribTex : register(t12);
 Texture2D<float> gDepthTex : register(t13);
-Texture2D<float> gSSAOTex : register(t14);
 StructuredBuffer<ShaderResource::TileInfo> gTileInfos : register(t15);
 
 float4 DeferredLightingVS(uint vertexID : SV_VERTEXID) : SV_POSITION
@@ -65,8 +64,8 @@ float4 DeferredLightingPS(float4 posCS : SV_POSITION) : SV_TARGET0
 
     float3 color = ShadeLighting(surface, tileInfo);
 
-    float ssao = gSSAOTex.Sample(gPointClampSampler, uv).r;
-    color *= occlusion * ssao;
+    // SSAO 暂时只生成，等待间接光接入后再参与合成。
+    color *= occlusion;
     color += emissiveIntensity * albedo;
 
     return float4(color, 1.0);

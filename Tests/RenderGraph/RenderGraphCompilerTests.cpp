@@ -389,6 +389,46 @@ namespace {
         Require(graph.GetAlivePassCount() == 1, "SetFinalOutput 必须把非 Extracted 输出标记为剔除根");
     }
 
+    void TestTextureFirstPassLifetime()
+    {
+        RenderGraph graph{};
+        graph.NewFrame(nullptr, FrameContext{});
+        const auto texture = graph.CreateTexture({
+            TextureDesc().SetWidth(8).SetHeight(8).SetFormat(Format::RGBA8_UNORM),
+            "LifetimeTexture",
+            RGResourceKind::Transient,
+            ResourceStates::RenderTarget,
+            ResourceStates::Unknown });
+
+        TestPass unrelated{
+            "UnrelatedPass",
+            RGPassFlags::NeverCull,
+            [](RenderGraphBuilder& builder) {
+                builder.NeverCull();
+            } };
+        TestPass writer{
+            "LifetimeWriter",
+            RGPassFlags::NeverCull,
+            [texture](RenderGraphBuilder& builder) {
+                builder.Write(texture, ResourceStates::RenderTarget);
+            } };
+        TestPass reader{
+            "LifetimeReader",
+            RGPassFlags::NeverCull,
+            [texture](RenderGraphBuilder& builder) {
+                builder.Read(texture, ResourceStates::ShaderResource);
+            } };
+
+        AddTestPass(graph, unrelated);
+        AddTestPass(graph, writer);
+        AddTestPass(graph, reader);
+        graph.Compile();
+
+        const auto& compiled = graph.GetCompiledGraph().textures[texture.id];
+        Require(compiled.firstPass == 1, "Texture firstPass 必须记录首次实际访问的 Pass");
+        Require(compiled.lastPass == 2, "Texture lastPass 必须记录最后一次实际访问的 Pass");
+    }
+
     void TestResourcePoolTraits()
     {
         const TextureDesc textureA = TextureDesc()
@@ -453,6 +493,33 @@ namespace {
         Require(!RGBufferPoolTraits::CanPool(sharedBuffer),
             "共享 Buffer 不应进入帧槽池");
     }
+
+    void TestResourceStateValidation()
+    {
+        Require(IsValidResourceState(ResourceStates::ShaderResource),
+            "单一只读状态应合法");
+        Require(IsValidResourceState(ResourceStates::DepthRead | ResourceStates::ShaderResource),
+            "DepthRead 与 ShaderResource 应可组合");
+        Require(IsValidResourceState(ResourceStates::Common),
+            "Common 应作为独立状态合法");
+        Require(IsValidResourceState(ResourceStates::Present),
+            "Present 应作为独立状态合法");
+
+        Require(!IsValidResourceState(ResourceStates::Unknown),
+            "Unknown 不能作为 Pass 访问状态");
+        Require(!IsValidResourceState(ResourceStates::Common | ResourceStates::ShaderResource),
+            "Common 不能与其他状态组合");
+        Require(!IsValidResourceState(ResourceStates::Present | ResourceStates::ShaderResource),
+            "Present 不能与其他状态组合");
+        Require(!IsValidResourceState(ResourceStates::DepthRead | ResourceStates::DepthWrite),
+            "DepthRead 与 DepthWrite 不能组合");
+        Require(!IsValidResourceState(ResourceStates::RenderTarget | ResourceStates::UnorderedAccess),
+            "两个写状态不能组合");
+        Require(!CanCombineResourceStates(
+            ResourceStates::ShaderResource,
+            ResourceStates::UnorderedAccess),
+            "只读写合并必须拒绝写状态");
+    }
 }
 
 int main()
@@ -469,7 +536,9 @@ int main()
         TestBuilderNeverCullWithoutResources();
         TestBuilderMarkExternalOutputKeepsWriter();
         TestFinalOutputMarksTransientRoot();
+        TestTextureFirstPassLifetime();
         TestResourcePoolTraits();
+        TestResourceStateValidation();
         std::puts("RenderGraphCompilerTests: PASS");
         return 0;
     }

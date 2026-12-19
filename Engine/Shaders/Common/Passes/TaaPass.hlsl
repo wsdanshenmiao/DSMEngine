@@ -16,7 +16,8 @@ cbuffer gTaaConstants : register(b0)
 	float gHistoryWeight;
 	float gVarianceClip;
     float2 gTexelSize;
-    float2 gJitterUV;
+    float2 gCurrentJitterUV;
+    float2 gPreviousJitterUV;
 }
 
 Texture2D<float4> gCurrColor : register(t0);
@@ -152,7 +153,7 @@ Varyings TaaPassVS(uint vertexID : SV_VertexID)
 float4 TaaPassPS(Varyings input) : SV_TARGET
 {
     // 输出与历史始终使用固定网格；当前输入则来自抖动光栅化网格。
-    float2 rasterUV = input.uv + gJitterUV;
+    float2 rasterUV = input.uv + gCurrentJitterUV;
     float4 currCol = SampleColor(gCurrColor, rasterUV);
     if(gHistoryWeight <= 0.0f)
         return ResolveColor(currCol);
@@ -163,7 +164,7 @@ float4 TaaPassPS(Varyings input) : SV_TARGET
     float2 uv = rasterUV;
 #endif
     float2 motionVec = gMotionVec.Sample(gPointClampSampler, uv);
-    float2 prevUV = input.uv - motionVec;
+    float2 prevUV = rasterUV - motionVec - gPreviousJitterUV;
     if(any(prevUV < 0.5f * gTexelSize) || any(prevUV > 1.0f - 0.5f * gTexelSize))
         return ResolveColor(currCol);
 

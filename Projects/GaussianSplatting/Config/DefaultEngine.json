@@ -1,0 +1,6 @@
+{
+    // GaussianSplatting 项目配置（Default 层，覆盖 Engine/Config/BaseEngine.json 的同名列值）
+    "window": {
+        "title": "GaussianSplatting"
+    }
+}

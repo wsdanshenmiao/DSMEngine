@@ -174,7 +174,7 @@ namespace DSM::RestirDI {
         if (scene == nullptr) return hash;
         auto view = scene->GetObjectsWithComponents<MeshRenderer, TransformComponent>();
         for (ObjectID id : GetSortedMeshEntities()) {
-            const auto matrix = ToGpuMatrix(view.get<TransformComponent>(id).GetLocalToWorld());
+            const auto matrix = ToGpuMatrix(view.get<TransformComponent>(id).GetWorldMatrix());
             HashValue(hash, StableID(id));
             HashValue(hash, matrix);
         }
@@ -384,7 +384,7 @@ namespace DSM::RestirDI {
             }
 
             const uint32_t stableID = StableID(id);
-            const Math::Matrix4 world = transform.GetLocalToWorld();
+            const Math::Matrix4 world = transform.GetWorldMatrix();
             const auto previousIt = m_PreviousTransforms.find(stableID);
             const GpuMatrix currentGpu = ToGpuMatrix(world);
             const GpuMatrix previousGpu = previousIt != m_PreviousTransforms.end()
@@ -636,7 +636,7 @@ namespace DSM::RestirDI {
             const auto transform = object->GetComponent<TransformComponent>();
             if (transform == nullptr)
                 continue;
-            const auto current = transform->GetLocalToWorld();
+            const auto current = transform->GetWorldMatrix();
             const auto currentGpu = ToGpuMatrix(current);
             const auto previousIt = m_PreviousTransforms.find(stableID);
             m_Instances[index].currentLocalToWorld = currentGpu;

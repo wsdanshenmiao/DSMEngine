@@ -2,6 +2,7 @@
 #ifndef __SCENEMANAGER_H__
 #define __SCENEMANAGER_H__
 
+#include "Editor/DSMEditorAPI.h"
 #include "Runtime/Utils/Singleton.h"
 
 #include <array>
@@ -14,6 +15,8 @@ namespace DSM {
     class Project : public Singleton<Project>
     {
     public:
+        static DSMEDITOR_API Project& GetInstance();
+
         void NewProject();
         bool LoadProject(const std::string& filepath);
         void SaveProject(const std::string& filepath);

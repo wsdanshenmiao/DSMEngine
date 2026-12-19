@@ -1,4 +1,6 @@
 #include "Runtime/Platform/PlatformUtils.h"
+#include "Runtime/Core/Window.h"
+#include "Runtime/DSMEngine.h"
 
 #include <windows.h>
 
@@ -152,8 +154,12 @@ namespace DSM::Utility {
 
         OPENFILENAMEW ofn{};
         ofn.lStructSize = sizeof(ofn);
-        if (GLFWwindow* context = glfwGetCurrentContext(); context != nullptr) {
-            ofn.hwndOwner = glfwGetWin32Window(context);
+        GLFWwindow* ownerWindow = glfwGetCurrentContext();
+        if (ownerWindow == nullptr && DSMEngine::sm_GlobalContext.window != nullptr) {
+            ownerWindow = DSMEngine::sm_GlobalContext.window->GetNativeWindow();
+        }
+        if (ownerWindow != nullptr) {
+            ofn.hwndOwner = glfwGetWin32Window(ownerWindow);
         }
         ofn.lpstrFile = fileBuffer.data();
         ofn.nMaxFile = bufferSize;

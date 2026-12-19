@@ -6,7 +6,7 @@
     "name": "PBR",
     "plugins": [],
     "schemaVersion": 2,
-    "startupScene": "/Game/Scenes/Stress_Bistro.dsmscene",
+    "startupScene": "/Game/Scenes/Sponza100Lights.dsmscene",
     "startupTarget": "PBR",
     "targets": [
         "PBRGame",

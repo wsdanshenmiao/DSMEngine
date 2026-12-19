@@ -38,3 +38,7 @@
 
 - [Shader Include 约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler 行为和静态检查入口。
 - [UE 5.7.4 Shader 系统源码分析](UE57ShaderSystemAnalysis.md)：从 ShaderType、permutation、ShaderMap、DDC、Worker、参数绑定到 ShaderCodeLibrary 与 PSO cache 的源码级分析。
+
+## 构建与部署
+
+- [Windows 动态链接与运行库部署](DynamicLinking.md)：DLL 边界、MSVC 导入/导出、运行库与 PDB staging、默认/Capture 依赖差异。

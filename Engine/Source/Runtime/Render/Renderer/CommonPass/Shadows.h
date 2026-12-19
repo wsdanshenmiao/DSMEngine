@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "RenderResource.h"
+#include "Runtime/Core/DSMEngineAPI.h"
 #include "Runtime/Math/Collision/Frustum.h"
 
 namespace DSM {
@@ -160,7 +161,7 @@ namespace DSM {
         }
 
     public:
-        inline static ShadowSetting sm_Setting{};
+        inline static DSMENGINE_API ShadowSetting sm_Setting{};
         
         static constexpr size_t sm_MaxShadowedDirectionalLightCount = 4;
         static constexpr size_t sm_MaxShadowedOtherLightCount = 16;
@@ -169,7 +170,7 @@ namespace DSM {
         using ShadowMatrixArray = std::array<Math::Matrix4, sm_MaxShadowedDirectionalLightCount * ShadowSetting::sm_MaxCascadeCount>;
         using PipelineArray = std::array<GraphicsPipelineHandle, (AllOptions + 1) * ShadowSetting::FilterMode::Count>;
 
-        inline static Shadows* sm_Active{ nullptr };
+        inline static DSMENGINE_API Shadows* sm_Active{ nullptr };
 
         IDevice* m_Device{nullptr};
 

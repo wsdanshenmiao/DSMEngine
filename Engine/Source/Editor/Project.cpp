@@ -39,6 +39,12 @@ namespace DSM {
         }
     }
 
+    Project& Project::GetInstance()
+    {
+        static Project instance;
+        return instance;
+    }
+
     std::filesystem::path Project::GetProjectRoot() const
     {
         return m_FilePath.empty() ? std::filesystem::path{} : AbsolutePath(m_FilePath).parent_path();

@@ -27,10 +27,24 @@
       }
     },
     {
+      "name": "pbr-capture",
+      "inherits": "pbr",
+      "cacheVariables": {
+        "DSM_ENABLE_STREAMLINE": "OFF"
+      }
+    },
+    {
       "name": "raytracing",
       "inherits": "base",
       "cacheVariables": {
         "DSM_PROJECT_FILE": "${sourceDir}/Projects/RayTracing/RayTracing.dsmproj"
+      }
+    },
+    {
+      "name": "gaussiansplatting",
+      "inherits": "base",
+      "cacheVariables": {
+        "DSM_PROJECT_FILE": "${sourceDir}/Projects/GaussianSplatting/GaussianSplatting.dsmproj"
       }
     }
   ],
@@ -39,7 +53,11 @@
     { "name": "engine-release", "configurePreset": "engine", "configuration": "Release", "targets": ["DSMEngine"] },
     { "name": "pbr-debug", "configurePreset": "pbr", "configuration": "Debug", "targets": ["PBR"] },
     { "name": "pbr-release", "configurePreset": "pbr", "configuration": "Release", "targets": ["PBR"] },
+    { "name": "pbr-capture-debug", "configurePreset": "pbr-capture", "configuration": "Debug", "targets": ["PBR"] },
+    { "name": "pbr-capture-release", "configurePreset": "pbr-capture", "configuration": "Release", "targets": ["PBR"] },
     { "name": "raytracing-debug", "configurePreset": "raytracing", "configuration": "Debug", "targets": ["RayTracing"] },
-    { "name": "raytracing-release", "configurePreset": "raytracing", "configuration": "Release", "targets": ["RayTracing"] }
+    { "name": "raytracing-release", "configurePreset": "raytracing", "configuration": "Release", "targets": ["RayTracing"] },
+    { "name": "gaussiansplatting-debug", "configurePreset": "gaussiansplatting", "configuration": "Debug", "targets": ["GaussianSplatting"] },
+    { "name": "gaussiansplatting-release", "configurePreset": "gaussiansplatting", "configuration": "Release", "targets": ["GaussianSplatting"] }
   ]
 }

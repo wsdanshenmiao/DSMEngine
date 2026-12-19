@@ -1048,6 +1048,9 @@ namespace DSM::D3D12{
     GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc &desc, IFramebuffer *fb)
     {
         RefPtr<RootSignature> rootSig = GetRootSignature(desc.bindingLayouts, desc.inputLayout != nullptr);
+        if(rootSig == nullptr){
+            return nullptr;
+        }
 
         // 创建 PSO
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc{};
@@ -1136,6 +1139,9 @@ namespace DSM::D3D12{
     ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDesc &desc)
     {
         RefPtr<RootSignature> rootSig = GetRootSignature(desc.bindingLayouts, false);
+        if(rootSig == nullptr){
+            return nullptr;
+        }
 
         D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc{};
         psoDesc.pRootSignature = rootSig->rootSignature.Get();
@@ -1167,6 +1173,9 @@ namespace DSM::D3D12{
         assert(fb != nullptr);
 
         RefPtr<RootSignature> rootSig = GetRootSignature(desc.bindingLayouts, false);
+        if(rootSig == nullptr){
+            return nullptr;
+        }
 
         const auto& fbInfo = fb->GetFramebufferInfo();
 
@@ -1681,7 +1690,12 @@ namespace DSM::D3D12{
 
         RefPtr<RootSignature> rootSig = nullptr;
         if(rootSig = m_Resources->GetRootSignature(hash); rootSig == nullptr){
-            rootSig = Utility::CheckedCast<RootSignature*>(BuildRootSignature(pipelineLayouts, allowInputLayout, false).Get());
+            RootSignatureHandle builtRootSignature =
+                BuildRootSignature(pipelineLayouts, allowInputLayout, false);
+            if(builtRootSignature == nullptr){
+                return nullptr;
+            }
+            rootSig = Utility::CheckedCast<RootSignature*>(builtRootSignature.Get());
             rootSig->hash = hash;
             m_Resources->AddRootSignature(hash, rootSig);
         }
@@ -1710,7 +1724,18 @@ namespace DSM::D3D12{
         bool useSRVsHeap = false;
 
         // 处理每一个绑定布局
-        for(const auto& layout : pipelineLayouts){
+        for(size_t layoutIndex = 0; layoutIndex < pipelineLayouts.size(); ++layoutIndex){
+            const auto& layout = pipelineLayouts[layoutIndex];
+            if(layout == nullptr){
+                m_Context.Error(
+                    std::format(
+                        "Null binding layout at slot {} while building root signature (layout count: {}).",
+                        layoutIndex,
+                        pipelineLayouts.size()));
+                delete rootSig;
+                return RootSignatureHandle{nullptr};
+            }
+
             uint32_t rootParameterOffset = rootParameters.size();
             // 普通根参数
             if(layout->GetDesc() != nullptr){

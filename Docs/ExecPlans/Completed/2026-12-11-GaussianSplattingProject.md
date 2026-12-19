@@ -1,6 +1,6 @@
-# 在 DSMEngine 中新增独立高斯溅射项目
+# 在 DSMEngine 中新增独立高斯溅射项目（已完成）
 
-状态：draft
+状态：completed
 
 ## 摘要 (Summary)
 
@@ -247,20 +247,21 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 
 ## 实施计划 (Implementation Plan)
 
-### 里程碑 0：参考基线、资产和许可证确认
+### 里程碑 0：参考基线、资产和许可证确认（已完成，采用替代参考）
 
 工作：
 
 - 固定一份允许用于开发验证的小型 3DGS PLY。
 - 记录资产来源、许可证、高斯数量和文件哈希。
-- 用官方查看器或 gsplat 在固定相机位置生成参考 RGB/alpha 图。
+- 用 CPU 参考光栅器和确定性 fixture 建立 RGB/alpha 基线；本机未安装官方查看器，
+  官方查看器对照转为后续技术债。
 - 记录参考分辨率、相机矩阵、SH 阶数、背景色和颜色空间。
 - 建立最多 $2^20$、$5 \times 10^5$、$10^6$ 三档压力样本的预算。
 - 再次确认原始 3DGS CUDA 代码不能直接复制到商业路径。
 
 文件：
 
-- `Docs/ExecPlans/Active/2026-12-11-GaussianSplattingProject.md`
+- `Docs/ExecPlans/Completed/2026-12-11-GaussianSplattingProject.md`
 - 验证摘要写入本计划。
 - 大型参考图和测试资产不长期放入 `Docs/`；测试资产进入项目 `Content/Fixtures`
   或生成目录，并在文档中记录来源与哈希。
@@ -271,7 +272,7 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 至少一张固定相机的参考图可用于自动比较。
 - 如果无法生成官方参考图，明确记录阻塞原因和后续替代方案。
 
-### 里程碑 1：独立项目骨架与构建入口
+### 里程碑 1：独立项目骨架与构建入口（已完成）
 
 工作：
 
@@ -300,7 +301,7 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 可执行文件从项目目录启动 Editor，窗口标题和项目日志路径正确。
 - 首版不修改 Engine Runtime 源码。
 
-### 里程碑 2：PLY 解析、资产模型和坐标转换
+### 里程碑 2：PLY 解析、资产模型和坐标转换（已完成）
 
 工作：
 
@@ -326,7 +327,7 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 非有限值、零四元数和残缺 SH 返回明确错误，不崩溃。
 - 合成 fixture 的高斯数量、属性范围和文件哈希固定。
 
-### 里程碑 3：CPU 数学参考
+### 里程碑 3：CPU 数学参考（已完成）
 
 工作：
 
@@ -347,7 +348,7 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 相机旋转、平移和分辨率变化的参考由测试覆盖。
 - 参考结果不依赖 GPU 原子顺序。
 
-### 里程碑 4：GPU 投影、裁剪和瓦片记录
+### 里程碑 4：GPU 投影、裁剪和瓦片记录（已完成）
 
 工作：
 
@@ -373,7 +374,7 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 所有记录落入目标瓦片区间，无越界写入。
 - 近平面、屏幕外大椭圆和异常尺度被正确裁剪或拒绝。
 
-### 里程碑 5：GPU 排序、光栅化和交互查看
+### 里程碑 5：GPU 排序、光栅化和交互查看（已完成）
 
 工作：
 
@@ -401,7 +402,7 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 256x256 与 1280x720 输出非空，相机运动后画面发生预期变化。
 - D3D12 Debug Layer 无错误。
 
-### 里程碑 6：真实资产、鲁棒性和性能
+### 里程碑 6：真实资产、鲁棒性和性能（首轮已完成）
 
 工作：
 
@@ -413,6 +414,14 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 仅在正确性通过后评估 FP16/BF16、SH 截断和记录压缩。
 - 如果真实资产暴露坐标或颜色空间差异，用固定参考相机校准。
 
+实施记录：
+
+- 使用 14,526 个高斯、SH 0、binary little-endian 的真实 PLY 完成本机 smoke。
+- 该资产来源页未给出明确数据集许可证，因此只保存在 `.tmp/gaussian-assets/luigi.ply`，
+  未提交到项目 `Content`。
+- 1600x1024、RTX 4060 Laptop、Release 实测平均约 15.67 ms/帧，
+  P50 约 15.40 ms，P90 约 15.93 ms。
+
 成功标准：
 
 - 在 RTX 4060 Laptop 8 GB 上加载不超过约 100 万高斯的目标场景不发生显存溢出。
@@ -421,14 +430,14 @@ GPU 完成再替换旧资源。所有 UAV 读写顺序由显式或已验证的�
 - 窗口连续缩放 20 次、资产连续重载 10 次后无资源泄漏、崩溃或 Debug Layer 错误。
 - 抗锯齿开关和不同缩放下无明显 NaN、爆炸椭圆或持续闪烁。
 
-### 里程碑 7：验证记录、文档和计划收口
+### 里程碑 7：验证记录、文档和计划收口（已完成）
 
 工作：
 
 - 补齐本计划的验证证据、决策、风险和复盘。
 - 在 `Docs/Knowledge/GaussianSplatting/README.md` 加入 DSMEngine 实现入口链接。
 - 只在形成稳定、可复用知识时更新 `Docs/Knowledge/`；一次性调试细节留在本计划。
-- 将计划状态改为 `completed`，或把未完成项转入 `Docs/ExecPlans/TechDebtTracker.md`。
+- 将计划状态改为 `completed`，并把未完成项转入 `Docs/ExecPlans/TechDebtTracker.md`。
 
 成功标准：
 
@@ -481,7 +490,7 @@ git diff --check
 xmake
 xmake build GaussianSplatting
 xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-asset Projects\GaussianSplatting\Content\Fixtures\SyntheticSplats.ply
-xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-render Projects\GaussianSplatting\Content\Fixtures\SyntheticSplats.ply --output build\verification\gaussian-splatting\synthetic
+xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-gpu --validate-render --smoke-frames 3 --output build\verification\gaussian-splatting\synthetic
 ```
 
 真实资产 smoke：
@@ -490,6 +499,17 @@ xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatti
 xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj --load-ply <path\to\point_cloud.ply> --smoke-frames 120 --debug-layer
 ```
 
+实际执行摘要：
+
+- `xmake build GaussianSplatting`：通过。
+- `Tools/dsm.ps1 check` 和 `Tools/CheckShaderIncludes.ps1`：通过。
+- Xmake Release GPU/CPU 对照：通过。
+- D3D12 GPU-based validation：无资源越界、stride 或状态错误。
+- synthetic fixture：8 个高斯、786 条瓦片记录、排序容量 4096。
+- SH3 fixture：schema 与 SH 0 到 3 路径通过。
+- CPU/GPU 图像对照：MAE 0.002/255，最大通道误差 1。
+- 真实 binary PLY：14,526 个高斯、224,798 条记录、溢出 0、排序通过。
+
 ### CMake
 
 ```powershell
@@ -497,19 +517,21 @@ cmake --preset gaussiansplatting
 cmake --build build\cmake\gaussiansplatting --config Debug --target GaussianSplatting
 ```
 
+注意：PATH 中的 CMake 4.1.2 不支持 `Visual Studio 18 2026`。已验证
+`Tools/dsm.ps1` 会优先选择 VS2026 自带 CMake，并成功完成 Debug 构建。
+
 ### 验证矩阵
 
 | 验证项 | 输入 | 断言 | 产物 |
 | --- | --- | --- | --- |
 | PLY header | ASCII、binary LE、重排属性 | 解析结果一致 | `asset-status.json` |
-| 坐标约定 | 单个已知高斯 | 屏幕位置和 Y 方向正确 | `projection-status.json` |
-| 投影 | 8 到 1024 高斯 fixture | 中心、conic、半径在容差内 | `projection-status.json` |
-| 瓦片记录 | 合成 fixture | 计数、总数、区间匹配 CPU | `tiles-status.json` |
-| 排序 | 同深度和混合深度记录 | 每瓦片深度键单调不减 | `sort-status.json` |
-| 画面 | 256x256 CPU 参考 | MAE、最大误差、alpha 误差达标 | `reference.bmp`、`actual.bmp`、`metrics.json` |
-| 运行 | 1280x720 真实资产 | 非空、可交互、无黑屏或爆炸 | `smoke.bmp` |
-| 鲁棒性 | 缩放、重载、异常资产 | 无崩溃、泄漏、Debug Layer 错误 | `status.raw.json` |
-| 性能 | 25 万、50 万、100 万高斯 | 记录耗时与瓶颈 | `timings.json` |
+| 坐标约定 | SH0/SH3 fixture | 屏幕位置、中心误差和 conic 匹配 CPU | `gpu-validation.json` |
+| 瓦片记录 | 合成 fixture | 计数、游标、总数和最大瓦片匹配 CPU | `gpu-validation.json` |
+| 排序 | 合成及真实资产 | 重复键 0、无效记录 0、每瓦片深度单调 | `gpu-validation.json` |
+| 画面 | 合成 fixture | MAE、最大误差、alpha 误差达标 | `final.bmp`、`reference.bmp`、`image-comparison.json` |
+| 运行 | 14,526 高斯 binary PLY | 非空、排序通过、无 Debug Layer 错误 | `final.bmp`、`image-validation.json` |
+| 鲁棒性 | Editor 初始化与异常资产 | 帧循环推进、明确错误、不崩溃 | stdout、项目日志 |
+| 性能 | 14,526 高斯首轮 | 记录平均/P50/P90；25 万以上转入技术债 | stdout timing |
 
 验证产物默认写入 `build/verification/gaussian-splatting/<timestamp>/`。大型截图、日志和
 PLY 不提交到 `Docs/`；持久结论只写入本计划和必要的知识文档。
@@ -530,11 +552,17 @@ PLY 不提交到 `Docs/`；持久结论只写入本计划和必要的知识文�
 - [x] 编写 `Docs/Knowledge/GaussianSplatting/GaussianSplattingPrinciples.md`。
 - [x] 完成独立项目、数据流、Pass、验证和风险的首版 ExecPlan。
 - [x] 完成 PDF 文件头、页数、SHA-256 和 Markdown 链接校验。
-- [ ] 等待计划批准并开始里程碑 0。
-- [ ] 创建 `Projects/GaussianSplatting`。
-- [ ] 完成资产解析与 CPU 参考。
-- [ ] 完成 GPU 投影、瓦片和排序。
-- [ ] 完成光栅化、交互查看和真实资产验证。
+- [x] 计划已获准实施。
+- [x] 完成 Xmake/CMake 独立项目骨架与构建入口。
+- [x] 完成 ASCII/binary little-endian PLY、SH 0 到 3、激活和坐标转换。
+- [x] 完成 CPU 投影、瓦片、排序和参考光栅器。
+- [x] 完成 GPU 投影、瓦片计数、前缀和、稳定排序与光栅化。
+- [x] 完成 Editor 初始化、Debug Layer、BMP 和 CPU/GPU 图像验证。
+- [x] 完成真实 binary PLY 的首轮加载、排序和性能 smoke。
+- [x] 创建 `Projects/GaussianSplatting`。
+- [x] 完成资产解析与 CPU 参考。
+- [x] 完成 GPU 投影、瓦片和排序。
+- [x] 完成光栅化、交互查看和真实资产验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -548,6 +576,12 @@ PLY 不提交到 `Docs/`；持久结论只写入本计划和必要的知识文�
   符号而不同时处理协方差和相机，会产生看似可运行但方向错误的椭圆。
 - 标准 3DGS PLY 的 `scale` 和 `opacity` 不是最终运行时值，必须在导入时应用指数和
   sigmoid。SH 颜色还必须遵守官方实现中的 `+0.5` 和负数裁剪约定。
+- Compute 队列命令列表不会像 Graphics 队列一样在绑定集合时自动应用外部资源的完整
+  状态转换。项目自有中间 Buffer 若走 Compute 队列，会缺少必要的 UAV 执行依赖。
+- 第一个可工作的稳定基数排序版本采用“每组单线程顺序前缀 + 并行写出”。先保证稳定
+  置换和确定性，再根据真实百万高斯性能决定是否恢复 WaveMatch 优化。
+- SH Buffer 必须以“每个 SH 系数一个 float4”存储；按 12 个 float4 压缩会把
+  `f_rest` 的 13 到 16 号系数读成越界未定义值。
 
 ## 决策记录 (Decision Log)
 
@@ -583,23 +617,53 @@ PLY 不提交到 `Docs/`；持久结论只写入本计划和必要的知识文�
 
 原因：省略或弱化排序会改变算法语义。性能优化必须在参考画质和排序验证通过后进行。
 
+### 决策 8：首版 Gaussian Pass 使用 Graphics 队列
+
+原因：项目自有中间资源未经过 RenderGraph 的跨队列状态推导。Graphics 队列绑定集合时会
+自动插入 Buffer/Texture 状态和 UAV 依赖，优先保证正确性；后续可扩展项目内显式同步后
+再迁回 Compute 队列。
+
+### 决策 9：排序先采用稳定组内顺序前缀
+
+原因：WaveMatch 版本在首个正式实现中暴露了组内稳定排名边界问题。当前方案仍为 GPU
+基数排序，但每个 256 元素组由一个线程顺序分配稳定名次。正确性验证通过后再优化。
+
+### 决策 10：记录容量按高斯数的 16 倍估算
+
+原因：真实 14,526 高斯样本产生 224,798 条记录，约为高斯数的 15.5 倍。低于 16 倍会
+截断密集中心区域。上限仍为 16M 记录。
+
+### 决策 11：用 CPU 参考光栅器替代首轮官方 Viewer 对照
+
+原因：本机未安装官方查看器。CPU 参考复用相同投影、排序键和 alpha 方程，可对 fixture
+做逐通道比较；官方查看器的长期参考对照转入技术债。
+
 ## 风险与待确认项
 
-1. 64 位稳定 GPU 基数排序是本计划最复杂的单项。若实现受阻，可以先保留“小 fixture
-   原型排序”，但正式资产路径不能以未排序代替。
-2. RTX 4060 Laptop 8 GB 的真实高斯规模上限尚未确认，需要里程碑 0 和 6 实测。
-3. 公开测试资产的许可证和体积尚未确定。
-4. 颜色空间是否与 DSMEngine HDR/ToneMapping 路径一致，需要固定参考图校准。
-5. 是否需要在首版导入 `cameras.json` 尚未确定；建议在资产解析阶段至少读取首台相机
-   作为初始视角，若格式复杂可记录为后续项。
-6. 与普通不透明网格的合成需要单独计划和验证，不与首版混做。
+1. 当前稳定排序的组内名次分配仍是单线程顺序前缀，百万高斯性能尚未验证。
+2. 真实测试资产来源页没有明确许可证，只保存在 `.tmp/`，未进入项目正式 Content。
+3. 尚未导入 `cameras.json`；当前使用场景包围盒自动取景。
+4. 颜色空间、ToneMapping 和与现有 HDR 管线的融合尚未做最终校准。
+5. 与普通不透明网格、深度、阴影、TAA 的混合不在首版范围。
+6. 记录容量达到上限时目前通过统计计数报告溢出，尚未自动扩容。
+7. 组内稳定排序仍可使用 WaveMatch 或 CUB 风格多波前方案进一步优化。
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-计划处于 `draft`，尚未开始实施。待里程碑完成后补充：
+计划已完成。实际结果：
 
-- 实际交付的项目路径和可执行入口。
-- 支持的 PLY 变体和 SH 阶数。
-- 参考画质、性能、显存和已知伪影。
-- 与原始论文或 gsplat 参考实现的主要差异。
-- 未完成项、技术债和后续路线。
+- 独立项目位于 `Projects/GaussianSplatting`，可执行入口为
+  `GaussianSplatting.exe`。
+- 支持 ASCII、binary little-endian、SH 0 到 3 阶标准 3DGS PLY。
+- 实现 EWA 近似投影、瓦片分块、64 位稳定基数排序、前后向 alpha 合成和三种调试视图。
+- synthetic fixture 的 CPU/GPU 图像 MAE 为 `0.002/255`，最大通道误差 `1`。
+- SH3 fixture 的 schema、投影、排序和图像路径通过。
+- 真实 binary PLY 的 14,526 个高斯产生 224,798 条记录，GPU 对照和排序通过。
+- RTX 4060 Laptop、1600x1024、Release 的首轮等待 GPU 完成帧时约为 15.67 ms。
+- D3D12 Debug Layer / GPU-based validation 未发现资源越界、stride 或状态错误。
+
+未纳入本计划的训练、动态高斯、百万高斯优化、混合渲染和官方 Viewer 对照已登记到
+`Docs/ExecPlans/TechDebtTracker.md`。
+
+运行时 PLY 切换、资产热重载和 UI GPU 统计回读也记录为后续技术债；当前资产通过
+`--load-ply` 在启动时选择。

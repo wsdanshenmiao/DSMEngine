@@ -35,6 +35,8 @@ namespace DSM {
             }
         }
 
+        // D3D12 交换链直接绑定原生窗口，GLFW 不应创建 OpenGL 上下文。
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
         m_Window = glfwCreateWindow(
             static_cast<int>(m_Desc.width),
             static_cast<int>(m_Desc.height),
@@ -50,7 +52,6 @@ namespace DSM {
         }
 
         ++s_GLFWWindowCount;
-        glfwMakeContextCurrent(m_Window);
 
         glfwSetWindowUserPointer(m_Window, &m_Desc);
         SetVSync(winProps.m_VSync);
@@ -199,10 +200,6 @@ namespace DSM {
     void Window::SetVSync(bool enabled)
     {
         m_Desc.VSync = enabled;
-        if (m_Window == nullptr)
-            return;
-
-        glfwSwapInterval(enabled ? 1 : 0);
     }
 
     bool Window::IsMinimized() const

@@ -2,9 +2,13 @@
 #include "Shaders/Common/ResourceData.h"
 #include "Runtime/Framework/Component/MeshRenderer.h"
 
-#include <random>
-
 namespace DSM{
+    RenderResource& RenderResource::GetInstance()
+    {
+        static RenderResource instance;
+        return instance;
+    }
+
     void RenderResource::Create(IDevice *device)
     {
         DSM_ASSERT(device != nullptr);
@@ -23,7 +27,6 @@ namespace DSM{
         GetInstance().m_TextureBindlessTable = device->CreateDescriptorTable(GetInstance().m_TextureBindlessLayout);
         
 		GetInstance().CreateSamplers(device);
-        GetInstance().CreateNoiseTexture(device);
     }
     
     void RenderResource::Destroy()
@@ -31,7 +34,6 @@ namespace DSM{
         auto& renderRes = GetInstance();
         
         renderRes.m_Device = nullptr;
-        renderRes.m_NoiseTexture = nullptr;
         renderRes.m_CommonSamplers.fill(nullptr);
         
         renderRes.m_BVH = {};
@@ -272,33 +274,5 @@ namespace DSM{
             .SetComparisonFunc(ComparisonFunc::LessOrEqual)
             .SetReductionType(SamplerReductionType::Comparison));
     }
-
-    void RenderResource::CreateNoiseTexture(IDevice* device)
-    {
-        m_NoiseTexture = device->CreateTexture(TextureDesc()
-            .SetWidth(256)
-            .SetHeight(256)
-            .SetFormat(Format::RGBA8_UNORM)
-            .SetDebugName("NoiseTex"));
-        // 获取随机值
-        std::array<uint8_t, 256 * 256 * 4> noiseData;
-        std::mt19937 gen{std::random_device{}()};
-        std::uniform_int_distribution<int> dist(0, std::numeric_limits<uint8_t>::max());
-        for (size_t i = 0; i < noiseData.size(); ++i) {
-            noiseData[i] = static_cast<uint8_t>(dist(gen));
-        }
-        auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName("SetupPass Noise Upload"));
-        cmdList->Open();
-        auto rowPitch = GetRowPitch(
-            m_NoiseTexture->GetDesc().format,
-            m_NoiseTexture->GetDesc().width);
-        cmdList->WriteTexture(m_NoiseTexture, 0, 0, noiseData.data(), rowPitch);
-        // Noise 会首先被 Compute Pass 采样；在图形队列收尾到 Common，
-        // 避免 Compute 列表从组合的 PIXEL|NON_PIXEL 状态开始转换。
-        cmdList->SetTextureState(m_NoiseTexture, AllSubresources, ResourceStates::Common);
-        cmdList->Close();
-        device->ExecuteCommandList(cmdList);
-    }
-
 
 }

@@ -24,7 +24,6 @@ cbuffer gMotionVectorConstants : register(b0)
     float4x4 gCurrMatrix;
     float4x4 gPrevViewProj;
     float4 gCurrentCameraPosition;
-    float2 gJitterDeltaUV;
 }
 Texture2D<float> gDepthTex : register(t0);
 
@@ -33,7 +32,6 @@ cbuffer gMotionVectorObjectConstants : register(b1)
 {
     int gObjIndexOrReverseZFlag;
     int gLastFrameObjIndex;
-    float2 gMotionVectorJitterDeltaUV;
 }
 StructuredBuffer<ShaderResource::MeshData> gMeshBuffer : register(t0);
 StructuredBuffer<ShaderResource::MeshData> gLastFrameMeshBuffer : register(t1);
@@ -67,7 +65,7 @@ float2 MotionVectorFullScreenPS(VaryingsFullScreen input) : SV_TARGET0
     float2 prevUV = prevPosCS.xy * 0.5f + 0.5f;
     prevUV.y = 1.0f - prevUV.y;
 
-    return input.uv - prevUV - gJitterDeltaUV;
+    return input.uv - prevUV;
 }
 
 
@@ -96,5 +94,5 @@ float2 MotionVectorPS(Varyings input) : SV_TARGET0
     currUV.y = 1.0f - currUV.y;
     prevUV.y = 1.0f - prevUV.y;
 
-    return currUV - prevUV - gMotionVectorJitterDeltaUV;
+    return currUV - prevUV;
 }

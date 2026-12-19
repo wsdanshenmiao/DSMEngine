@@ -5,7 +5,6 @@
 StructuredBuffer<ShaderResource::MeshData> gMeshBuffer : register(t0);
 StructuredBuffer<ShaderResource::MaterialData> gMaterialBuffer : register(t1);
 StructuredBuffer<ShaderResource::TileInfo> gTileInfos : register(t2);
-Texture2D<float> gSSAOTex : register(t3);
 
 ConstantBuffer<ShaderResource::PassConstants> gPassConstants : register(b0);
 
@@ -108,9 +107,8 @@ float4 LitPassPS(Varyings i) : SV_TARGET0
     uint tileIndex = tileCoord.y * dispatchWidth + tileCoord.x;
     float3 color = ShadeLighting(surface, gTileInfos[tileIndex]);
 
-    float2 uv = i.posCS.xy * gPassConstants.renderTargetSize.zw;
-    float ssao = gSSAOTex.Sample(gAnisoWrapSampler, uv).r;
-    color *= occlusion * ssao;
+    // SSAO 暂时只生成，等待间接光接入后再参与合成。
+    color *= occlusion;
     color += emissive;
 
     return float4(color, surface.alpha);

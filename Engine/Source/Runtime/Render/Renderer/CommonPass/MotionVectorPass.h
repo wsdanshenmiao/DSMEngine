@@ -119,22 +119,14 @@ namespace DSM {
             auto proj = TaaPass::GetJitteredProjection(renderer.GetCamera(), renderer.GetFrameIndex());
 
             MotionVecFullScreenConstants constants{};
-            const auto jitterUV = TaaPass::GetJitterUV(
-                renderer.GetCamera(), renderer.GetFrameIndex());
-            const auto jitterDeltaUV = m_HasPreviousJitter
-                ? jitterUV - m_PreviousJitterUV : Math::Vector2{};
             constants.prevMatrix = m_PreViewProjMatrix;
             m_PreViewProjMatrix = Math::Matrix4::Transpose(view * proj);
             constants.currMatrix = Math::Matrix4::Inverse(m_PreViewProjMatrix);
             constants.cameraPosition = Math::Vector4{renderer.GetCamera().GetPosition(), 1.f};
-            constants.jitterDeltaUV = jitterDeltaUV;
             cmdList.WriteBuffer(m_Constants, &constants, sizeof(constants));
-            m_PreviousJitterUV = jitterUV;
-            m_HasPreviousJitter = true;
 
             MotionVecObjConstants objConstants{};
             objConstants.objectIndex = renderer.GetCamera().IsReversedZ();
-            objConstants.jitterDeltaUV = jitterDeltaUV;
 
             cmdList.SetGraphicsState(GraphicsState()
                 .SetPipeline(m_MotionVecPipeline)
@@ -151,8 +143,6 @@ namespace DSM {
             m_MotionVecBindingSet = nullptr;
             m_CachedDepthTexture = nullptr;
             m_DepthBindingSetCache.clear();
-            m_PreviousJitterUV = {};
-            m_HasPreviousJitter = false;
         }
 
     private:
@@ -177,14 +167,12 @@ namespace DSM {
             Math::Matrix4 currMatrix;
             Math::Matrix4 prevMatrix;
             Math::Vector4 cameraPosition;
-            Math::Vector2 jitterDeltaUV;
         };
 
         struct MotionVecObjConstants
         {
             int objectIndex;
             int lastFrameObjectIndex;
-            Math::Vector2 jitterDeltaUV;
         };
 
         BindingLayoutHandle m_BindingLayout{};
@@ -206,8 +194,6 @@ namespace DSM {
         GraphicsPipelineHandle m_MotionVecPipeline{};
 
         Math::Matrix4 m_PreViewProjMatrix = Math::Matrix4::Identity;
-        Math::Vector2 m_PreviousJitterUV{};
-        bool m_HasPreviousJitter = false;
 
         const ISceneGeometryProvider& m_Geometry;
         RGTextureHandle m_DepthHandle{};
@@ -300,10 +286,6 @@ namespace DSM {
             constants.cameraPosition = Math::Vector4{renderer.GetCamera().GetPosition(), 1.f};
             cmdList.WriteBuffer(m_Constants, &constants, sizeof(constants));
 
-            const auto currentJitterUV = TaaPass::GetJitterUV(
-                renderer.GetCamera(), renderer.GetFrameIndex());
-            const auto currentJitterDeltaUV = m_HasPreviousJitter
-                ? currentJitterUV - m_PreviousJitterUV : Math::Vector2{};
             for (const auto& object : renderRes.GetObjectInFrustum()) {
                 if (!renderRes.GetLastFrameObjectIndex().contains(object)) {
                     continue;
@@ -317,7 +299,6 @@ namespace DSM {
                 objConstants.objectIndex = renderRes.GetObjectIndex().at(object);
                 objConstants.lastFrameObjectIndex =
                     renderRes.GetLastFrameObjectIndex().at(object);
-                objConstants.jitterDeltaUV = currentJitterDeltaUV;
 
                 auto mesh = meshRenderer->GetMesh();
                 for (size_t subMeshIndex = 0; subMeshIndex < mesh->GetSubMeshCount(); ++subMeshIndex) {
@@ -336,8 +317,6 @@ namespace DSM {
                         .SetVertexCount(mesh->GetIndexCount(subMeshIndex)));
                 }
             }
-            m_PreviousJitterUV = currentJitterUV;
-            m_HasPreviousJitter = true;
         }
 
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height)
@@ -346,8 +325,6 @@ namespace DSM {
             m_Pipeline = nullptr;
             m_BindingSet = nullptr;
             m_BindingSetCache.clear();
-            m_PreviousJitterUV = {};
-            m_HasPreviousJitter = false;
         }
 
     private:
@@ -362,7 +339,6 @@ namespace DSM {
         {
             int objectIndex;
             int lastFrameObjectIndex;
-            Math::Vector2 jitterDeltaUV;
         };
 
         struct BindingCacheEntry
@@ -427,8 +403,6 @@ namespace DSM {
         InputLayoutHandle m_InputLayout{};
         GraphicsPipelineHandle m_Pipeline{};
         Math::Matrix4 m_PreViewProjMatrix = Math::Matrix4::Identity;
-        Math::Vector2 m_PreviousJitterUV{};
-        bool m_HasPreviousJitter = false;
         bool m_ReversedZ = false;
         RGTextureHandle m_MotionVectorHandle{};
         RGTextureHandle m_DepthHandle{};

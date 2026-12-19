@@ -229,10 +229,8 @@ namespace DSM{
         device->ExecuteCommandList(cmdList);
 
         if(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable){
-            GLFWwindow* currentContext = glfwGetCurrentContext();
             ImGui::UpdatePlatformWindows();
             ImGui::RenderPlatformWindowsDefault();
-            glfwMakeContextCurrent(currentContext);
         }
     }
 

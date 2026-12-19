@@ -119,9 +119,7 @@ namespace DSM {
             bool externalOutput = false;
             TextureHandle* extractionOutput = nullptr;
             ResourceStates extractionFinalState = ResourceStates::Unknown;
-            ResourceStates firstState = ResourceStates::Unknown;
             ResourceStates currentState = ResourceStates::Unknown;
-            uint32_t version = 0; // 当前帧内的写入版本计数
         };
 
         struct BufferNode

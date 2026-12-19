@@ -3,6 +3,7 @@
 #define __DSMENGINE_H__
 
 #include <memory>
+#include "Runtime/Core/DSMEngineAPI.h"
 #include "Runtime/Core/CpuTimer.h"
 #include "Runtime/Render/Upscaler/UpscalerSettings.h"
 
@@ -27,6 +28,7 @@ namespace DSM {
     struct EngineParameters
     {
         bool enableDebugLayer = true;
+        bool enableStreamline = true;
         IMessageCallback* graphicsMessageCallback = nullptr;
         UpscalerMode upscalerMode = UpscalerMode::Taa;
     };
@@ -54,7 +56,7 @@ namespace DSM {
         void CalculateFPS();
 
     public:
-        inline static EngineGlobalContext sm_GlobalContext{};
+        inline static DSMENGINE_API EngineGlobalContext sm_GlobalContext{};
 
     protected:
         bool m_Running = true;

@@ -1,5 +1,7 @@
 #include "UpscalerContext.h"
 
+#if DSM_ENABLE_STREAMLINE
+
 #include "Runtime/Core/Macro.h"
 #include "Runtime/Graphics/CommandList.h"
 #include "Runtime/Graphics/Texture.h"
@@ -9,9 +11,12 @@
 #include <sl.h>
 #include <sl_dlss.h>
 #include <sl_pcl.h>
+#include <sl_version.h>
 
 #include <algorithm>
+#include <cctype>
 #include <format>
+#include <string_view>
 
 namespace DSM {
     namespace {
@@ -43,6 +48,40 @@ namespace DSM {
                     value.Get(row, 2), value.Get(row, 3)};
             }
             return result;
+        }
+
+        std::string NormalizeProjectId(std::string projectId)
+        {
+            const auto isSpace = [](unsigned char ch) {
+                return std::isspace(ch) != 0;
+            };
+            const auto first = std::find_if_not(projectId.begin(), projectId.end(), isSpace);
+            const auto last = std::find_if_not(projectId.rbegin(), projectId.rend(), isSpace).base();
+            if (first >= last) {
+                return {};
+            }
+
+            std::string normalized{first, last};
+            if (normalized.size() == 38 && normalized.front() == '{' && normalized.back() == '}') {
+                normalized = normalized.substr(1, 36);
+            }
+            if (normalized.size() != 36) {
+                return {};
+            }
+
+            const auto isHex = [](unsigned char ch) {
+                return std::isxdigit(ch) != 0;
+            };
+            for (size_t index = 0; index < normalized.size(); ++index) {
+                const bool expectHyphen =
+                    index == 8 || index == 13 || index == 18 || index == 23;
+                const char ch = normalized[index];
+                if ((expectHyphen && ch != '-') ||
+                    (!expectHyphen && !isHex(static_cast<unsigned char>(ch)))) {
+                    return {};
+                }
+            }
+            return normalized;
         }
 
         void LogStreamlineMessage(sl::LogType type, const char* message)
@@ -113,7 +152,17 @@ namespace DSM {
 
         m_Impl->callback = callback;
         m_Impl->applicationId = applicationId;
-        m_Impl->projectId = projectId;
+        m_Impl->projectId = NormalizeProjectId(projectId);
+        if (!projectId.empty() && m_Impl->projectId.empty()) {
+            DSM_CORE_WARN(
+                "Streamline projectId 格式无效，将按未配置处理：{}",
+                projectId);
+        }
+        if (applicationId == 0 && m_Impl->projectId.empty()) {
+            DSM_CORE_WARN(
+                "Streamline applicationId=0 且没有有效 projectId，"
+                "NGX DLSS Feature 可能无法通过支持检查");
+        }
         m_Impl->engineVersion = engineVersion;
 
         sl::Feature features[] = {
@@ -142,8 +191,15 @@ namespace DSM {
 
         m_Impl->initialized = true;
         m_Impl->lastError.clear();
-        DSM_CORE_INFO("Streamline SDK 2.14.16 初始化成功，applicationId={}",
-            applicationId);
+        DSM_CORE_INFO(
+            "Streamline SDK {}.{}.{} 初始化成功，applicationId={}，"
+            "engine=Custom，engineVersion={}，projectId={}",
+            SL_VERSION_MAJOR,
+            SL_VERSION_MINOR,
+            SL_VERSION_PATCH,
+            applicationId,
+            m_Impl->engineVersion,
+            m_Impl->projectId.empty() ? "<none>" : m_Impl->projectId);
         return true;
     }
 
@@ -485,3 +541,99 @@ namespace DSM {
         }
     }
 }
+
+#else
+
+#include <algorithm>
+#include <string>
+
+namespace DSM {
+    struct UpscalerContext::Impl
+    {
+        std::string lastError = "Streamline support is disabled in this build";
+    };
+
+    UpscalerContext& UpscalerContext::Get()
+    {
+        static UpscalerContext context{};
+        return context;
+    }
+
+    UpscalerContext::UpscalerContext()
+        : m_Impl(std::make_unique<Impl>())
+    {
+    }
+
+    UpscalerContext::~UpscalerContext() = default;
+
+    bool UpscalerContext::Initialize(
+        uint32_t,
+        const std::string&,
+        const std::string&,
+        bool,
+        IMessageCallback*)
+    {
+        return false;
+    }
+
+    void UpscalerContext::Shutdown()
+    {
+    }
+
+    bool UpscalerContext::BeginFrame(uint32_t)
+    {
+        return false;
+    }
+
+    bool UpscalerContext::SetDevice(void*)
+    {
+        return false;
+    }
+
+    bool UpscalerContext::UpgradeInterface(void**)
+    {
+        return false;
+    }
+
+    bool UpscalerContext::IsInitialized() const noexcept
+    {
+        return false;
+    }
+
+    bool UpscalerContext::IsDlssSupported() const noexcept
+    {
+        return false;
+    }
+
+    const std::string& UpscalerContext::GetLastError() const noexcept
+    {
+        return m_Impl->lastError;
+    }
+
+    bool UpscalerContext::GetRenderExtent(
+        UpscalerMode mode,
+        uint32_t outputWidth,
+        uint32_t outputHeight,
+        RenderExtent& extent)
+    {
+        extent = {
+            std::max(outputWidth, 1u),
+            std::max(outputHeight, 1u)};
+        return mode == UpscalerMode::Taa;
+    }
+
+    bool UpscalerContext::Evaluate(const UpscalerEvaluateDesc&)
+    {
+        return false;
+    }
+
+    void UpscalerContext::ResetHistory()
+    {
+    }
+
+    void UpscalerContext::ReleaseResources()
+    {
+    }
+}
+
+#endif

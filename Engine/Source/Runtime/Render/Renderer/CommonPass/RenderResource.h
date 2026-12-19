@@ -8,6 +8,7 @@
 #include "Shaders/Common/ResourceData.h"
 #include "Runtime/Framework/Scene.h"
 #include "Runtime/Math/Collision/BVH.h"
+#include "Runtime/Core/DSMEngineAPI.h"
 #include "Runtime/Utils/Singleton.h"
 #include "Runtime/Utils/LinearAllocator.h"
 
@@ -37,6 +38,7 @@ namespace DSM {
     class RenderResource : public Singleton<RenderResource>
     {
     public:
+        static DSMENGINE_API RenderResource& GetInstance();
         static void Create(IDevice* device);
         static void Destroy();
 
@@ -52,8 +54,6 @@ namespace DSM {
         inline BufferHandle& GetMeshBuffer() noexcept { return m_MeshBuffer; }
         inline BufferHandle& GetLastFrameMeshBuffer() noexcept { return m_LastFrameMeshBuffer; }
         inline BufferHandle& GetMaterialBuffer() noexcept { return m_MaterialBuffer; }
-
-        inline TextureHandle& GetNoiseTexture() noexcept { return m_NoiseTexture; }
 
         inline BindingLayoutHandle& GetTextureBindlessLayout() noexcept { return m_TextureBindlessLayout; }
         inline DescriptorTableHandle& GetTextureBindlessTable() noexcept { return m_TextureBindlessTable; }
@@ -77,12 +77,10 @@ namespace DSM {
 
     private:
         void CreateSamplers(IDevice* device);
-        void CreateNoiseTexture(IDevice* device);
 
     private:
         IDevice* m_Device = nullptr;
 
-        TextureHandle m_NoiseTexture{};
         std::array<SamplerHandle, (size_t)SamplerSlot::Count> m_CommonSamplers;
 
         // BVH 树，包含场景中所有的 MeshRenderer 组件对应的物体

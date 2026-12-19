@@ -269,8 +269,10 @@ int main()
         frame.camera = &renderer.GetCamera();
         frame.deltaTime = 1.0f / 60.0f;
         frame.frameIndex = 1;
-        frame.viewportWidth = 64;
-        frame.viewportHeight = 64;
+        frame.renderWidth = 64;
+        frame.renderHeight = 64;
+        frame.outputWidth = 64;
+        frame.outputHeight = 64;
         graph.NewFrame(device, frame);
 
         const auto color = graph.CreateTexture({

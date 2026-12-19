@@ -19,7 +19,13 @@
 
 项目实现计划见：
 
-- `Docs/ExecPlans/Active/2026-12-11-GaussianSplattingProject.md`
+- `Docs/ExecPlans/Completed/2026-12-11-GaussianSplattingProject.md`
+
+当前 DSMEngine 实现入口：
+
+- `Projects/GaussianSplatting/README.md`
+- `Projects/GaussianSplatting/Source/GaussianSplatting/`
+- `Projects/GaussianSplatting/Shaders/GaussianSplatting/`
 
 ## 推荐阅读顺序
 

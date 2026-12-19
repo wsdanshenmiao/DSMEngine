@@ -9,14 +9,16 @@
 #include "TaaPass.h"
 
 namespace DSM {
+    static_assert(sizeof(ShaderResource::SSAOConstants) == 160);
+    static_assert(sizeof(ShaderResource::SSAOBlurConstants) == 96);
+
     struct SSAOSettings
     {
-        uint32_t sampleCount = 14;
+        uint32_t sampleCount = 16;
         float occlusionRadius = 0.4f;
-        float occlusionThreshold = 0.05f;
-        float fadeEnd = 2; // SSAO 衰减结束距离
-        uint32_t contrast = 2; // SSAO 的对比度
-        uint32_t blurRadius = 5; // 模糊半径
+        float depthBias = 0.02f;
+        uint32_t contrast = 1; // 调试阶段先显示原始 AO
+        uint32_t blurRadius = 3; // 模糊半径
         uint32_t blurCount = 1; // 模糊次数
         bool enable = true;
     };
@@ -29,39 +31,25 @@ namespace DSM {
         {
             auto device = renderer.GetDevice();
 
-            m_SSAOConstants = device->CreateBuffer(BufferDesc()
-                .SetByteSize(sizeof(ShaderResource::SSAOConstants))
-                .SetIsConstantBuffer(true)
-                .SetIsVolatile(true)
-                .SetDebugName("SSAO Constants"));
-            m_BlurConstants = device->CreateBuffer(BufferDesc()
-                .SetByteSize(sizeof(ShaderResource::SSAOBlurConstants))
-                .SetIsConstantBuffer(true)
-                .SetIsVolatile(true)
-                .SetDebugName("SSAO Blur Constants"));
-            m_BlurWeights = device->CreateBuffer(BufferDesc()
-                .SetByteSize(sizeof(float) * (sm_MaxBlurRadius * 2 + 1))
-                .SetStructStride(sizeof(float))
-                .SetDebugName("SSAO Blur Weights"));
-
-            auto bindingLayoutDesc = BindingLayoutDesc()
+            // SSAO 主 Pass 使用点采样读取半分辨率中心输入和屏幕空间遮挡。
+            m_SSAOBindingLayout = device->CreateBindingLayout(BindingLayoutDesc()
                 .SetVisibility(ShaderType::Compute)
                 .AddItem(BindingLayoutItem::VolatileConstantBuffer(0))
                 .AddItem(BindingLayoutItem::Texture_UAV(0))
                 .AddItem(BindingLayoutItem::Texture_SRV(0))
                 .AddItem(BindingLayoutItem::Texture_SRV(1))
-                .AddItem(BindingLayoutItem::Texture_SRV(2));
+                .AddItem(BindingLayoutItem::Sampler(uint32_t(SamplerSlot::PointClamp))));
 
-            // SSAO 的绑定布局
-            m_SSAOBindingLayout = device->CreateBindingLayout(BindingLayoutDesc(bindingLayoutDesc)
-                .AddItem(BindingLayoutItem::Sampler(uint32_t(SamplerSlot::PointWrap)))  // 采样噪声
-                .AddItem(BindingLayoutItem::Sampler(uint32_t(SamplerSlot::LinearBorder)))); // 采样深度及法线
-
-            // 对 SSAO 进行滤波的绑定布局
-            m_BlurBindingLayout = device->CreateBindingLayout(BindingLayoutDesc(bindingLayoutDesc)
+            // 模糊读取 AO、法线和全分辨率深度。
+            m_BlurBindingLayout = device->CreateBindingLayout(BindingLayoutDesc()
+                .SetVisibility(ShaderType::Compute)
+                .AddItem(BindingLayoutItem::VolatileConstantBuffer(0))
+                .AddItem(BindingLayoutItem::Texture_UAV(0))
+                .AddItem(BindingLayoutItem::Texture_SRV(0))
+                .AddItem(BindingLayoutItem::Texture_SRV(1))
+                .AddItem(BindingLayoutItem::Texture_SRV(2))
                 .AddItem(BindingLayoutItem::StructuredBuffer_SRV(3))
-                .AddItem(BindingLayoutItem::Sampler(uint32_t(SamplerSlot::PointBorder)))
-            );
+                .AddItem(BindingLayoutItem::Sampler(uint32_t(SamplerSlot::PointBorder))));
 
 
             auto cs = renderer.GetShaderCache().GetOrThrow(ShaderCompileDesc()
@@ -119,19 +107,38 @@ namespace DSM {
                 RGResourceKind::Transient,
                 ResourceStates::UnorderedAccess,
                 ResourceStates::Unknown });
-            m_NoiseHandle = builder.ImportTexture(
-                RenderResource::GetInstance().GetNoiseTexture(),
-                "SSAO.Noise",
-                ResourceStates::Common,
-                ResourceStates::Common);
+            m_SSAOConstants = builder.GetPersistentBuffer(
+                "SSAO.Constants",
+                BufferDesc()
+                    .SetByteSize(sizeof(ShaderResource::SSAOConstants))
+                    .SetIsConstantBuffer(true)
+                    .SetIsVolatile(true)
+                    .SetInitialState(ResourceStates::ShaderResource)
+                    .SetDebugName("FrameGraph.SSAO.Constants"));
+            m_BlurConstants = builder.GetPersistentBuffer(
+                "SSAO.BlurConstants",
+                BufferDesc()
+                    .SetByteSize(sizeof(ShaderResource::SSAOBlurConstants))
+                    .SetIsConstantBuffer(true)
+                    .SetIsVolatile(true)
+                    .SetInitialState(ResourceStates::ShaderResource)
+                    .SetDebugName("FrameGraph.SSAO.BlurConstants"));
+            m_BlurWeights = builder.GetPersistentBuffer(
+                "SSAO.BlurWeights",
+                BufferDesc()
+                    .SetByteSize(sizeof(float) * (sm_MaxBlurRadius * 2 + 1))
+                    .SetStructStride(sizeof(float))
+                    .SetDebugName("FrameGraph.SSAO.BlurWeights"));
 
             builder.Write(m_SSAOHandle, ResourceStates::UnorderedAccess);
             builder.Write(m_SSAOTempHandle, ResourceStates::UnorderedAccess);
+            builder.Write(m_SSAOConstants, ResourceStates::ShaderResource);
+            builder.Write(m_BlurConstants, ResourceStates::ShaderResource);
+            builder.Write(m_BlurWeights, ResourceStates::ShaderResource);
             // Compute 队列使用 Common 作为只读状态，避免 PIXEL/NON_PIXEL
             // 组合状态在 D3D12 Compute 列表中被过滤后与跟踪状态分叉。
             builder.Read(m_NormalHandle, ResourceStates::Common);
             builder.Read(m_DepthHandle, ResourceStates::Common);
-            builder.Read(m_NoiseHandle, ResourceStates::Common);
         }
 
         RGTextureHandle GetSSAOHandle() const noexcept { return m_SSAOHandle; }
@@ -145,10 +152,13 @@ namespace DSM {
             auto tempTexture = ctx.GetTexture(m_SSAOTempHandle);
             auto normalTexture = ctx.GetTexture(m_NormalHandle);
             auto depthTexture = ctx.GetTexture(m_DepthHandle);
-            auto noiseTexture = ctx.GetTexture(m_NoiseHandle);
+            auto ssaoConstantsBuffer = ctx.GetBuffer(m_SSAOConstants);
+            auto blurConstantsBuffer = ctx.GetBuffer(m_BlurConstants);
+            auto blurWeightsBuffer = ctx.GetBuffer(m_BlurWeights);
             if (ssaoTexture == nullptr || tempTexture == nullptr
                 || normalTexture == nullptr || depthTexture == nullptr
-                || noiseTexture == nullptr) {
+                || ssaoConstantsBuffer == nullptr
+                || blurConstantsBuffer == nullptr || blurWeightsBuffer == nullptr) {
                 return;
             }
             EnsureBindings(
@@ -157,19 +167,21 @@ namespace DSM {
                 tempTexture,
                 normalTexture,
                 depthTexture,
-                noiseTexture);
+                ssaoConstantsBuffer,
+                blurConstantsBuffer,
+                blurWeightsBuffer);
 
             if(sm_Settings.enable){
                 ShaderResource::SSAOConstants ssaoConstants{};
                 ssaoConstants.proj = Math::Matrix4::Transpose(
                     TaaPass::GetJitteredProjection(renderer.GetCamera(), renderer.GetFrameIndex()));
                 ssaoConstants.projInv = Math::Matrix4::Inverse(ssaoConstants.proj);
-                ssaoConstants.sampleCount = std::min(sm_Settings.sampleCount, 14u);
+                ssaoConstants.sampleCount = float(std::min(sm_Settings.sampleCount, sm_MaxSampleCount));
                 ssaoConstants.occlusionRadius = sm_Settings.occlusionRadius;
-                ssaoConstants.ssaoThreshold = sm_Settings.occlusionThreshold;
-                ssaoConstants.fadeEnd = sm_Settings.fadeEnd;
+                ssaoConstants.depthBias = sm_Settings.depthBias;
                 ssaoConstants.contrast = sm_Settings.contrast;
-                cmdList.WriteBuffer(m_SSAOConstants, &ssaoConstants, sizeof(ssaoConstants));
+                ssaoConstants.isReversedZ = renderer.GetCamera().IsReversedZ() ? 1u : 0u;
+                cmdList.WriteBuffer(ssaoConstantsBuffer, &ssaoConstants, sizeof(ssaoConstants));
 
                 // SSAO 的 UnorderedAccess 状态由 graph 按 Setup 声明在其录制前 Require
                 cmdList.SetComputeState(ComputeState()
@@ -179,10 +191,16 @@ namespace DSM {
                 auto groupY = Math::DivideByMultiple(ssaoTexture->GetDesc().height, 16u);
                 cmdList.Dispatch(groupX, groupY, 1);
 
-                BlurSSAO(renderer, &cmdList, ssaoTexture, tempTexture);
+                BlurSSAO(
+                    renderer,
+                    &cmdList,
+                    ssaoTexture,
+                    tempTexture,
+                    blurConstantsBuffer,
+                    blurWeightsBuffer);
             }
             else if(m_PreEnable){
-                cmdList.ClearTextureFloat(ssaoTexture, AllSubresources, Color{1,1,1,1});
+                cmdList.ClearTextureFloat(ssaoTexture, AllSubresources, Color{1,0,0,0});
             }
             m_PreEnable = sm_Settings.enable;
             cmdList.SetEnableAutomaticBarriers(true);
@@ -196,6 +214,7 @@ namespace DSM {
             m_BlurToSSAOBindingSet = nullptr;
             m_BlurToTmpBindingSet = nullptr;
             m_BindingSetCache.clear();
+            m_PreBlurWeightsBuffer = nullptr;
         }
 
     private:
@@ -205,7 +224,9 @@ namespace DSM {
             ITexture* temp,
             ITexture* normal,
             ITexture* depth,
-            ITexture* noise)
+            IBuffer* ssaoConstants,
+            IBuffer* blurConstants,
+            IBuffer* blurWeights)
         {
             auto& renderRes = RenderResource::GetInstance();
             // SSAO 输入来自多帧瞬态池，按实际物理资源组合缓存三组 BindingSet。
@@ -217,7 +238,9 @@ namespace DSM {
                         && entry.ssaoTemp == temp
                         && entry.normal == normal
                         && entry.depth == depth
-                        && entry.noise == noise;
+                        && entry.ssaoConstants == ssaoConstants
+                        && entry.blurConstants == blurConstants
+                        && entry.blurWeights == blurWeights;
                 });
             if (cached != m_BindingSetCache.end()) {
                 m_SSAOBindingSet = cached->ssaoBindingSet;
@@ -230,17 +253,15 @@ namespace DSM {
                 .AddItem(BindingSetItem::Texture_UAV(0, ssao))
                 .AddItem(BindingSetItem::Texture_SRV(0, normal))
                 .AddItem(BindingSetItem::Texture_SRV(1, depth))
-                .AddItem(BindingSetItem::Texture_SRV(2, noise))
-                .AddItem(BindingSetItem::Sampler(size_t(SamplerSlot::PointWrap), renderRes.GetCommonSampler(SamplerSlot::PointWrap)))
-                .AddItem(BindingSetItem::Sampler(size_t(SamplerSlot::LinearBorder), renderRes.GetCommonSampler(SamplerSlot::LinearBorder)))
-                .AddItem(BindingSetItem::ConstantBuffer(0, m_SSAOConstants)),
+                .AddItem(BindingSetItem::Sampler(size_t(SamplerSlot::PointClamp), renderRes.GetCommonSampler(SamplerSlot::PointClamp)))
+                .AddItem(BindingSetItem::ConstantBuffer(0, ssaoConstants)),
                 m_SSAOBindingLayout);
 
             auto blurBindingSetDesc = BindingSetDesc()
-                .AddItem(BindingSetItem::ConstantBuffer(0, m_BlurConstants))
+                .AddItem(BindingSetItem::ConstantBuffer(0, blurConstants))
                 .AddItem(BindingSetItem::Texture_SRV(1, normal))
                 .AddItem(BindingSetItem::Texture_SRV(2, depth))
-                .AddItem(BindingSetItem::StructuredBuffer_SRV(3, m_BlurWeights))
+                .AddItem(BindingSetItem::StructuredBuffer_SRV(3, blurWeights))
                 .AddItem(BindingSetItem::Sampler(size_t(SamplerSlot::PointBorder), renderRes.GetCommonSampler(SamplerSlot::PointBorder)));
             auto blurToSSAOBindingSet = device->CreateBindingSet(BindingSetDesc(blurBindingSetDesc)
                 .AddItem(BindingSetItem::Texture_UAV(0, ssao))
@@ -259,7 +280,9 @@ namespace DSM {
                 temp,
                 normal,
                 depth,
-                noise,
+                ssaoConstants,
+                blurConstants,
+                blurWeights,
                 ssaoBindingSet,
                 blurToSSAOBindingSet,
                 blurToTmpBindingSet });
@@ -269,25 +292,40 @@ namespace DSM {
             GraphicsRenderer& renderer,
             ICommandList* cmdList,
             ITexture* ssao,
-            ITexture* temp)
+            ITexture* temp,
+            IBuffer* blurConstantsBuffer,
+            IBuffer* blurWeightsBuffer)
         {
             if(sm_Settings.blurRadius < 1) 
                 return;
 
-            if(sm_Settings.blurRadius != m_PreBlurRadius){
+            if(sm_Settings.blurRadius != m_PreBlurRadius
+                || m_PreBlurWeightsBuffer != blurWeightsBuffer){
                 sm_Settings.blurRadius = std::min(sm_Settings.blurRadius, sm_MaxBlurRadius);
                 std::vector<float> weights = CalculGaussWeights(sm_Settings.blurRadius);
-                cmdList->WriteBuffer(m_BlurWeights, weights.data(), sizeof(float) * weights.size());
+                cmdList->SetEnableAutomaticBarriers(true);
+                cmdList->WriteBuffer(
+                    blurWeightsBuffer,
+                    weights.data(),
+                    sizeof(float) * weights.size());
+                cmdList->SetBufferState(blurWeightsBuffer, ResourceStates::ShaderResource);
+                cmdList->SetEnableAutomaticBarriers(false);
                 m_PreBlurRadius = sm_Settings.blurRadius;
+                m_PreBlurWeightsBuffer = blurWeightsBuffer;
             }
 
             ShaderResource::SSAOBlurConstants blurConstants{};
             blurConstants.proj = Math::Matrix4::Transpose(
                 TaaPass::GetJitteredProjection(renderer.GetCamera(), renderer.GetFrameIndex()));
-            blurConstants.blurRadius = sm_Settings.blurRadius;
+            blurConstants.blurRadius = float(sm_Settings.blurRadius);
+            blurConstants.depthSigma = std::max(
+                sm_Settings.depthBias, sm_Settings.occlusionRadius * 0.25f);
+            blurConstants.normalPower = 8.0f;
+            blurConstants.isReversedZ = renderer.GetCamera().IsReversedZ() ? 1u : 0u;
+            blurConstants.depthBias = sm_Settings.depthBias;
             for(int i = 0; i < sm_Settings.blurCount; ++i){
-                blurConstants.isHorizontal = true;
-                cmdList->WriteBuffer(m_BlurConstants, &blurConstants, sizeof(blurConstants));
+                blurConstants.isHorizontal = 1u;
+                cmdList->WriteBuffer(blurConstantsBuffer, &blurConstants, sizeof(blurConstants));
                 
                 cmdList->SetTextureState(ssao, AllSubresources, ResourceStates::Common);
                 cmdList->SetTextureState(temp, AllSubresources, ResourceStates::UnorderedAccess);
@@ -297,8 +335,8 @@ namespace DSM {
                 uint32_t groupX = Math::Align(temp->GetDesc().width, sm_ThreadSize) / sm_ThreadSize;
                 cmdList->Dispatch(groupX, temp->GetDesc().height, 1);
 
-                blurConstants.isHorizontal = false;
-                cmdList->WriteBuffer(m_BlurConstants, &blurConstants, sizeof(blurConstants));
+                blurConstants.isHorizontal = 0u;
+                cmdList->WriteBuffer(blurConstantsBuffer, &blurConstants, sizeof(blurConstants));
                 cmdList->SetTextureState(temp, AllSubresources, ResourceStates::Common);
                 cmdList->SetTextureState(ssao, AllSubresources, ResourceStates::UnorderedAccess);
                 cmdList->SetComputeState(ComputeState()
@@ -337,6 +375,7 @@ namespace DSM {
 
 
     public:
+        inline static constexpr uint32_t sm_MaxSampleCount = 16;
         inline static constexpr uint32_t sm_MaxBlurRadius = 5;
         inline static SSAOSettings sm_Settings{};
         inline static TimerQueryHandle sm_TimerQuery{};
@@ -344,9 +383,9 @@ namespace DSM {
     private:
         inline static constexpr uint32_t sm_ThreadSize = 256;
 
-        BufferHandle m_SSAOConstants;
-        BufferHandle m_BlurConstants;
-        BufferHandle m_BlurWeights;
+        RGBufferHandle m_SSAOConstants{};
+        RGBufferHandle m_BlurConstants{};
+        RGBufferHandle m_BlurWeights{};
 
         BindingLayoutHandle m_SSAOBindingLayout;
         BindingLayoutHandle m_BlurBindingLayout;
@@ -360,13 +399,13 @@ namespace DSM {
 
         bool m_PreEnable = true;
         uint32_t m_PreBlurRadius = 0;
+        IBuffer* m_PreBlurWeightsBuffer = nullptr;
 
         const ISceneGeometryProvider& m_Geometry;
         RGTextureHandle m_SSAOHandle{};
         RGTextureHandle m_SSAOTempHandle{};
         RGTextureHandle m_NormalHandle{};
         RGTextureHandle m_DepthHandle{};
-        RGTextureHandle m_NoiseHandle{};
 
         struct BindingCacheEntry
         {
@@ -374,7 +413,9 @@ namespace DSM {
             ITexture* ssaoTemp = nullptr;
             ITexture* normal = nullptr;
             ITexture* depth = nullptr;
-            ITexture* noise = nullptr;
+            IBuffer* ssaoConstants = nullptr;
+            IBuffer* blurConstants = nullptr;
+            IBuffer* blurWeights = nullptr;
             BindingSetHandle ssaoBindingSet{};
             BindingSetHandle blurToSSAOBindingSet{};
             BindingSetHandle blurToTmpBindingSet{};

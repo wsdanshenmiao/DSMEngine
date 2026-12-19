@@ -650,6 +650,70 @@ namespace DSM {
     };
     ENABLE_ENUM_BIT_OPERATOR(ResourceStates)
 
+    // 这些状态映射到互斥的 D3D12 写入/拷贝状态，不能与其它状态组合。
+    inline constexpr ResourceStates c_ExclusiveResourceStates =
+        ResourceStates::UnorderedAccess
+        | ResourceStates::RenderTarget
+        | ResourceStates::DepthWrite
+        | ResourceStates::StreamOut
+        | ResourceStates::CopyDest
+        | ResourceStates::ResolveDest
+        | ResourceStates::AccelStructWrite
+        | ResourceStates::AccelStructBuildBlas
+        | ResourceStates::OpacityMicromapWrite
+        | ResourceStates::ConvertCoopVecMatrixOutput;
+
+    // 传统 D3D12 ResourceBarrier 允许组合的只读状态集合。
+    inline constexpr ResourceStates c_ReadOnlyResourceStates =
+        ResourceStates::ConstantBuffer
+        | ResourceStates::VertexBuffer
+        | ResourceStates::IndexBuffer
+        | ResourceStates::IndirectArgument
+        | ResourceStates::ShaderResource
+        | ResourceStates::DepthRead
+        | ResourceStates::CopySource
+        | ResourceStates::ResolveSource
+        | ResourceStates::AccelStructRead
+        | ResourceStates::AccelStructBuildInput
+        | ResourceStates::ShadingRateSurface
+        | ResourceStates::OpacityMicromapBuildInput
+        | ResourceStates::ConvertCoopVecMatrixInput;
+
+    constexpr bool IsValidResourceState(ResourceStates state) noexcept
+    {
+        if (state == ResourceStates::Unknown) {
+            return false;
+        }
+        if (state == ResourceStates::Common || state == ResourceStates::Present) {
+            return true;
+        }
+
+        const uint32_t bits = static_cast<uint32_t>(state);
+        const uint32_t exclusiveMask = static_cast<uint32_t>(c_ExclusiveResourceStates);
+        const uint32_t readOnlyMask = static_cast<uint32_t>(c_ReadOnlyResourceStates);
+        const uint32_t specialMask = static_cast<uint32_t>(ResourceStates::Common)
+            | static_cast<uint32_t>(ResourceStates::Present);
+        if ((bits & specialMask) != 0) {
+            return false;
+        }
+
+        const uint32_t exclusiveBits = bits & exclusiveMask;
+        if (exclusiveBits != 0) {
+            return (bits & ~exclusiveMask) == 0
+                && (exclusiveBits & (exclusiveBits - 1)) == 0;
+        }
+        return (bits & ~readOnlyMask) == 0;
+    }
+
+    constexpr bool CanCombineResourceStates(
+        ResourceStates a,
+        ResourceStates b) noexcept
+    {
+        return IsValidResourceState(a)
+            && IsValidResourceState(b)
+            && IsValidResourceState(a | b);
+    }
+
     // Flags for resources that need to be shared with other graphics APIs or other GPU devices.
     enum class SharedResourceFlags : uint32_t
     {

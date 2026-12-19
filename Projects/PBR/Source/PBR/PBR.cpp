@@ -308,6 +308,7 @@ int main(int argc, char** argv)
     bool lowShadows = false;
     bool rgCullingTest = false;
     bool validateRuntime = false;
+    bool enableStreamline = true;
     std::filesystem::path sceneSpecPath{};
     std::string scenePathOverride{};
     UpscalerMode upscalerMode = UpscalerMode::Taa;
@@ -362,6 +363,9 @@ int main(int argc, char** argv)
         else if (argument == "--validate-runtime") {
             validateRuntime = true;
         }
+        else if (argument == "--no-streamline") {
+            enableStreamline = false;
+        }
         else if (argument.starts_with("--upscaler=")) {
             const auto parsed = ParseUpscalerMode(
                 argument.substr(std::string_view{"--upscaler="}.size()));
@@ -390,6 +394,10 @@ int main(int argc, char** argv)
     }
     if (debugCallbackProbe && !debugLayer) {
         std::fprintf(stderr, "--debug-callback-probe 需要同时启用 --debug-layer\n");
+        return 2;
+    }
+    if (!enableStreamline && upscalerMode != UpscalerMode::Taa) {
+        std::fprintf(stderr, "--no-streamline 只能与 --upscaler=taa 一起使用\n");
         return 2;
     }
     if (disableTaa) {
@@ -421,6 +429,7 @@ int main(int argc, char** argv)
     DSMEngine engine;
     EngineParameters params{};
     params.enableDebugLayer = debugLayer;
+    params.enableStreamline = enableStreamline;
     params.upscalerMode = upscalerMode;
     if (!engine.StartEngine(params)) {
         return 1;

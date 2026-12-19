@@ -67,18 +67,25 @@ namespace ShaderResource{
         float4x4 projInv;
         float sampleCount;
         float occlusionRadius;
-        float ssaoThreshold;
-        float fadeEnd;
+        float depthBias;
         uint contrast;
-        float pad[3];
+        uint isReversedZ;
+        float pad0;
+        float pad1;
+        float pad2;
     };
 
     struct SSAOBlurConstants
     {
         float4x4 proj;
         float blurRadius;
-        bool isHorizontal;
-        float pad[2];
+        float depthSigma;
+        float normalPower;
+        uint isHorizontal;
+        uint isReversedZ;
+        float depthBias;
+        float pad1;
+        float pad2;
     };
 
     struct LightData

@@ -2,6 +2,7 @@
 #ifndef __POSTEFFECTMANAGER_H__
 #define __POSTEFFECTMANAGER_H__
 
+#include "Runtime/Core/DSMEngineAPI.h"
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
 
 namespace DSM {
@@ -34,7 +35,7 @@ namespace DSM {
         CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Graphics; }
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height);
 
-        inline static bool sm_Enable = true;
+        inline static DSMENGINE_API bool sm_Enable = true;
         
     private:
         std::vector<std::unique_ptr<IPostEffect>> m_PostEffects;

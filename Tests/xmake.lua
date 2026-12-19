@@ -5,6 +5,10 @@
         add_includedirs(path.join(os.projectdir(), "Engine", "Source"), {public = true})
         add_includedirs(path.join(os.projectdir(), "Engine"), {public = true})
         add_files("VirtualFileSystem/VirtualFileSystemTests.cpp")
+        stage_runtime_dependencies(
+            target,
+            {"EngineThirdParty", "DSMEngine"},
+            has_config("dsm_streamline") and streamline_runtime_files() or {})
     target_end()
 
     target("TemporalAATests")
@@ -14,6 +18,10 @@
         add_includedirs(path.join(os.projectdir(), "Engine", "Source"))
         add_includedirs(path.join(os.projectdir(), "Engine"))
         add_files("TemporalAA/TemporalAATests.cpp")
+        stage_runtime_dependencies(
+            target,
+            {"EngineThirdParty", "DSMEngine"},
+            has_config("dsm_streamline") and streamline_runtime_files() or {})
     target_end()
 
     target("SceneBoundsTests")
@@ -24,6 +32,10 @@
         add_includedirs(path.join(os.projectdir(), "Engine", "Source"))
         add_includedirs(path.join(os.projectdir(), "Engine"))
         add_files("SceneBounds/SceneBoundsTests.cpp")
+        stage_runtime_dependencies(
+            target,
+            {"EngineThirdParty", "DSMEngine"},
+            has_config("dsm_streamline") and streamline_runtime_files() or {})
     target_end()
 
     target("ShaderCacheTests")
@@ -33,6 +45,10 @@
         add_includedirs(path.join(os.projectdir(), "Engine", "Source"))
         add_includedirs(path.join(os.projectdir(), "Engine"))
         add_files("ShaderCache/ShaderCacheTests.cpp")
+        stage_runtime_dependencies(
+            target,
+            {"EngineThirdParty", "DSMEngine"},
+            has_config("dsm_streamline") and streamline_runtime_files() or {})
     target_end()
 
     target("RenderGraphCompilerTests")
@@ -42,6 +58,10 @@
         add_includedirs(path.join(os.projectdir(), "Engine", "Source"))
         add_includedirs(path.join(os.projectdir(), "Engine"))
         add_files("RenderGraph/RenderGraphCompilerTests.cpp")
+        stage_runtime_dependencies(
+            target,
+            {"EngineThirdParty", "DSMEngine"},
+            has_config("dsm_streamline") and streamline_runtime_files() or {})
     target_end()
 
     target("RenderGraphTests")
@@ -51,4 +71,8 @@
         add_includedirs(path.join(os.projectdir(), "Engine", "Source"))
         add_includedirs(path.join(os.projectdir(), "Engine"))
         add_files("RenderGraph/RenderGraphTests.cpp")
+        stage_runtime_dependencies(
+            target,
+            {"EngineThirdParty", "DSMEngine"},
+            has_config("dsm_streamline") and streamline_runtime_files() or {})
     target_end()

@@ -9,7 +9,9 @@
         "vsync": true
     },
     "streamline": {
+        // 0 仅用于本地开发；正式发布时替换为 NVIDIA 分配的应用 ID。
         "applicationId": 0,
+        // applicationId=0 时依赖此开发期项目标识匹配；正式项目应覆盖为专用 GUID。
         "projectId": "5d6f7de4-2c95-4f67-9da5-cf6f3c8b1a71",
         "engineVersion": "0.1.0"
     }

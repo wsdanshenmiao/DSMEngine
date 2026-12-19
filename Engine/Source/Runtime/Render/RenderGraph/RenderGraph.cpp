@@ -211,8 +211,8 @@ namespace DSM {
             entry.resource.initialState = desc.initialState;
             entry.physical = m_Device != nullptr ? m_Device->CreateBuffer(desc) : BufferHandle{};
         }
-        const uint32_t id = AddBufferNode(entry.resource, entry.physical);
-        return { id };
+        
+        return { AddBufferNode(entry.resource, entry.physical) };
     }
 
     void RenderGraph::AddPass(
@@ -307,7 +307,6 @@ namespace DSM {
             texture.externalOutput = false;
             texture.extractionOutput = nullptr;
             texture.extractionFinalState = ResourceStates::Unknown;
-            texture.firstState = ResourceStates::Unknown;
             texture.currentState = texture.resource.kind == RGResourceKind::Imported
                 ? texture.resource.initialState
                 : ResourceStates::Unknown;
@@ -332,6 +331,7 @@ namespace DSM {
                 }
             }
         }
+
         for (auto& buffer : m_Buffers) {
             buffer.producer = -1;
             buffer.externalOutput = false;
@@ -348,6 +348,7 @@ namespace DSM {
 
         for (uint32_t passIndex = 0; passIndex < static_cast<uint32_t>(m_Passes.size()); ++passIndex) {
             auto& pass = m_Passes[passIndex];
+            // 直接添加显式的依赖
             for (const uint32_t dependency : pass.declaration.explicitDependencies) {
                 AddProducer(pass, static_cast<int>(dependency));
             }
@@ -356,6 +357,7 @@ namespace DSM {
                 if (!access.handle.Valid() || access.handle.id >= m_Textures.size()) {
                     continue;
                 }
+                
                 auto& texture = m_Textures[access.handle.id];
                 if (IsRGAccessRead(access.type) && !IsRGAccessWrite(access.type)
                     && texture.producer < 0
@@ -372,7 +374,6 @@ namespace DSM {
                 }
                 if (IsRGAccessWrite(access.type)) {
                     texture.producer = static_cast<int>(passIndex);
-                    ++texture.version;
                 }
             }
 
@@ -408,28 +409,32 @@ namespace DSM {
                 || HasFlags(pass.declaration.flags, RGPassFlags::ExternalOutput)
                 || pass.declaration.externalOutput
                 || pass.externalOutput;
-            for (const auto& access : pass.declaration.textureAccesses) {
-                if (!IsRGAccessWrite(access.type) || !access.handle.Valid()
-                    || access.handle.id >= m_Textures.size()) {
-                    continue;
+
+            if(!root){
+                for (const auto& access : pass.declaration.textureAccesses) {
+                    if (!IsRGAccessWrite(access.type) || !access.handle.Valid()
+                        || access.handle.id >= m_Textures.size()) {
+                        continue;
+                    }
+                    const auto& texture = m_Textures[access.handle.id];
+                    if (texture.resource.kind == RGResourceKind::Imported
+                        || texture.resource.kind == RGResourceKind::Extracted
+                        || texture.externalOutput) {
+                        root = true;
+                    }
                 }
-                const auto& texture = m_Textures[access.handle.id];
-                if (texture.resource.kind == RGResourceKind::Imported
-                    || texture.resource.kind == RGResourceKind::Extracted
-                    || texture.externalOutput) {
-                    root = true;
+                for (const auto& access : pass.declaration.bufferAccesses) {
+                    if (!IsRGAccessWrite(access.type) || !access.handle.Valid()
+                        || access.handle.id >= m_Buffers.size()) {
+                        continue;
+                    }
+                    const auto kind = m_Buffers[access.handle.id].resource.kind;
+                    if (kind == RGResourceKind::Imported || kind == RGResourceKind::Extracted) {
+                        root = true;
+                    }
                 }
             }
-            for (const auto& access : pass.declaration.bufferAccesses) {
-                if (!IsRGAccessWrite(access.type) || !access.handle.Valid()
-                    || access.handle.id >= m_Buffers.size()) {
-                    continue;
-                }
-                const auto kind = m_Buffers[access.handle.id].resource.kind;
-                if (kind == RGResourceKind::Imported || kind == RGResourceKind::Extracted) {
-                    root = true;
-                }
-            }
+
             roots[passIndex] = root;
         }
 
@@ -443,6 +448,7 @@ namespace DSM {
             }
         }
 
+        // 剔除无用的 pass
         std::vector<bool> alive(m_Passes.size(), false);
         std::vector<uint32_t> stack{};
         for (uint32_t i = 0; i < static_cast<uint32_t>(roots.size()); ++i) {
@@ -543,6 +549,7 @@ namespace DSM {
             struct PassTextureState
             {
                 ResourceStates state = ResourceStates::Unknown;
+                ResourceStates writeState = ResourceStates::Unknown;
                 bool hasWrite = false;
             };
             // 同一 Pass 的多个只读状态按位合并；一旦存在写，以写状态作为边界状态，
@@ -552,23 +559,55 @@ namespace DSM {
                 if (!access.handle.Valid() || access.handle.id >= m_Textures.size()) {
                     continue;
                 }
+                if (!IsValidResourceState(access.state)) {
+                    if (DSMEngine::sm_GlobalContext.loggerSystem != nullptr) {
+                        DSM_CORE_ERROR(
+                            "RenderGraph: Pass {} Texture {} 使用了非法资源状态",
+                            pass.name,
+                            m_Textures[access.handle.id].resource.name);
+                    }
+                    DSM_CORE_ASSERT(false, "RenderGraph: 非法资源状态");
+                    continue;
+                }
                 const bool isWrite = IsRGAccessWrite(access.type);
                 auto [it, inserted] = passStates.try_emplace(access.handle.id);
                 if (inserted) {
                     it->second.state = access.state;
                     it->second.hasWrite = isWrite;
+                    if (isWrite) {
+                        it->second.writeState = access.state;
+                    }
                 }
                 else if (isWrite) {
+                    if (it->second.hasWrite && it->second.writeState != access.state) {
+                        if (DSMEngine::sm_GlobalContext.loggerSystem != nullptr) {
+                            DSM_CORE_ERROR(
+                                "RenderGraph: Pass {} Texture {} 写状态冲突",
+                                pass.name,
+                                m_Textures[access.handle.id].resource.name);
+                        }
+                        DSM_CORE_ASSERT(false, "RenderGraph: 同一 Pass 的 Texture 写状态冲突");
+                        continue;
+                    }
                     // 同一 Pass 内的读写顺序由 Pass 内部录制，图状态以写状态作为边界状态。
                     it->second.state = access.state;
+                    it->second.writeState = access.state;
                     it->second.hasWrite = true;
                 }
                 else if (!it->second.hasWrite) {
+                    if (!CanCombineResourceStates(it->second.state, access.state)) {
+                        if (DSMEngine::sm_GlobalContext.loggerSystem != nullptr) {
+                            DSM_CORE_ERROR(
+                                "RenderGraph: Pass {} Texture {} 只读状态无法组合",
+                                pass.name,
+                                m_Textures[access.handle.id].resource.name);
+                        }
+                        DSM_CORE_ASSERT(false, "RenderGraph: 同一 Pass 的 Texture 只读状态无法组合");
+                        continue;
+                    }
                     it->second.state |= access.state;
                 }
                 auto& texture = m_Textures[access.handle.id];
-                texture.firstState = texture.firstState == ResourceStates::Unknown
-                    ? access.state : texture.firstState;
                 texture.currentState = access.state;
             }
 
@@ -607,10 +646,9 @@ namespace DSM {
 
                 auto& texture = m_Textures[textureId];
                 if (foundNext && nextQueue != pass.queue
-                    && state[textureId] != ResourceStates::Common) {
-                    const ResourceStates before = state[textureId];
+                    && targetState != ResourceStates::Common) {
                     compiled.epilogueTransitions.push_back({
-                        textureId, AllSubresources, before, ResourceStates::Common });
+                        textureId, AllSubresources, targetState, ResourceStates::Common });
                     ++m_CompileStats.textureTransitionCount;
                     state[textureId] = ResourceStates::Common;
                 }
@@ -642,7 +680,7 @@ namespace DSM {
             compiled.handle = { i };
             compiled.physical = texture.physical;
             compiled.kind = texture.resource.kind;
-            compiled.firstPass = texture.firstState == ResourceStates::Unknown ? UINT32_MAX : 0;
+            compiled.firstPass = UINT32_MAX;
             compiled.lastPass = 0;
             compiled.firstBatch = UINT32_MAX;
             compiled.lastBatch = 0;
@@ -1153,6 +1191,7 @@ namespace DSM {
         DSM_CORE_ASSERT(
             handle.Valid() && handle.id < m_Graph.m_Textures.size(),
             "RenderGraphBuilder: 无效纹理句柄");
+        DSM_CORE_ASSERT(IsValidResourceState(state), "RenderGraphBuilder: 非法纹理状态");
         MarkHasDeclaration();
         m_Declaration.textureAccesses.push_back({
             handle,
@@ -1169,6 +1208,7 @@ namespace DSM {
         DSM_CORE_ASSERT(
             handle.Valid() && handle.id < m_Graph.m_Buffers.size(),
             "RenderGraphBuilder: 无效 Buffer 句柄");
+        DSM_CORE_ASSERT(IsValidResourceState(state), "RenderGraphBuilder: 非法 Buffer 状态");
         MarkHasDeclaration();
         m_Declaration.bufferAccesses.push_back({ handle, state, type });
     }

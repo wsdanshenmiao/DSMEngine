@@ -90,19 +90,27 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     else {
-        $cmakeCommand = Get-Command cmake -ErrorAction SilentlyContinue
-        if ($null -ne $cmakeCommand) {
-            $cmakePath = $cmakeCommand.Source
-        }
-        else {
-            $cmakePath = "C:\Program Files\Microsoft Visual Studio\18\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
-            if (-not (Test-Path -LiteralPath $cmakePath)) {
-                throw "未找到 CMake。请将 cmake 加入 PATH，或安装 Visual Studio CMake 工具。"
+        # CMakePresets 使用 Visual Studio 18 生成器；优先选择 VS 自带 CMake，
+        # 避免 PATH 中较旧的 CMake 不识别该生成器。
+        $vsCMakeCandidates = @(
+            (Join-Path $env:ProgramFiles "Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"),
+            (Join-Path $env:ProgramFiles "Microsoft Visual Studio\18\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"),
+            (Join-Path $env:ProgramFiles "Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe")
+        )
+        $cmakePath = $vsCMakeCandidates |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace($cmakePath)) {
+            $cmakeCommand = Get-Command cmake -ErrorAction SilentlyContinue
+            if ($null -eq $cmakeCommand) {
+                throw "未找到支持 Visual Studio 18 的 CMake。请安装 Visual Studio CMake 工具。"
             }
+            $cmakePath = $cmakeCommand.Source
         }
         $preset = switch ($targetName) {
             "PBR" { "pbr" }
             "RayTracing" { "raytracing" }
+            "GaussianSplatting" { "gaussiansplatting" }
             default { throw "没有为目标 $targetName 配置 CMake preset" }
         }
         & $cmakePath --preset $preset

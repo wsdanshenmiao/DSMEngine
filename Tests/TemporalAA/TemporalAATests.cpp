@@ -71,6 +71,7 @@ namespace {
     struct TestGraphTextures
     {
         TextureHandle color{};
+        TextureHandle output{};
         TextureHandle motion{};
         TextureHandle depth{};
     };
@@ -189,8 +190,10 @@ namespace {
         frame.camera = &renderer.GetCamera();
         frame.deltaTime = deltaTime;
         frame.frameIndex = renderer.GetFrameIndex();
-        frame.viewportWidth = renderer.GetCamera().GetViewPort().Width();
-        frame.viewportHeight = renderer.GetCamera().GetViewPort().Height();
+        frame.renderWidth = renderer.GetCamera().GetViewPort().Width();
+        frame.renderHeight = renderer.GetCamera().GetViewPort().Height();
+        frame.outputWidth = frame.renderWidth;
+        frame.outputHeight = frame.renderHeight;
 
         graph.NewFrame(renderer.GetDevice(), frame);
         const auto color = graph.ImportTexture(
@@ -198,7 +201,14 @@ namespace {
             "Color",
             ResourceStates::Common,
             ResourceStates::Common);
-        graph.SetFinalOutput(color);
+        const auto output = graph.ImportTexture(
+            textures.output,
+            "TaaOutput",
+            ResourceStates::Common,
+            ResourceStates::Common);
+        graph.SetSceneOutput(color);
+        graph.SetTemporalOutput(output);
+        graph.SetFinalOutput(output);
         AddGraphPass(graph, geometry);
         AddGraphPass(graph, motionVector);
         AddGraphPass(graph, pass);
@@ -218,8 +228,10 @@ namespace {
         frame.camera = &renderer.GetCamera();
         frame.deltaTime = deltaTime;
         frame.frameIndex = renderer.GetFrameIndex();
-        frame.viewportWidth = renderer.GetCamera().GetViewPort().Width();
-        frame.viewportHeight = renderer.GetCamera().GetViewPort().Height();
+        frame.renderWidth = renderer.GetCamera().GetViewPort().Width();
+        frame.renderHeight = renderer.GetCamera().GetViewPort().Height();
+        frame.outputWidth = frame.renderWidth;
+        frame.outputHeight = frame.renderHeight;
 
         graph.NewFrame(renderer.GetDevice(), frame);
         AddGraphPass(graph, geometry);
@@ -325,6 +337,7 @@ namespace {
             renderer.ResizeRenderTexture(w, h);
             auto desc = TextureDesc().SetWidth(w).SetHeight(h).SetInitialState(ResourceStates::ShaderResource);
             color = device->CreateTexture(TextureDesc(desc).SetFormat(Format::RGBA32_FLOAT).SetIsRenderTarget(true));
+            taaOutput = device->CreateTexture(TextureDesc(desc).SetFormat(Format::RGBA32_FLOAT).SetIsRenderTarget(true));
             motion = device->CreateTexture(TextureDesc(desc).SetFormat(Format::RG32_FLOAT));
             depth = device->CreateTexture(TextureDesc(desc).SetFormat(Format::R32_FLOAT));
             geometry->depth = depth;
@@ -358,6 +371,7 @@ namespace {
             device->ExecuteCommandList(upload);
             TestGraphTextures textures{};
             textures.color = color;
+            textures.output = taaOutput;
             textures.motion = motion;
             textures.depth = depth;
             ExecuteTaaGraph(
@@ -368,7 +382,7 @@ namespace {
                 *motionProvider,
                 textures,
                 1.0f / 60.0f);
-            const auto output = ReadTexture(device, color);
+            const auto output = ReadTexture(device, taaOutput);
             double error = 0;
             for (uint32_t y = 4; y + 4 < height; ++y) {
                 for (uint32_t x = 4; x + 4 < width; ++x) {
@@ -395,7 +409,7 @@ namespace {
         GraphicsRenderer& renderer;
         IDevice* device;
         uint32_t width{}, height{};
-        TextureHandle color, motion, depth;
+        TextureHandle color, taaOutput, motion, depth;
         RenderGraph graph{};
         std::unique_ptr<TestGeometryProvider> geometry;
         std::unique_ptr<TestMotionProvider> motionProvider;

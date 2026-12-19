@@ -2,6 +2,7 @@
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/ContentPaths.h"
 #include "Runtime/Core/Config/EngineConfig.h"
+#include "Runtime/Core/Macro.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
 #include "Runtime/Render/Upscaler/UpscalerContext.h"
 #include "Runtime/Event/ApplicationEvent.h"
@@ -34,12 +35,17 @@ namespace DSM {
                     "5d6f7de4-2c95-4f67-9da5-cf6f3c8b1a71");
             const std::string streamlineEngineVersion =
                 EngineConfig::Get<std::string>("streamline.engineVersion", "0.1.0");
-            UpscalerContext::Get().Initialize(
-                streamlineApplicationId,
-                streamlineProjectId,
-                streamlineEngineVersion,
-                params.enableDebugLayer,
-                params.graphicsMessageCallback);
+            if (params.enableStreamline) {
+                UpscalerContext::Get().Initialize(
+                    streamlineApplicationId,
+                    streamlineProjectId,
+                    streamlineEngineVersion,
+                    params.enableDebugLayer,
+                    params.graphicsMessageCallback);
+            }
+            else {
+                DSM_CORE_INFO("Streamline 已通过启动参数禁用，DLSS 将回退到 TAA");
+            }
             WindowProps windowProps{};
             windowProps.m_Title = EngineConfig::Get<std::string>("window.title", windowProps.m_Title);
             windowProps.m_Width = EngineConfig::Get<uint32_t>("window.width", windowProps.m_Width);

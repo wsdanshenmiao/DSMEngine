@@ -1,0 +1,16 @@
+{
+    "engine": "DSMEngine",
+    "modules": [
+        "GaussianSplatting"
+    ],
+    "name": "GaussianSplatting",
+    "plugins": [],
+    "schemaVersion": 2,
+    "startupScene": "/Game/Scenes/GaussianSplatting.dsmscene",
+    "startupTarget": "GaussianSplatting",
+    "targets": [
+        "GaussianSplattingGame",
+        "GaussianSplattingEditor",
+        "GaussianSplattingValidation"
+    ]
+}

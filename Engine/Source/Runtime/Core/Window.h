@@ -18,7 +18,7 @@ namespace DSM{
         std::string m_Title = "DSMEngine";
         uint32_t m_Width = 1600;
         uint32_t m_Height = 1024;
-        // 与 Window 构造函数的历史行为一致（原先无条件 SetVSync(true)）
+        // Window 只保存偏好，实际 VSync 由 Renderer 的交换链处理。
         bool m_VSync = true;
     };
 
