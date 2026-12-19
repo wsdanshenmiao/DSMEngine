@@ -2,9 +2,9 @@
 
 状态：completed | 最后更新：2026-12-19
 当前里程碑：修改与验证全部完成
-下一步：等待与其他工作区改动分开纳入提交和推送
+下一步：无
 阻塞与待确认：无
-最近一次有效验证：默认 Release 构建、DLSS Quality smoke、TAA 回退 smoke 和 7 文件仓库门禁均通过
+最近一次有效验证：远端提交 `1b4b13d` 的全新 clone 默认 Release 构建、DLSS/TAA smoke 和三项 CPU 测试全部通过
 本轮需要先读的文件：`.gitignore`、`Engine/ThirdParty/Streamline/README.md`、`.github/workflows/ci.yml`、`README.md`、`Docs/Knowledge/DynamicLinking.md`、`Docs/ExecPlans/TechDebtTracker.md`
 
 ## 摘要 (Summary)
@@ -26,8 +26,8 @@
 
 ## 实施计划 (Implementation Plan)
 
-1. 在 `.gitignore` 增加精确例外，只放行 Streamline 的 `bin/x64/*.dll` 与
-   `lib/x64/*.lib`。
+1. 在 `.gitignore` 增加逐文件例外，只放行 6 个运行 DLL 与
+   `lib/x64/sl.interposer.lib`。
 2. 在 `Engine/ThirdParty/Streamline/README.md` 登记实际版本化文件和普通 Git 策略。
 3. 将 CI 的 Release 配置恢复为默认启用 Streamline，验证干净检出可直接链接和部署。
 4. 更新 `README.md`、`Docs/Knowledge/DynamicLinking.md` 和
@@ -54,6 +54,7 @@
 - [x] 确认精确白名单只放行 6 个 DLL 和 `sl.interposer.lib`，额外 DLL/LIB 仍被忽略。
 - [x] 完成默认 Streamline Release 构建、DLL 复制校验与 DLSS/TAA 运行验证。
 - [x] 完成仓库卫生测试及 7 文件临时索引门禁验证。
+- [x] 已随 `1b4b13d` 提交并推送，从 GitHub 全新递归 clone 后复验构建、运行和测试。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -78,5 +79,10 @@
 - DLSS Quality smoke 和 TAA/`--no-streamline` smoke 均返回 0。
 - 临时索引门禁结果为 7 个 blob、1 个 50 MiB 提醒、0 个阻断项；提醒仅来自约
   56.23 MiB 的 `nvngx_dlss.dll`，符合预期。
-- 当前修改与之前资产包清理、用户文档改动仍位于同一未提交工作区；本次未执行
-  `git add`、提交或推送。Assimp Debug CRT 不匹配仍是独立后续事项。
+- 修改已随 `1b4b13d` 提交并推送到 `origin/main`。从 GitHub 重新执行递归
+  `git clone` 后，确认 7 个 Streamline 文件存在、大型外部资产不存在；默认
+  Release 构建耗时约 86.4 秒，6 个 DLL 自动部署，DLSS Quality smoke、TAA
+  回退 smoke、`VirtualFileSystemTests`、`SceneBoundsTests` 和
+  `RenderGraphCompilerTests` 全部通过。
+- 验证日志保存在本地 `.tmp/verification/remote-clone-1b4b13d/`，临时 clone
+  目录已清理。Assimp Debug CRT 不匹配仍是独立后续事项。
