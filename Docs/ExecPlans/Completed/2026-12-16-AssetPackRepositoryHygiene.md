@@ -1,6 +1,6 @@
 # 外部资产包与仓库卫生改造
 
-- 状态：active
+- 状态：completed
 - 创建日期：2026-12-16
 - 目标仓库：`E:\Code\DSMEngine`
 
@@ -377,7 +377,8 @@ git push origin main
   `smoke 渲染完成：1 帧，GPU 已空闲`。
 - `VirtualFileSystemTests`、`SceneBoundsTests`、`RenderGraphCompilerTests` 均构建并
   运行通过。
-- `git push --dry-run` 与正式 push 待本轮提交完成后执行。
+- 本地门禁返回 0；`git push --dry-run origin main` 与正式
+  `git push origin main` 均成功，远端 `main` 从 `560ce84` 前进到 `77008fa`。
 
 ## 进展 (Progress)
 
@@ -393,7 +394,7 @@ git push origin main
 - [x] 已通过脚本语法、工具测试和候选历史对象检查。
 - [x] 已通过独立无资产工作树的构建、默认 Sponza smoke、Kenney smoke 和 Bistro smoke。
 - [x] 已通过三项无 D3D12 硬件依赖的单元测试。
-- [ ] 待完成 `git push --dry-run` 与正式推送验证。
+- [x] 已通过本地门禁、`git push --dry-run` 和正式 push；`origin/main` 已指向 `77008fa`。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -428,4 +429,16 @@ git push origin main
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-待计划批准并实施后填写。
+- 已完成外部资产包迁移、未推送历史清理、校验安装器、仓库大文件门禁、CI 和验证。
+- 主历史不再包含四个大资产目录或四个大型生成场景，最大普通 blob 为 `35.94 MiB`；
+  `origin/main` 已在保持既有已发布历史不变的前提下成功前进。
+- 四个归档保存在本地 ignored 的 `artifacts/asset-packs/`，真实大小与 SHA-256 写入
+  Asset Pack 清单；原工作区的四套本地资产由归档恢复，安装记录保存在
+  `Projects/PBR/Saved/AssetPacks/installed.json`。
+- 干净候选树完成 Release Capture 构建、默认 Sponza smoke、Kenney smoke、离线安装
+  Bistro 后 pressure smoke 和三个 CPU 单元测试。`imgui` 原始改动由补丁导出并验证
+  在切换工作树后保持不变，原备份分支 `backup/pre-hygiene-20261216` 保留。
+- 剩余事项：下载 URL 仍是占位地址，GitHub Release/外部存储上传与真实 URL 需单独
+  授权；干净克隆不包含本地 ignored 的 Streamline 运行库，完整 DLSS 需按第三方任务
+  补齐；Assimp 的 Xmake Debug CRT 链接问题另记技术债；原工作区未提交的用户文档改动
+  未被混入本次任何提交。
