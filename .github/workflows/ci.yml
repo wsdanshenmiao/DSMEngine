@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-debug:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: false
+
+      - name: Install Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: latest
+
+      - name: Configure Debug
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & xmake f -m debug -y
+          exit $LASTEXITCODE
+
+      - name: Build PBR without external asset packs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & xmake build PBR -y
+          exit $LASTEXITCODE
+
+      - name: Build CPU-side unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($target in @(
+              "VirtualFileSystemTests",
+              "SceneBoundsTests",
+              "RenderGraphCompilerTests"
+            )) {
+            & xmake build $target -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Run CPU-side unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($target in @(
+              "VirtualFileSystemTests",
+              "SceneBoundsTests",
+              "RenderGraphCompilerTests"
+            )) {
+            & xmake run $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

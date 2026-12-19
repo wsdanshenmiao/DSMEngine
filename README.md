@@ -59,6 +59,36 @@ DSMEngine/
 
 项目入口使用 `Projects/<Name>/<Name>.dsmproj` 描述，字段包括启动目标、启动场景和模块信息。
 
+## 外部资产包
+
+默认工作树只包含 Sponza、Kenney City 基线和小型夹具，不包含 Bistro、Emerald
+Square、OSM2World 与 Project PLATEAU 的四套大型压力资产。这些资产通过版本化
+Asset Pack 按需安装，清单位于 `Projects/PBR/Config/AssetPacks.json`。
+
+查看安装状态：
+
+```powershell
+.\Tools\dsm.ps1 assets status
+```
+
+从本地归档离线安装（归档位于被忽略的 `artifacts/asset-packs/`）：
+
+```powershell
+.\Tools\FetchAssets.ps1 -Project Projects\PBR\PBR.dsmproj `
+  -Pack bistro -Archive artifacts\asset-packs\dsm-pbr-bistro-v5.2.0.zip
+```
+
+`dsm.ps1 assets fetch -Pack <name>` 或 `assets fetch -All` 会使用清单 URL 下载；
+当前清单中的下载地址是占位 URL。安装器会校验大小、SHA-256、zip 路径边界与安装
+记录。完整格式、许可、重新打包和排查说明见
+[`Docs/Knowledge/AssetPacks.md`](Docs/Knowledge/AssetPacks.md)。
+
+仓库大文件门禁：
+
+```powershell
+.\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
+```
+
 ## 环境要求
 
 - Windows 10/11
@@ -180,7 +210,7 @@ xmake run RayTracing --project Projects\RayTracing\RayTracing.dsmproj
 xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj
 ```
 
-`Tools/dsm.ps1` 提供 `check`、`build` 和 `run` 三个统一项目入口，也可以直接使用上面的 Xmake 或 CMake 命令。
+`Tools/dsm.ps1` 提供 `check`、`build`、`run` 和 `assets` 统一入口，也可以直接使用上面的 Xmake、CMake 或 Asset Pack 脚本。
 
 ## 更多文档
 

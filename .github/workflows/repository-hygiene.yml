@@ -1,0 +1,42 @@
+name: Repository Hygiene
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  repository-hygiene:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: false
+          submodules: false
+
+      - name: Test Asset Pack and hygiene tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & .\Tests\Tools\TestRepositoryHygiene.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\Tests\Tools\TestAssetPackWorkflow.ps1
+          exit $LASTEXITCODE
+
+      - name: Check changed history for large blobs
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $base = ([string]$env:BASE_SHA).Trim()
+          if ([string]::IsNullOrWhiteSpace($base) -or $base -match '^0+$') {
+            $base = (& git merge-base origin/main HEAD).Trim()
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & .\Tools\CheckRepositoryHygiene.ps1 -Range "$base..HEAD"
+          exit $LASTEXITCODE

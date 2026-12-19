@@ -42,3 +42,4 @@
 ## 构建与部署
 
 - [Windows 动态链接与运行库部署](DynamicLinking.md)：DLL 边界、MSVC 导入/导出、运行库与 PDB staging、默认/Capture 依赖差异。
+- [外部 Asset Pack 与仓库卫生](AssetPacks.md)：大型压力资产的清单、可复现归档、离线安装、校验边界、许可和 Git 大文件门禁。
