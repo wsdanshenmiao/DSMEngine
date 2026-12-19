@@ -650,7 +650,8 @@ namespace DSM {
     };
     ENABLE_ENUM_BIT_OPERATOR(ResourceStates)
 
-    // 这些状态映射到互斥的 D3D12 写入/拷贝状态，不能与其它状态组合。
+    // D3D12 规定最多只能有一个读写状态位，且写状态不能与只读状态组合。
+    // 其中 AccelStruct* 等是引擎抽象状态，按独占边界状态处理。
     inline constexpr ResourceStates c_ExclusiveResourceStates =
         ResourceStates::UnorderedAccess
         | ResourceStates::RenderTarget
@@ -658,12 +659,13 @@ namespace DSM {
         | ResourceStates::StreamOut
         | ResourceStates::CopyDest
         | ResourceStates::ResolveDest
+        | ResourceStates::AccelStructRead
         | ResourceStates::AccelStructWrite
         | ResourceStates::AccelStructBuildBlas
         | ResourceStates::OpacityMicromapWrite
         | ResourceStates::ConvertCoopVecMatrixOutput;
 
-    // 传统 D3D12 ResourceBarrier 允许组合的只读状态集合。
+    // 不含写状态位时，D3D12 允许任意数量的只读状态按位组合。
     inline constexpr ResourceStates c_ReadOnlyResourceStates =
         ResourceStates::ConstantBuffer
         | ResourceStates::VertexBuffer
@@ -673,7 +675,6 @@ namespace DSM {
         | ResourceStates::DepthRead
         | ResourceStates::CopySource
         | ResourceStates::ResolveSource
-        | ResourceStates::AccelStructRead
         | ResourceStates::AccelStructBuildInput
         | ResourceStates::ShadingRateSurface
         | ResourceStates::OpacityMicromapBuildInput

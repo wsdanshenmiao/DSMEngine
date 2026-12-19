@@ -119,7 +119,6 @@ namespace DSM {
             bool externalOutput = false;
             TextureHandle* extractionOutput = nullptr;
             ResourceStates extractionFinalState = ResourceStates::Unknown;
-            ResourceStates currentState = ResourceStates::Unknown;
         };
 
         struct BufferNode
@@ -129,7 +128,6 @@ namespace DSM {
             // Buffer 共用同一套 Producer 语义，但尚未生成独立 Barrier Plan。
             int producer = -1;
             bool externalOutput = false;
-            ResourceStates currentState = ResourceStates::Unknown;
         };
 
         struct PassNode

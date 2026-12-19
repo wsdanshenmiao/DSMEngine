@@ -298,6 +298,36 @@ namespace {
             "同一 Pass 的多个只读状态必须按位合并");
     }
 
+    void TestPassWriteStateBoundary()
+    {
+        RenderGraph graph{};
+        graph.NewFrame(nullptr, FrameContext{});
+        const auto color = graph.CreateTexture({
+            TextureDesc().SetWidth(16).SetHeight(16).SetFormat(Format::RGBA8_UNORM)
+                .SetIsRenderTarget(true),
+            "PassWriteBoundary",
+            RGResourceKind::Persistent,
+            ResourceStates::ShaderResource,
+            ResourceStates::Unknown });
+        TestPass pass{
+            "ReadWriteBoundaryPass",
+            RGPassFlags::NeverCull,
+            [color](RenderGraphBuilder& builder) {
+                builder.Read(color, ResourceStates::ShaderResource);
+                builder.Write(color, ResourceStates::RenderTarget);
+                builder.Write(color, ResourceStates::RenderTarget);
+                builder.Read(color, ResourceStates::ShaderResource);
+            } };
+
+        AddTestPass(graph, pass);
+        graph.Compile();
+        const auto& transitions = graph.GetCompiledGraph().passes[0].prologueTransitions;
+        Require(transitions.size() == 1, "读后写仍应只生成一个 Pass 边界过渡");
+        Require(
+            transitions[0].after == ResourceStates::RenderTarget,
+            "同一 Pass 存在写时应以写状态作为边界状态");
+    }
+
     void TestExplicitOutputRoot()
     {
         RenderGraph graph{};
@@ -500,6 +530,10 @@ namespace {
             "单一只读状态应合法");
         Require(IsValidResourceState(ResourceStates::DepthRead | ResourceStates::ShaderResource),
             "DepthRead 与 ShaderResource 应可组合");
+        Require(IsValidResourceState(ResourceStates::CopySource | ResourceStates::ShaderResource),
+            "D3D12 允许任意只读状态按位组合");
+        Require(IsValidResourceState(ResourceStates::VertexBuffer | ResourceStates::IndexBuffer),
+            "多个只读阶段状态应可组合");
         Require(IsValidResourceState(ResourceStates::Common),
             "Common 应作为独立状态合法");
         Require(IsValidResourceState(ResourceStates::Present),
@@ -515,6 +549,12 @@ namespace {
             "DepthRead 与 DepthWrite 不能组合");
         Require(!IsValidResourceState(ResourceStates::RenderTarget | ResourceStates::UnorderedAccess),
             "两个写状态不能组合");
+        Require(!IsValidResourceState(
+            ResourceStates::RenderTarget | ResourceStates::ShaderResource),
+            "写状态不能与只读状态组合");
+        Require(!IsValidResourceState(
+            ResourceStates::AccelStructRead | ResourceStates::ShaderResource),
+            "加速结构状态必须独占");
         Require(!CanCombineResourceStates(
             ResourceStates::ShaderResource,
             ResourceStates::UnorderedAccess),
@@ -532,6 +572,7 @@ int main()
         TestLoadedRenderTargetKeepsProducer();
         TestImportedBufferWriteIsRoot();
         TestMultipleReadStatesMerge();
+        TestPassWriteStateBoundary();
         TestExplicitOutputRoot();
         TestBuilderNeverCullWithoutResources();
         TestBuilderMarkExternalOutputKeepsWriter();

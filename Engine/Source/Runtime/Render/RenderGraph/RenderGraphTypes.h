@@ -271,7 +271,6 @@ namespace DSM {
         std::vector<RGCompiledPass> passes{};
         std::vector<RGCommandBatch> batches{};
         std::vector<RGCompiledTexture> textures{};
-        std::vector<RGTextureExtraction> extractions{};
     };
 
     struct RGCompileStats
