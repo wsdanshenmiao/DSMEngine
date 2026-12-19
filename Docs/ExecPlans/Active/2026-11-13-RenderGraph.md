@@ -1,7 +1,15 @@
 # RenderGraph V2 两部分实施计划
 
+```text
+状态：active | 最后更新：2026-12-19
+当前里程碑：Part A/B 实现和自动验证已完成，计划因缺少正式固定机位画面对比记录而保持活跃。
+下一步：记录同场景、分辨率、相机和 UI 状态下的 Forward/Deferred 截图，逐项检查画质并决定是否建立后续回归基线。
+阻塞与待确认：无实现阻塞；缺少正式固定机位人工画面对比记录。
+最近一次有效验证：RenderGraphCompilerTests、RenderGraphTests、TemporalAATests、Forward/Deferred 25 帧 Debug Layer smoke 和 RayTracing render validation 通过。
+本轮需要先读的文件：`Docs/Architecture/RenderGraph.md`、本计划「进展 > 当前状态/下一步」及相关验证记录。
+```
+
 日期：2026-11-13 初版，2026-12-02 拆分为两部分
-状态：active
 关联分析：[UE 5.7.4 RenderGraph（RDG）实现分析](../../Knowledge/UE57RenderGraphImplementationAnalysis.md)
 
 > 2026-12-06 更新：Pass 注册已统一为 `RenderGraph::AddPass(name, queue, flags, setup, execute)`

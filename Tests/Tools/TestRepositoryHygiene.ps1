@@ -87,28 +87,28 @@ function Invoke-Hygiene {
 
 try {
     $warningRepo = New-TestRepository -Name "warning"
-    New-SizedFile -Path (Join-Path $warningRepo "warn.bin") -Bytes 20MB
+    New-SizedFile -Path (Join-Path $warningRepo "warn.bin") -Bytes (50MB + 1)
     [void](Invoke-GitChecked -Repository $warningRepo -Arguments @(
             "add", "warn.bin"))
     $warningResult = Invoke-Hygiene -Repository $warningRepo -Arguments @(
         "-Staged")
     Assert-True ($warningResult.ExitCode -eq 0) `
-        "20 MiB 应只提醒不阻断: $($warningResult.Output)"
-    Assert-True ($warningResult.Output -match "20 MiB.*提醒") `
-        "20 MiB 输出应包含提醒: $($warningResult.Output)"
+        "超过 50 MiB 应只提醒不阻断: $($warningResult.Output)"
+    Assert-True ($warningResult.Output -match "50 MiB.*提醒") `
+        "50 MiB 输出应包含提醒: $($warningResult.Output)"
 
     $blockRepo = New-TestRepository -Name "block"
     $baseCommit = (Invoke-GitChecked -Repository $blockRepo -Arguments @(
             "rev-parse", "HEAD")).Trim()
-    New-SizedFile -Path (Join-Path $blockRepo "block.bin") -Bytes 50MB
+    New-SizedFile -Path (Join-Path $blockRepo "block.bin") -Bytes (100MB + 1)
     [void](Invoke-GitChecked -Repository $blockRepo -Arguments @(
             "add", "block.bin"))
     $blockResult = Invoke-Hygiene -Repository $blockRepo -Arguments @(
         "-Staged")
     Assert-True ($blockResult.ExitCode -eq 1) `
-        "50 MiB 应阻断: $($blockResult.Output)"
-    Assert-True ($blockResult.Output -match "50 MiB.*门禁") `
-        "50 MiB 输出应包含阻断原因: $($blockResult.Output)"
+        "超过 100 MiB 应阻断: $($blockResult.Output)"
+    Assert-True ($blockResult.Output -match "100 MiB.*阻断阈值") `
+        "100 MiB 输出应包含阻断原因: $($blockResult.Output)"
 
     [void](Invoke-GitChecked -Repository $blockRepo -Arguments @(
             "commit", "--quiet", "-m", "add block"))
@@ -122,16 +122,6 @@ try {
         $rangeResult.Output -match "block.bin") `
         "Ranges 应检查历史中曾加入后删除的大 blob: $($rangeResult.Output)"
 
-    $absoluteRepo = New-TestRepository -Name "absolute"
-    New-SizedFile -Path (Join-Path $absoluteRepo "absolute.bin") -Bytes 100MB
-    [void](Invoke-GitChecked -Repository $absoluteRepo -Arguments @(
-            "add", "absolute.bin"))
-    $absoluteResult = Invoke-Hygiene -Repository $absoluteRepo -Arguments @(
-        "-Staged")
-    Assert-True ($absoluteResult.ExitCode -eq 1 -and
-        $absoluteResult.Output -match "100 MiB 绝对门禁") `
-        "100 MiB 应触发绝对门禁: $($absoluteResult.Output)"
-
     $lfsRepo = New-TestRepository -Name "lfs"
     $pointer = @(
         "version https://git-lfs.github.com/spec/v1"
@@ -143,8 +133,7 @@ try {
     [void](Invoke-GitChecked -Repository $lfsRepo -Arguments @(
             "add", "asset.bin"))
     $lfsResult = Invoke-Hygiene -Repository $lfsRepo -Arguments @(
-        "-Staged", "-WarningBytes", "64", "-BlockBytes", "96",
-        "-AbsoluteLimitBytes", "128")
+        "-Staged", "-WarningBytes", "64", "-BlockBytes", "128")
     Assert-True ($lfsResult.ExitCode -eq 0 -and
         $lfsResult.Output -match "0 个提醒") `
         "Git LFS pointer 必须被忽略: $($lfsResult.Output)"

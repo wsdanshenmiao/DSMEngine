@@ -1,6 +1,13 @@
 # 光栅化管线接入 2x DLSS Frame Generation
 
-状态：draft
+```text
+状态：draft | 最后更新：2026-12-19
+当前里程碑：计划草案完成，尚未进入实现。
+下一步：确认前置 DLSS SR/DLAA 交付条件，随后从 Streamline 依赖与接口接入开始实施。
+阻塞与待确认：需确认依赖计划落地状态及启用 HAGS 的 RTX 4060 验证环境。
+最近一次有效验证：尚未执行运行验证，仅完成草案。
+本轮需要先读的文件：本计划「实施计划」「验证」、`Docs/ExecPlans/Completed/2026-12-09-RasterStreamlineDlssSrDlaa.md`。
+```
 
 ## 摘要 (Summary)
 

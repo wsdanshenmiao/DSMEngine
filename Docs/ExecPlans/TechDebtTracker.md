@@ -23,5 +23,5 @@
 | 2026-12-11 | Editor Host | `DSMEditor.dll` 已独立，但 Engine 仍无独立 Editor Host 可执行程序；当前由 PBR/RayTracing 等项目入口驱动 | `2026-12-11-EnableDynamicLinkage.md` | open |
 | 2026-12-13 | 构建性能 | `DSMEngineCore` 已静态化，但尚未验证 `/GL`、`/LTCG` 与完整 `.def` 自动导出的兼容性；LTO 落地前需要单独检查符号提取、链接时间和 Debug 可调试性 | `2026-12-13-HybridStaticRuntime.md` | open |
 | 2026-12-13 | Render 架构 | PBR 仍在可执行文件内创建 Forward/Deferred Pipeline 和部分 header-only Pass；后续应把 Pipeline、帧驱动和项目加载收回 Engine/Editor Facade | `2026-12-13-HybridStaticRuntime.md` | open |
-| 2026-12-19 | 第三方依赖 | Streamline 头文件与许可已跟踪，但 `bin/` 与 `*.lib` 被忽略；干净克隆只能使用 `--dsm_streamline=n` Capture 配置，完整 DLSS 需要可复现且许可清晰的运行库供给方案 | `2026-12-16-AssetPackRepositoryHygiene.md` | open |
+| 2026-12-19 | 第三方依赖 | Streamline 最小运行子集已直接纳入普通 Git；默认配置无需 Capture 即可链接和部署 DLSS 库，完整 SDK 仍未入库 | `2026-12-19-BundleStreamlineRuntime.md` | completed |
 | 2026-12-19 | 构建 | Xmake 的 Assimp 包由 Visual Studio 生成器产出 Release CRT，Debug 目标链接会出现 `LNK2038/LNK1319`；需要修正包安装配置使 Debug/Release 库与引擎运行库一致 | `2026-12-16-AssetPackRepositoryHygiene.md` | open |

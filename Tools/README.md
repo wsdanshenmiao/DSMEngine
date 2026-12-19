@@ -9,12 +9,17 @@
 - 不要在这里提交生成二进制或大型日志。
 - 需要环境变量或外部工具时，在脚本顶部说明。
 
-可考虑的辅助工具：
+当前辅助工具：
 
-- `PBR` 构建与运行包装脚本。
-- 日志收集脚本。
+- `Verify.ps1`：执行白名单验证 gate，写入完整日志和 `status.raw.json`，终端只返回摘要。
 - `CheckShaderIncludes.ps1`：检查 shader include 是否使用合法虚拟根、目标是否存在且未越界。
-- `PackAssets.ps1`：从显式 payload 生成可复现 Asset Pack，并回写大小与 SHA-256。
-- `FetchAssets.ps1`：下载或读取本地归档，校验后安全安装到项目内容目录。
-- `CheckRepositoryHygiene.ps1`：检查暂存内容或 Git 范围中的普通大 blob。
+- `CheckRepositoryHygiene.ps1`：检查暂存内容或 Git 范围中的普通大 blob；超过 50 MiB 提醒，超过 100 MiB 阻断。
 - `InstallGitHooks.ps1`：可选安装调用仓库卫生门禁的提交与推送 hook。
+
+`Verify.ps1` 示例：
+
+```powershell
+.\Tools\Verify.ps1 -Gate docs -Task docs-change
+.\Tools\Verify.ps1 -Gate xmake-build -Target PBR -Task pbr-change
+.\Tools\Verify.ps1 -Gate project-build -ProjectFile Projects\PBR\PBR.dsmproj -BuildSystem cmake
+```

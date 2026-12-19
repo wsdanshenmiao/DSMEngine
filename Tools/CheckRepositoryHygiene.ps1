@@ -4,11 +4,9 @@ param(
 
     [switch]$Staged,
 
-    [long]$WarningBytes = 20MB,
+    [long]$WarningBytes = 50MB,
 
-    [long]$BlockBytes = 50MB,
-
-    [long]$AbsoluteLimitBytes = 100MB,
+    [long]$BlockBytes = 100MB,
 
     [string]$RepositoryRoot = ""
 )
@@ -19,9 +17,8 @@ if (([string]::IsNullOrWhiteSpace($Range) -and -not $Staged) -or
     (-not [string]::IsNullOrWhiteSpace($Range) -and $Staged)) {
     throw "必须且只能指定 -Staged 或 -Range <git-range>"
 }
-if ($WarningBytes -le 0 -or $BlockBytes -le $WarningBytes -or
-    $AbsoluteLimitBytes -le $BlockBytes) {
-    throw "阈值必须满足 0 < WarningBytes < BlockBytes < AbsoluteLimitBytes"
+if ($WarningBytes -le 0 -or $BlockBytes -le $WarningBytes) {
+    throw "阈值必须满足 0 < WarningBytes < BlockBytes"
 }
 if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
     $RepositoryRoot = Join-Path $PSScriptRoot ".."
@@ -99,7 +96,7 @@ if ($Staged) {
             -Path $path -Source "staged"
         $size = [long](Invoke-Git -Arguments @(
                 "cat-file", "-s", $entry.ObjectId))
-        $isLfsPointer = if ($size -ge $WarningBytes) {
+        $isLfsPointer = if ($size -gt $WarningBytes) {
             Test-LfsPointer -ObjectId $entry.ObjectId
         }
         else {
@@ -140,7 +137,7 @@ else {
             Size = $size
             IsLfsPointer = $false
         }
-        if ($size -ge $WarningBytes -and
+        if ($size -gt $WarningBytes -and
             (Test-LfsPointer -ObjectId $objectId)) {
             $objectCache[$objectId].IsLfsPointer = $true
         }
@@ -159,7 +156,7 @@ foreach ($candidate in $candidates) {
             Size = $size
             IsLfsPointer = $false
         }
-        if ($size -ge $WarningBytes -and
+        if ($size -gt $WarningBytes -and
             (Test-LfsPointer -ObjectId $candidate.ObjectId)) {
             $objectCache[$candidate.ObjectId].IsLfsPointer = $true
         }
@@ -168,7 +165,7 @@ foreach ($candidate in $candidates) {
     if ($info.IsLfsPointer) {
         continue
     }
-    if ($info.Size -lt $WarningBytes) {
+    if ($info.Size -le $WarningBytes) {
         continue
     }
 
@@ -176,19 +173,14 @@ foreach ($candidate in $candidates) {
     $identity = "$($candidate.Source): $($candidate.Path) " +
         "[$($candidate.ObjectId.Substring(0, [Math]::Min(
                     12, $candidate.ObjectId.Length))), $mib MiB]"
-    if ($info.Size -ge $AbsoluteLimitBytes) {
+    if ($info.Size -gt $BlockBytes) {
         ++$blockingCount
         [Console]::Error.WriteLine(
-            "ERROR [100 MiB 绝对门禁] $identity；请改用 Asset Pack，确需 LFS 时必须人工确认精确路径")
-    }
-    elseif ($info.Size -ge $BlockBytes) {
-        ++$blockingCount
-        [Console]::Error.WriteLine(
-            "ERROR [50 MiB 仓库门禁] $identity；请改用 Asset Pack 或申请精确 LFS 规则")
+            "ERROR [100 MiB GitHub 阻断阈值] $identity；请移除该文件，确需版本化时使用精确路径的 LFS")
     }
     else {
         ++$warningCount
-        Write-Warning "[20 MiB 提醒] $identity；请确认该二进制有必要进入普通 Git"
+        Write-Warning "[50 MiB GitHub 提醒阈值] $identity；超过 100 MiB 会被 GitHub 拒绝"
     }
 }
 

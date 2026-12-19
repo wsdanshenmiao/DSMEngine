@@ -1,6 +1,14 @@
 # 渲染与内容管线架构演进（对照 UE）
 
-**状态**: active
+```text
+状态：active | 最后更新：2026-12-19
+当前里程碑：P1 完成；P2 编排层完成但资源所有权迁移未完成；P3/P4 部分完成。
+下一步：推进 P2 资源所有权迁移与同队列合并录制，再完成 P3 材质资产和 P4 GPU 上传、实例化与遮挡剔除。
+阻塞与待确认：无实现阻塞；材质落盘需先完成 `MaterialInstance`，`forceSRGB` 需与 Tone Mapping 和同机位画面验证一起处理。
+最近一次有效验证：PBR/RayTracing 构建与 smoke、TemporalAATests、shader include/项目检查均通过（2026-11-15 记录）。
+本轮需要先读的文件：本计划「进展 > 下一步」、`Docs/ExecPlans/Active/2026-11-13-RenderGraph.md`、受影响模块源码。
+```
+
 **创建日期**: 2026-11-12
 **作者**: WorkBuddy
 

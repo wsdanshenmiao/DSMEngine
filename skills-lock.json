@@ -1,0 +1,77 @@
+{
+  "skills": {
+    "cmake": {
+      "commit": "92ded2dd7e5bd291ad798571dfca5b226b229a2c",
+      "computedHash": "73b0f1e334e5e5d5cb50460fa71e35e6029fab5f56a4a91b83a5d0af597d7a52",
+      "installMode": "copy",
+      "skillPath": "skills/build-systems/cmake/SKILL.md",
+      "source": "mohitmishra786/low-level-dev-skills",
+      "sourceType": "github"
+    },
+    "imgui-cpp-development": {
+      "commit": "fa934bc756fdaaaee286bf9b6b667f5ffc44618e",
+      "computedHash": "0abb81f4b88dc95b6060e33b44e74df4c165cf89a6a9b5609a50e8e4be6b6906",
+      "installMode": "copy",
+      "skillPath": "skills/imgui-cpp-development/SKILL.md",
+      "source": "skothr/imgui-cpp-plugin",
+      "sourceType": "github"
+    },
+    "msvc-cl": {
+      "commit": "92ded2dd7e5bd291ad798571dfca5b226b229a2c",
+      "computedHash": "6ab6d59ccf320ace708f15592b5fdfa361dc389900cd11ce0a2efd9d181e6cdc",
+      "installMode": "copy",
+      "skillPath": "skills/compilers/msvc-cl/SKILL.md",
+      "source": "mohitmishra786/low-level-dev-skills",
+      "sourceType": "github"
+    },
+    "powershell-safe-invocation": {
+      "commit": "9bd797498d12088424ac4c6189e311dadfeba4f9",
+      "computedHash": "1684f3803c9c440030c9893cd065d173423eeddc474e864b8b0615cdb760a2cd",
+      "installMode": "copy",
+      "skillPath": "skills/powershell-safe-invocation/SKILL.md",
+      "source": "misaka-mikoto-tech/agent-skills",
+      "sourceType": "github"
+    },
+    "xmake-commands": {
+      "commit": "ef67caa46353af102a9914a82bfed93f952ca8aa",
+      "computedHash": "09b69632ce18eb6cb0d78f332e910f8d903ec6ae3ff385203482dcea1d984006",
+      "installMode": "copy",
+      "skillPath": "skills/cli/xmake-commands/SKILL.md",
+      "source": "xmake-io/xmake-skills",
+      "sourceType": "github"
+    },
+    "xmake-packages": {
+      "commit": "ef67caa46353af102a9914a82bfed93f952ca8aa",
+      "computedHash": "40a2d4077a5682167e21e9f60d1563f2266dbdd1fcbbc439cd458f0377bc1f28",
+      "installMode": "copy",
+      "skillPath": "skills/project-config/xmake-packages/SKILL.md",
+      "source": "xmake-io/xmake-skills",
+      "sourceType": "github"
+    },
+    "xmake-project-generator": {
+      "commit": "ef67caa46353af102a9914a82bfed93f952ca8aa",
+      "computedHash": "da547c40d2be95b96987a24059044e914c333b598f7430bf1934ed7bcfa4b3a5",
+      "installMode": "copy",
+      "skillPath": "skills/cli/xmake-project-generator/SKILL.md",
+      "source": "xmake-io/xmake-skills",
+      "sourceType": "github"
+    },
+    "xmake-targets": {
+      "commit": "ef67caa46353af102a9914a82bfed93f952ca8aa",
+      "computedHash": "ca61424c8f22043608b85a2181b84f9118d999f93dfe0a464e80c0f2596a9d69",
+      "installMode": "copy",
+      "skillPath": "skills/project-config/xmake-targets/SKILL.md",
+      "source": "xmake-io/xmake-skills",
+      "sourceType": "github"
+    },
+    "xmake-toolchains": {
+      "commit": "ef67caa46353af102a9914a82bfed93f952ca8aa",
+      "computedHash": "666f69645760ca72900480523a38f9650b2b8115667ea5a6ca72106f5959c938",
+      "installMode": "copy",
+      "skillPath": "skills/toolchains/xmake-toolchains/SKILL.md",
+      "source": "xmake-io/xmake-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

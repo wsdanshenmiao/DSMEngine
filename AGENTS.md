@@ -1,6 +1,6 @@
 # DSMEngine 项目规则入口
 
-本文件是 DSMEngine 的**唯一项目级规则来源**。开始任何任务前先读取本文档，再按文档地图加载所需的流程和验证文档。
+本文件是 DSMEngine 的**基础项目规则入口**。开始任何任务前先读取本文档，再按文档地图加载所需流程和验证文档；目标位于子目录时，更接近目标目录的 `AGENTS.md` 可补充或收紧局部约束。
 
 ## 工程概况
 
@@ -12,13 +12,13 @@ DSMEngine 是基于 Xmake/CMake、MSVC、C++23 和 Direct3D 12 的 Windows 引�
 - Engine Shader：`Engine/Shaders/`
 - Engine Content：`Engine/Content/`
 - Engine 第三方依赖：`Engine/ThirdParty/`
-- 项目：`Projects/PBR/`、`Projects/RayTracing/`
+- 项目：`Projects/PBR/`、`Projects/RayTracing/`、`Projects/GaussianSplatting/`
 - 项目描述：`Projects/*/*.dsmproj`
 - 构建产物：`bin/`、`build/`、`.xmake/`、`Projects/*/Binaries/`、`Projects/*/Intermediate/`
 
 Runtime 模块包括 `Core`、`Framework`、`Graphics`、`Render`、`Math`、`Platform`、`Event` 和 `Utils`。
 
-当前 Runtime 采用 `DSMEngineCore` 静态库加 `DSMEngine.dll` Facade 的混合边界，Editor 构建为共享库；PBR、RayTracing 和测试目标分别提供可执行入口。Engine 尚未提供独立的 Editor Host 可执行程序。
+当前 Runtime 采用 `DSMEngineCore` 静态库加 `DSMEngine.dll` Facade 的混合边界，Editor 构建为共享库；PBR、RayTracing、GaussianSplatting 和测试目标分别提供可执行入口。Engine 尚未提供独立的 Editor Host 可执行程序。
 
 ## 文档地图
 
@@ -38,7 +38,7 @@ Runtime 模块包括 `Core`、`Framework`、`Graphics`、`Render`、`Math`、`Pl
 
 ## 工程边界
 
-- `TARGET_ROOT`：`D:\Code\DSMEngine`
+- `TARGET_ROOT`：当前仓库工作树根目录，由执行环境决定；不要假设固定盘符。
 - `TARGET_ENGINE`：本机 Unreal Engine 源码路径由具体任务或环境配置提供，不在本文件硬编码为 DSMEngine 路径。
 
 ## 工程约束
@@ -50,6 +50,12 @@ Runtime 模块包括 `Core`、`Framework`、`Graphics`、`Render`、`Math`、`Pl
 - 不为 C++ 类型系统已经保证的行为额外编写测试。
 - 只有新增文件不在现有 glob 覆盖范围内，或确实改变目标/构建规则时，才更新 `xmake.lua`。
 
+## 上下文纪律
+
+- 先使用定向检索定位相关文件，只加载直接受影响代码和必要背景。
+- 未涉及本任务时，不展开历史计划、Review、Knowledge、vendor 源码或生成目录；恢复 ExecPlan 时遵守 `PLANS.md` 的恢复读取协议。
+- 本地 Agent 记忆不是项目权威来源，不作为默认上下文。
+
 ## 计划和重构
 
 复杂功能、跨模块修改和显著重构必须先阅读 `PLANS.md`，在 `Docs/ExecPlans/Active/` 创建并持续维护 ExecPlan，完成后移入 `Docs/ExecPlans/Completed/`。
@@ -58,7 +64,7 @@ Runtime 模块包括 `Core`、`Framework`、`Graphics`、`Render`、`Math`、`Pl
 
 ## 常用构建与验证
 
-默认工作目录：`D:\Code\DSMEngine`。
+默认工作目录：当前仓库根目录（可通过 `git rev-parse --show-toplevel` 获取）。
 
 ```powershell
 xmake
@@ -66,6 +72,7 @@ xmake build DSMEngine
 xmake build DSMEditor
 xmake build PBR
 xmake build RayTracing
+xmake build GaussianSplatting
 xmake build VirtualFileSystemTests
 
 cmake --preset engine
@@ -74,8 +81,8 @@ cmake --preset raytracing
 cmake --build build\cmake\pbr --config Debug --target PBR
 cmake --build build\cmake\raytracing --config Debug --target RayTracing
 
-.\tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-.\tools\dsm.ps1 build Projects\PBR\PBR.dsmproj -BuildSystem xmake
+.\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
+.\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj -BuildSystem xmake
 ```
 
 渲染、资源、场景或编辑器改动还应根据 `Docs/Verification.md` 和对应 workflow 执行运行验证。涉及 Release 或性能时，使用：

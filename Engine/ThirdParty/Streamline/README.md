@@ -7,7 +7,24 @@
 - 导入库：`lib/x64/sl.interposer.lib`
 - 许可文本：`licenses`
 
-当前接入仅启用 DLSS Super Resolution/DLAA 所需的 Streamline、PCL 和 DLSS 插件。更新 SDK 时同步替换头文件、库、运行库和许可文本。
+当前接入仅启用 DLSS Super Resolution/DLAA 所需的 Streamline、PCL 和 DLSS 插件。
+更新 SDK 时同步替换头文件、库、运行库和许可文本。
+
+## 版本化运行文件
+
+为了让干净克隆可以直接按默认配置构建，以下最小运行子集直接保存在普通 Git 中，
+不使用 Git LFS：
+
+- `bin/x64/NvLowLatencyVk.dll`
+- `bin/x64/nvngx_dlss.dll`
+- `bin/x64/sl.common.dll`
+- `bin/x64/sl.dlss.dll`
+- `bin/x64/sl.interposer.dll`
+- `bin/x64/sl.pcl.dll`
+- `lib/x64/sl.interposer.lib`
+
+仓库不保存完整 Streamline SDK、PDB、示例和未启用插件。构建系统会按默认
+Streamline 配置把上述运行 DLL 复制到最终可执行文件目录。
 
 ## 应用身份
 

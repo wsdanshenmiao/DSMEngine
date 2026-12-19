@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-release-capture:
+  windows-release:
     runs-on: windows-latest
     steps:
       - name: Checkout source and submodules
@@ -22,14 +22,14 @@ jobs:
         with:
           xmake-version: latest
 
-      - name: Configure Release Capture
+      - name: Configure Release
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          & xmake f -m release --dsm_streamline=n -y
+          & xmake f -m release -y
           exit $LASTEXITCODE
 
-      - name: Build PBR without external asset packs
+      - name: Build PBR with bundled Streamline runtime
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"

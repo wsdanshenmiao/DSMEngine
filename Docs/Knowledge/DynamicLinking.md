@@ -17,7 +17,7 @@
 | entt、nlohmann/json、spdlog、stb_image | header-only/interface | 没有独立 ABI 和运行状态，动态化只会增加目标数量。 |
 | `DDSTextureLoader` | 并入 `EngineThirdParty.dll` | 小型工具库，无需独立 DLL；作为兼容层的一部分自动导出函数。 |
 | DXC | 外部 DLL | `dxcompiler.dll` 与 `dxil.dll` 是编译器运行库，不在仓库内重编译。 |
-| Streamline | 外部 DLL | `sl.interposer.dll`、DLSS/PCL 插件和 NGX DLL 随构建配置可选部署。 |
+| Streamline | 外部 DLL | 最小 SR/DLAA 运行子集随普通 Git 版本化，默认构建部署；Capture 配置不链接也不部署。 |
 
 ## 导出规则
 
@@ -76,6 +76,10 @@ Debug 使用 `/MDd`，Release 使用 `/MD`。所有仓库内 DLL 和最终 EXE �
 - 默认 PBR/RT 配置下的 Streamline DLL 组
 
 Capture 配置不链接 `sl.interposer.lib`，也不部署 Streamline DLL。Windows 默认不搜索 EXE 的父目录，因此不能依赖从仓库根或构建目录偶然启动。
+
+`Engine/ThirdParty/Streamline` 直接跟踪 6 个运行 DLL 和
+`lib/x64/sl.interposer.lib`，不依赖 Git LFS。完整 SDK、PDB 和未启用插件不入库；
+Xmake 与 CMake 均从已跟踪的最小运行子集向最终目标目录部署。
 
 ## 验证入口
 

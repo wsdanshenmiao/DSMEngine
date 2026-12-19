@@ -18,13 +18,11 @@ jobs:
           lfs: false
           submodules: false
 
-      - name: Test Asset Pack and hygiene tools
+      - name: Test repository hygiene tools
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           & .\Tests\Tools\TestRepositoryHygiene.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & .\Tests\Tools\TestAssetPackWorkflow.ps1
           exit $LASTEXITCODE
 
       - name: Check changed history for large blobs

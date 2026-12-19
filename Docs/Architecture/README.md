@@ -2,18 +2,6 @@
 
 源码是最终权威。本目录用于帮助 Agent 快速定位子系统和入口，避免重复加载大量上下文。
 
-## 既有模块分析
-
-现有项目文档位于 `Documents/`：
-
-- `Documents/README.md`
-- `Documents/Core_模块分析文档.md`
-- `Documents/Framework_模块分析文档.md`
-- `Documents/Graphics_模块分析文档.md`
-- `Documents/Render_模块分析文档.md`
-
-对相应模块做大范围修改前，先阅读这些文档，再用当前源码校验是否仍然准确。
-
 ## 系统地图
 
 - [RenderGraph](RenderGraph.md)：当前 DSMEngine RenderGraph 的组成、编译执行流程、

@@ -1,80 +1,21 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("check", "build", "run", "assets")]
+    [ValidateSet("check", "build", "run")]
     [string]$Command,
 
-    [Parameter(Position = 1)]
-    [string]$ProjectFile = "",
+    [Parameter(Mandatory = $true, Position = 1)]
+    [string]$ProjectFile,
 
     [ValidateSet("xmake", "cmake")]
     [string]$BuildSystem = "xmake",
 
     [ValidateSet("Debug", "Release")]
-    [string]$Configuration = "Debug",
-
-    [string]$Project = "",
-
-    [string]$Pack = "",
-
-    [switch]$All,
-
-    [string]$Archive = "",
-
-    [switch]$Force,
-
-    [switch]$DryRun,
-
-    [switch]$NoExtract
+    [string]$Configuration = "Debug"
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-
-if ($Command -eq "assets") {
-    if ($ProjectFile -notin @("status", "fetch")) {
-        throw "assets 子命令必须是 status 或 fetch"
-    }
-    $assetProject = if ([string]::IsNullOrWhiteSpace($Project)) {
-        Join-Path $repoRoot "Projects\PBR\PBR.dsmproj"
-    }
-    else {
-        $Project
-    }
-    $fetchParameters = @{
-        Project = $assetProject
-        Archive = $Archive
-        Force = $Force
-        DryRun = $DryRun
-        NoExtract = $NoExtract
-    }
-    if ($ProjectFile -eq "status") {
-        $fetchParameters.DryRun = $true
-        if ([string]::IsNullOrWhiteSpace($Pack)) {
-            $fetchParameters.All = $true
-        }
-        else {
-            $fetchParameters.Pack = $Pack
-        }
-    }
-    elseif ($All) {
-        $fetchParameters.All = $true
-    }
-    elseif (-not [string]::IsNullOrWhiteSpace($Pack)) {
-        $fetchParameters.Pack = $Pack
-    }
-    else {
-        throw "assets fetch 需要 -Pack <name> 或 -All"
-    }
-
-    & (Join-Path $PSScriptRoot "FetchAssets.ps1") @fetchParameters
-    exit $LASTEXITCODE
-}
-
-if ([string]::IsNullOrWhiteSpace($ProjectFile)) {
-    throw "$Command 需要项目描述文件路径"
-}
-
 $engineDescriptorPath = Join-Path $repoRoot "Engine\Engine.dsmengine.json"
 if (-not (Test-Path -LiteralPath $engineDescriptorPath -PathType Leaf)) {
     throw "Engine descriptor 不存在: $engineDescriptorPath"

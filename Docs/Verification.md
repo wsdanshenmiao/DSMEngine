@@ -20,6 +20,18 @@
 - release、性能、优化或配置敏感变更：运行 `xmake f -m release && xmake`，必要时再切回 debug 配置。
 - 多阶段、跨模块或需要多条验证路径的任务：在 `Docs/ExecPlans/Active/` 的 ExecPlan 中写明验证矩阵。
 
+需要压缩构建输出并保留完整证据时，优先使用统一包装器：
+
+```powershell
+.\Tools\Verify.ps1 -Gate xmake-build -Target PBR -Task pbr-change
+.\Tools\Verify.ps1 -Gate shader-includes -Task shader-change
+.\Tools\Verify.ps1 -Gate project-check -ProjectFile Projects\PBR\PBR.dsmproj
+```
+
+包装器只向终端输出状态、退出码、日志路径和少量关键诊断；完整 stdout/stderr 与
+`status.raw.json` 写入 `.tmp/verification/<task>/<gate>/<timestamp>/`。脚本退出码约定：
+`0` 通过、`1` 验证失败、`2` 前置条件阻塞。
+
 新增或改造 gate 时，必须同时明确：
 
 - 入口脚本或命令所在位置。
@@ -62,6 +74,7 @@
 - 不要因为构建耗时就声称已运行；未运行必须说明原因。
 - 不要清理与当前任务无关的 `bin/`、`build/`、`.xmake/` 或用户输出。
 - 不要覆盖 `Projects/` 中的场景或资源，除非任务明确要求。
+- 构建、测试或脚本输出较大时，优先使用 `Tools\Verify.ps1`；直接执行时也应将完整 stdout/stderr 写入任务专属临时目录，工具返回或最终记录只保留退出码、关键诊断和完整日志路径。
 - `xmake run PBR` 属于人工观察入口，必须记录场景、视角、操作路径和观察结果。
 - 涉及 RenderDoc、截图、录像回放或其他外部工具时，记录工具版本、输入文件、输出目录和检查结论。
 

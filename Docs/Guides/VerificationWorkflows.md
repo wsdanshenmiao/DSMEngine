@@ -7,7 +7,6 @@
 适用范围：
 
 - `AGENTS.md`
-- `CLAUDE.md`
 - `PLANS.md`
 - `Docs/`
 - `.agents/`

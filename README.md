@@ -59,31 +59,14 @@ DSMEngine/
 
 项目入口使用 `Projects/<Name>/<Name>.dsmproj` 描述，字段包括启动目标、启动场景和模块信息。
 
-## 外部资产包
+## 大型外部资产
 
-默认工作树只包含 Sponza、Kenney City 基线和小型夹具，不包含 Bistro、Emerald
-Square、OSM2World 与 Project PLATEAU 的四套大型压力资产。这些资产通过版本化
-Asset Pack 按需安装，清单位于 `Projects/PBR/Config/AssetPacks.json`。
+主仓库只包含 Sponza、Kenney City 基线和小型夹具。Bistro、Emerald Square、
+OSM2World、Project PLATEAU 及对应的大型 `Stress_*.dsmscene` 只保存在本地工作树，
+不会进入 Git。仓库不提供这些资产的下载或安装工具；本地直接保留对应目录即可，
+`.gitignore` 会屏蔽它们。
 
-查看安装状态：
-
-```powershell
-.\Tools\dsm.ps1 assets status
-```
-
-从本地归档离线安装（归档位于被忽略的 `artifacts/asset-packs/`）：
-
-```powershell
-.\Tools\FetchAssets.ps1 -Project Projects\PBR\PBR.dsmproj `
-  -Pack bistro -Archive artifacts\asset-packs\dsm-pbr-bistro-v5.2.0.zip
-```
-
-`dsm.ps1 assets fetch -Pack <name>` 或 `assets fetch -All` 会使用清单 URL 下载；
-当前清单中的下载地址是占位 URL。安装器会校验大小、SHA-256、zip 路径边界与安装
-记录。完整格式、许可、重新打包和排查说明见
-[`Docs/Knowledge/AssetPacks.md`](Docs/Knowledge/AssetPacks.md)。
-
-仓库大文件门禁：
+仓库大文件门禁与 GitHub 阈值一致：超过 50 MiB 提醒，超过 100 MiB 阻断。
 
 ```powershell
 .\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
@@ -99,7 +82,7 @@ Asset Pack 按需安装，清单位于 `Projects/PBR/Config/AssetPacks.json`。
 - 支持 `Visual Studio 18 2026` generator 的 CMake，使用仓库提供的 CMake preset
 - 支持 DirectX 12 的 GPU
 - RayTracing 示例需要支持 DXR 的 GPU
-- DLSS 需要兼容的 NVIDIA GPU、驱动和插件
+- DLSS 需要兼容的 NVIDIA GPU 和驱动
 
 当前 CMake preset 固定使用 `Visual Studio 18 2026` generator。如果 PATH 中的 CMake 不识别该 generator，请使用 Visual Studio 2026 自带的 CMake 或升级 CMake。
 
@@ -142,17 +125,18 @@ xmake
 xmake f -m debug
 ```
 
-干净克隆不包含被 `.gitignore` 排除的 NVIDIA Streamline 导入库与运行库。无需 DLSS
-二进制即可构建和运行 Capture 版本：
+仓库已包含 Streamline `2.14.16` 的最小 DLSS SR/DLAA 运行子集，干净克隆后可直接
+按默认 Release 配置构建：
 
 ```powershell
-xmake f -m release --dsm_streamline=n -y
+xmake f -m release -y
 xmake build PBR
 ```
 
-该配置输出到 `Projects/PBR/Binaries/Release-Capture/`。需要 DLSS 时，按
-`Engine/ThirdParty/Streamline/README.md` 准备对应 SDK 文件并保持 `dsm_streamline`
-启用。
+该配置输出到 `Projects/PBR/Binaries/Release/`，并自动复制所需 Streamline DLL。
+有兼容 NVIDIA GPU 和驱动时可启用 DLSS；无 NVIDIA 环境仍可使用 TAA 或
+`--no-streamline`。仍需要不包含 Streamline 的产物时，可显式使用
+`--dsm_streamline=n` 的 Capture 配置。
 
 生成 Visual Studio 工程：
 
@@ -222,7 +206,7 @@ xmake run RayTracing --project Projects\RayTracing\RayTracing.dsmproj
 xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj
 ```
 
-`Tools/dsm.ps1` 提供 `check`、`build`、`run` 和 `assets` 统一入口，也可以直接使用上面的 Xmake、CMake 或 Asset Pack 脚本。
+`Tools/dsm.ps1` 提供 `check`、`build` 和 `run` 三个统一项目入口，也可以直接使用上面的 Xmake 或 CMake 命令。
 
 ## 更多文档
 

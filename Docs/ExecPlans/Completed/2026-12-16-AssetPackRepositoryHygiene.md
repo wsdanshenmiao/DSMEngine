@@ -4,6 +4,12 @@
 - 创建日期：2026-12-16
 - 目标仓库：`E:\Code\DSMEngine`
 
+> 后续调整（2026-12-19）：用户决定不保留 Asset Pack 下载、打包和安装流程。
+> `PackAssets.ps1`、`FetchAssets.ps1`、`AssetPacks.json`、相关测试及本地
+> `artifacts/asset-packs/` 已移除；大型外部目录和场景继续仅在本机保留并由
+> `.gitignore` 屏蔽。仓库卫生门禁同步调整为与 GitHub 一致：超过 50 MiB 提醒，
+> 超过 100 MiB 阻断。本计划以下内容作为此前已执行过程的记录保留。
+
 ## 摘要 (Summary)
 
 本计划将主 Git 仓库收敛为源码、配置、小型测试夹具和项目描述，把大型第三方示例场景迁出到版本化 Asset Pack。同时建立资产清单、下载校验、场景生成、仓库大小门禁和推送前检查。

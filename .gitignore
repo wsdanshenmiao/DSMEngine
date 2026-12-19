@@ -33,8 +33,6 @@ Projects/*/Binaries/
 Projects/*/Intermediate/
 Projects/*/Saved/
 Projects/*/Library/
-artifacts/asset-packs/
-.cache/assets/
 .git/
 .idea/
 .vs/
@@ -48,15 +46,27 @@ tmp/
 *.cache
 .workbuddy/
 
-# Downloaded external assets
+# Local-only external assets
 Projects/*/Content/External/Bistro/
 Projects/*/Content/External/EmeraldSquare/
 Projects/*/Content/External/OSM2World/
 Projects/*/Content/External/Plateau/
-Projects/*/Content/External/ASSET-PACK-NOTICES/
 
 # Generated stress scenes
 Projects/PBR/Content/Scenes/Stress_Bistro.dsmscene
 Projects/PBR/Content/Scenes/Stress_EmeraldSquare.dsmscene
 Projects/PBR/Content/Scenes/Stress_OSM2World.dsmscene
 Projects/PBR/Content/Scenes/Stress_Plateau.dsmscene
+
+# Versioned Streamline runtime subset
+!Engine/ThirdParty/Streamline/bin/
+!Engine/ThirdParty/Streamline/bin/x64/
+!Engine/ThirdParty/Streamline/bin/x64/NvLowLatencyVk.dll
+!Engine/ThirdParty/Streamline/bin/x64/nvngx_dlss.dll
+!Engine/ThirdParty/Streamline/bin/x64/sl.common.dll
+!Engine/ThirdParty/Streamline/bin/x64/sl.dlss.dll
+!Engine/ThirdParty/Streamline/bin/x64/sl.interposer.dll
+!Engine/ThirdParty/Streamline/bin/x64/sl.pcl.dll
+!Engine/ThirdParty/Streamline/lib/
+!Engine/ThirdParty/Streamline/lib/x64/
+!Engine/ThirdParty/Streamline/lib/x64/sl.interposer.lib
