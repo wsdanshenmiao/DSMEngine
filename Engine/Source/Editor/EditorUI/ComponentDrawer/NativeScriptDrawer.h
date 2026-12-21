@@ -3,7 +3,7 @@
 #define __NATIVE_SCRIPT_DRAWER_H__
 
 #include "ComponentDrawer.h"
-#include "Runtime/Framework/Component/NativeScript.h"
+#include "Runtime/Scene/Component/NativeScript.h"
 
 namespace DSM {
     struct NativeScriptDrawer : public IComponentDrawer

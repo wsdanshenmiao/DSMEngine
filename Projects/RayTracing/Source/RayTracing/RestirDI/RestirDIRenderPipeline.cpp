@@ -3,11 +3,11 @@
 #include "RestirDIEnvironment.h"
 #include "RestirDIScene.h"
 #include "RestirDIValidationScene.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Core/ContentPaths.h"
 #include "Runtime/Graphics/Framebuffer.h"
 #include "Runtime/Render/Camera/CameraController.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 
 #include <imgui.h>
 

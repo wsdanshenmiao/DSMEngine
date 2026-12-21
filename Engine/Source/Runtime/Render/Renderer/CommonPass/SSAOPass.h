@@ -3,8 +3,8 @@
 #define __SSAOPASS_H__
 
 #include "RenderResource.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 #include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 #include "TaaPass.h"
 

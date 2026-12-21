@@ -1,6 +1,6 @@
 # DSMEngine
 
-DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项目。项目使用 Xmake 作为默认构建入口，同时提供 CMake 构建方式。
+DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项目。仓库统一使用 CMake 构建。
 
 仓库包含 Runtime、Editor、PBR 示例、RayTracing/ReSTIR DI 示例和 GaussianSplatting 示例。
 
@@ -11,37 +11,41 @@ DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项�
 - **时间超分**：Forward 和 Deferred 支持 TAA、Streamline DLSS SR 和 DLAA；DLSS 不可用时回退 TAA。
 - **Engine / Project 分离**：Engine 资源位于 `Engine/Content/`，项目资源和场景由 `Projects/<Name>/` 管理。
 - **虚拟资源路径**：项目使用 `/Game/`、`/Engine/`、`/GameShaders/` 和 `/EngineShaders/`，避免在资源文件中保存本机绝对路径。
-- **本地第三方依赖**：Assimp、GLFW、DXC、ImGui、ImGuizmo、EnTT、JSON、spdlog 和 Streamline 等位于 `Engine/ThirdParty/`。
+- **本地第三方依赖**：Assimp、GLFW、DXC、ImGui、ImGuizmo、EnTT、JSON、spdlog 和 Streamline 等位于 `Engine/Source/ThirdParty/`。
 
 ## 当前状态
 
-Runtime 热路径实现构建为静态库 `DSMEngineCore`，再整库链接进 `DSMEngine.dll` Facade。PBR、RayTracing、GaussianSplatting、测试和 `DSMEditor.dll` 只链接 `DSMEngine.dll`，不会把 Runtime 实现再次链接进各自的 PE。Editor 当前构建为 DLL；仓库没有独立的 `EditorHost.exe`，编辑器通过项目示例进程启动。
+Runtime 由十个内部静态逻辑模块组成，只由 `DSMEngineRuntime.dll` 私有吸收并通过显式 `DSM_RUNTIME_API` 导出。`DSMImGui.dll` 单独承载共享 ImGui context/allocator，`DSMEditor.dll` 只暴露显式 Editor API。引擎提供唯一的 `DSMEngine.exe`（目标 `DSMEngineHost`）和 `DSMEditorHost.exe`；项目不再提供 `main()`，只交付 `*Module.dll`、可选 Editor 工具插件和 `.dsmproj`。
 
-可直接运行的目标：
+每个 Engine 模块在自己的源码目录提供 `CMakeLists.txt`；CMake 直接读取这些文件、`.dsmproj` 和源码插件 manifest 生成目标，并在构建目录生成供 staging 使用的模块图。
 
-- `PBR`：PBR、阴影、后处理和 DLSS 示例。
-- `RayTracing`：DXR 与 ReSTIR DI 示例。
-- `GaussianSplatting`：标准 3DGS PLY 的 D3D12 实时前向查看器。
+PBR、RayTracing、GaussianSplatting 都以项目模块形式由同一个 `DSMEngine.exe` 按 `--project` 与 `--runtime-manifest` 启动；EditorHost 加载同一项目 Runtime 模块和项目声明的 Editor 工具插件。
 
 ## 目录结构
 
 ```text
 DSMEngine/
 ├─ Engine/
+│  ├─ Binaries/              # 生成的 Host、DLL、PDB、SDK 与运行库闭包
+│  ├─ BuildSystem/           # CMake 公共构建规则与目标辅助函数
+│  ├─ Plugins/               # Engine 通用插件
 │  ├─ Source/
+│  │  ├─ Public/DSM/         # 外部契约、C ABI、schema
 │  │  ├─ Runtime/
-│  │  └─ Editor/
+│  │  ├─ Editor/
+│  │  └─ ThirdParty/
 │  ├─ Shaders/
 │  ├─ Content/
-│  └─ ThirdParty/
+│  ├─ Tools/
+│  └─ Tests/
 ├─ Projects/
 │  ├─ PBR/
+│  │  ├─ Source/             # PBRModule.dll 源码根
+│  │  ├─ Plugins/PBRTools/
+│  │  └─ PBR.dsmproj
 │  ├─ RayTracing/
 │  └─ GaussianSplatting/
-├─ Tests/
-├─ Tools/
 ├─ Docs/
-├─ xmake.lua
 ├─ CMakeLists.txt
 └─ CMakePresets.json
 ```
@@ -57,7 +61,7 @@ DSMEngine/
 | `/GameShaders/` | `Projects/<Name>/Shaders/` | 可写 |
 | `/EngineShaders/` | `Engine/Shaders/` | 只读 |
 
-项目入口使用 `Projects/<Name>/<Name>.dsmproj` 描述，字段包括启动目标、启动场景和模块信息。
+项目使用 `Projects/<Name>/<Name>.dsmproj` 描述公共身份、Runtime 模块、Editor 插件和可选项目 Tools/Tests；二进制目标和 DLL 路径由构建系统生成到 `Projects/<Name>/Binaries/<Config>/`。
 
 ## 大型外部资产
 
@@ -69,22 +73,23 @@ OSM2World、Project PLATEAU 及对应的大型 `Stress_*.dsmscene` 只保存在�
 仓库大文件门禁与 GitHub 阈值一致：超过 50 MiB 提醒，超过 100 MiB 阻断。
 
 ```powershell
-.\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
+.\Engine\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
 ```
 
 ## 环境要求
 
 - Windows 10/11
-- Visual Studio/MSVC，支持 C++23
-- Windows SDK，包含 D3D12、DXGI 和 DXC
+- Visual Studio 2022，安装 MSVC v143 14.44 或更新工具集
+- Windows SDK，包含 D3D12 和 DXGI
 - Git，并初始化仓库子模块
-- Xmake 3.x
-- 支持 `Visual Studio 18 2026` generator 的 CMake，使用仓库提供的 CMake preset
+- CMake 3.22 或更新版本
+- 默认 preset 使用 `Visual Studio 17 2022` generator 与 MSVC 14.44 工具集
+- 固定版本 DXC 1.8.2405，由 `Engine/Tools/InstallDxc.ps1` 下载到 `build/dependencies/`
 - 支持 DirectX 12 的 GPU
 - RayTracing 示例需要支持 DXR 的 GPU
 - DLSS 需要兼容的 NVIDIA GPU 和驱动
 
-当前 CMake preset 固定使用 `Visual Studio 18 2026` generator。如果 PATH 中的 CMake 不识别该 generator，请使用 Visual Studio 2026 自带的 CMake 或升级 CMake。
+仓库默认 preset 使用 `Visual Studio 17 2022` generator，直接运行 PATH 中的 `cmake` 即可。需要使用其他 Visual Studio 版本或 Ninja 时，请显式指定对应 generator，并在切换 generator 前清理原构建目录。
 
 初始化子模块：
 
@@ -92,121 +97,91 @@ OSM2World、Project PLATEAU 及对应的大型 `Stress_*.dsmscene` 只保存在�
 git submodule update --init --recursive
 ```
 
-## 使用 Xmake 构建
+## 使用 CMake 构建
 
-以下命令均在仓库根目录执行。
-
-构建全部 Debug 目标：
+首次配置前安装固定版本 DXC：
 
 ```powershell
-xmake f -m debug
-xmake
+.\Engine\Tools\InstallDxc.ps1
 ```
 
-单独构建常用目标：
+构建 Engine 与 Host：
 
 ```powershell
-xmake build DSMEngine
-xmake build PBR
-xmake build RayTracing
-xmake build GaussianSplatting
+cmake --preset engine
+cmake --build --preset engine-debug
+```
+
+构建 PBR 的 Host、项目模块和 Editor 工具插件：
+
+```powershell
+cmake --preset pbr
+cmake --build --preset pbr-debug
+```
+
+Capture 配置：
+
+```powershell
+cmake --preset pbr-capture
+cmake --build --preset pbr-capture-debug
+```
+
+构建单个目标：
+
+```powershell
+cmake --build build/cmake/pbr --config Debug --target PBRModule
+cmake --build build/cmake/pbr --config Debug --target PBRTools
+cmake --build build/cmake/pbr --config Release --target DSMEngineHost
 ```
 
 Release 构建：
 
 ```powershell
-xmake f -m release
-xmake
-```
-
-切回 Debug：
-
-```powershell
-xmake f -m debug
-```
-
-仓库已包含 Streamline `2.14.16` 的最小 DLSS SR/DLAA 运行子集，干净克隆后可直接
-按默认 Release 配置构建：
-
-```powershell
-xmake f -m release -y
-xmake build PBR
-```
-
-该配置输出到 `Projects/PBR/Binaries/Release/`，并自动复制所需 Streamline DLL。
-有兼容 NVIDIA GPU 和驱动时可启用 DLSS；无 NVIDIA 环境仍可使用 TAA 或
-`--no-streamline`。仍需要不包含 Streamline 的产物时，可显式使用
-`--dsm_streamline=n` 的 Capture 配置。
-
-生成 Visual Studio 工程：
-
-```powershell
-xmake project -k vsxmake2026
-```
-
-## 使用 CMake 构建
-
-只构建 Engine Runtime：
-
-```powershell
 cmake --preset engine
-cmake --build build\cmake\engine --config Debug --target DSMEngine --parallel
-```
-
-构建 PBR：
-
-```powershell
+cmake --build --preset engine-release
 cmake --preset pbr
-cmake --build build\cmake\pbr --config Debug --target PBR --parallel
+cmake --build --preset pbr-release
 ```
 
-构建 RayTracing：
-
-```powershell
-cmake --preset raytracing
-cmake --build build\cmake\raytracing --config Debug --target RayTracing --parallel
-```
-
-构建 GaussianSplatting：
-
-```powershell
-cmake --preset gaussiansplatting
-cmake --build build\cmake\gaussiansplatting --config Debug --target GaussianSplatting --parallel
-```
+仓库已包含 Streamline `2.14.16` 的最小 DLSS SR/DLAA 运行子集。默认配置启用
+Streamline；无 NVIDIA 环境可使用 TAA 或 `--no-streamline`。`pbr-capture` preset
+关闭 Streamline 并输出到 `Debug-Capture`/`Release-Capture`。
 
 ## 运行示例
 
 运行 PBR：
 
 ```powershell
-xmake run PBR --project Projects\PBR\PBR.dsmproj
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
 ```
 
 使用 Deferred Renderer：
 
 ```powershell
-xmake run PBR --project Projects\PBR\PBR.dsmproj --deferred
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --deferred
 ```
 
 使用 DLSS Quality：
 
 ```powershell
-xmake run PBR --project Projects\PBR\PBR.dsmproj --upscaler=dlss-quality
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --upscaler=dlss-quality
 ```
 
-运行 RayTracing：
+打开 Editor：
 
 ```powershell
-xmake run RayTracing --project Projects\RayTracing\RayTracing.dsmproj
+.\Engine\Binaries\Debug\DSMEditorHost.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
 ```
 
-运行 GaussianSplatting：
+统一项目入口（需要 PowerShell 7 的 `pwsh`）：
 
 ```powershell
-xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj
+.\Engine\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
+.\Engine\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj
+.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj
 ```
 
-`Tools/dsm.ps1` 提供 `check`、`build` 和 `run` 三个统一项目入口，也可以直接使用上面的 Xmake 或 CMake 命令。
+`Engine/Tools/dsm.ps1` 提供 `check`、`build`、`run`、`editor`、`validate` 和 `plugin` 命令。
 
 ## 更多文档
 

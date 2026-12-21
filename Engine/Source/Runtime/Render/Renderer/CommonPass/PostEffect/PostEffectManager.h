@@ -1,4 +1,5 @@
 #pragma once
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 #ifndef __POSTEFFECTMANAGER_H__
 #define __POSTEFFECTMANAGER_H__
 
@@ -23,10 +24,12 @@ namespace DSM {
         size_t m_Priority = 0; // 后处理执行顺序，数值越小优先执行
     };
 
-    class PostEffectManager final
+    class DSM_RUNTIME_API PostEffectManager final
     {
     public:
         PostEffectManager(GraphicsRenderer& renderer);
+        PostEffectManager(const PostEffectManager&) = delete;
+        PostEffectManager& operator=(const PostEffectManager&) = delete;
 
         void AddPostEffect(std::unique_ptr<IPostEffect> postEffect);
         void Setup(RenderGraphBuilder& builder);
@@ -35,7 +38,7 @@ namespace DSM {
         CommandQueueType GetQueueType() const noexcept { return CommandQueueType::Graphics; }
         void OnResize(GraphicsRenderer& renderer, uint32_t width, uint32_t height);
 
-        inline static DSMENGINE_API bool sm_Enable = true;
+        inline static bool sm_Enable = true;
         
     private:
         std::vector<std::unique_ptr<IPostEffect>> m_PostEffects;

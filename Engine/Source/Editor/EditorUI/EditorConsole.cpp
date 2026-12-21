@@ -1,8 +1,8 @@
 #include "EditorConsole.h"
 #include "EditorStyle.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Core/Macro.h"
-#include "Runtime/Render/TextureManager.h"
+#include "Runtime/Assets/TextureManager.h"
 
 #include <imgui.h>
 

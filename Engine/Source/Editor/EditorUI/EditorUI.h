@@ -10,9 +10,9 @@
 
 #include "Runtime/Render/WindowUI.h"
 #include "Runtime/Graphics/Texture.h"
-#include "Runtime/Render/Model.h"
-#include "Runtime/Render/Mesh.h"
-#include "Runtime/Framework/Component/MeshRenderer.h"
+#include "Runtime/Assets/Model.h"
+#include "Runtime/Assets/Mesh.h"
+#include "Runtime/Scene/Component/MeshRenderer.h"
 #include "Editor/EditorUI/Widget.h"
 #include "Editor/EditorUI/EditorMenuBar.h"
 

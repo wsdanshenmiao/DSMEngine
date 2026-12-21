@@ -5,9 +5,9 @@
 #include <imgui_internal.h>
 
 #include "Runtime/Math/MathCommon.h"
-#include "Runtime/Framework/Object/GameObject.h"
-#include "Runtime/Framework/Component/Component.h"
-#include "Runtime/Render/Material.h"
+#include "Runtime/Scene/Object/GameObject.h"
+#include "Runtime/Scene/Component/Component.h"
+#include "Runtime/Assets/Material.h"
 #include "Runtime/Core/Macro.h"
 
 

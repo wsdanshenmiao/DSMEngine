@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "dsm.sample-plugin",
+  "displayName": "Sample Plugin",
+  "version": "1.0.0",
+  "buildTarget": "DSMSamplePlugin",
+  "module": "DSMSamplePlugin.dll",
+  "entry": "DSM_GetPluginApi",
+  "hosts": ["editor"],
+  "loadPhase": "editor",
+  "engineApi": 1,
+  "editorApi": 1,
+  "pluginAbi": 1,
+  "requires": [],
+  "provides": [],
+  "capabilities": ["dsm.sample.panel"]
+}

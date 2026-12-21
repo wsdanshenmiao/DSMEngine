@@ -6,7 +6,7 @@
 #include <queue>
 #include <optional>
 #include "Runtime/Graphics/GraphicsCommon.h"
-#include "Runtime/Utils/LinearAllocator.h"
+#include "Runtime/Core/Utils/LinearAllocator.h"
 
 namespace DSM::D3D12 {
     struct Context;

@@ -3,6 +3,7 @@
 #define __CORE_ENGINE_CONFIG_H__
 
 #include <nlohmann/json.hpp>
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 #include <string>
 #include <string_view>
@@ -15,7 +16,7 @@ namespace DSM {
     //   <项目>/Config/DefaultEngine.json     —— 项目覆盖（Default 层）
     // 读取必须提供默认值：配置缺失或类型不符时回退默认值并告警，
     // 保证无配置文件时行为与硬编码默认值完全一致。
-    class EngineConfig
+    class DSM_RUNTIME_API EngineConfig
     {
     public:
         // 加载引擎 Base 层，并在项目根已就位时自动叠加项目层。

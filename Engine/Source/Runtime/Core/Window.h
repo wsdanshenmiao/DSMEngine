@@ -7,6 +7,7 @@
 #include <vector>
 #include <filesystem>
 #include <cstdint>
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 struct GLFWwindow;
 
@@ -22,7 +23,7 @@ namespace DSM{
         bool m_VSync = true;
     };
 
-    class Window
+    class DSM_RUNTIME_API Window
     {
     public:
         using EventCallbackFunc = std::function<void(Event&)>;
@@ -41,6 +42,7 @@ namespace DSM{
 		void SetVSync(bool enabled);
 		bool IsVSync() const { return m_Desc.VSync; }
         GLFWwindow* GetNativeWindow() const { return m_Window; }
+        void* GetNativeWindowHandle() const;
 
         // Consume OS-level dropped file/folder paths captured by GLFW drop callback.
         std::vector<std::filesystem::path> ConsumeDroppedPaths();

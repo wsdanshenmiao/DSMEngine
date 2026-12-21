@@ -10,7 +10,7 @@
 - `PLANS.md`
 - `Docs/`
 - `.agents/`
-- `Tools/README.md`
+- `Engine/Tools/README.md`
 
 检查方式：
 
@@ -36,27 +36,41 @@
 - `Engine/Source/Runtime/`
 - `Engine/Source/Editor/`
 - `Projects/PBR/`
-- 影响编译的头文件、源文件或构建规则。
+- 影响编译的头文件、源文件或模块本地 `CMakeLists.txt`。
 
 默认工作目录：仓库根目录。
 
-命令：
+首次配置前安装固定版本 DXC：
 
 ```powershell
-xmake
+.\Engine\Tools\InstallDxc.ps1
 ```
 
-或只验证 PBR：
+构建 Engine 与 Editor：
 
 ```powershell
-xmake build PBR
+cmake --preset engine
+cmake --build --preset engine-debug
+```
+
+构建 PBR 的 Host、Runtime 模块和 Editor 工具插件：
+
+```powershell
+cmake --preset pbr
+cmake --build --preset pbr-debug
+```
+
+或只构建单个目标：
+
+```powershell
+cmake --build build/cmake/pbr --config Debug --target PBRModule
 ```
 
 成功标准：
 
 - 命令退出码为 0。
 - 没有新增编译或链接错误。
-- 如果只构建 `PBR`，需要说明为什么足以覆盖本次改动。
+- 如果只构建部分目标，需要说明为什么足以覆盖本次改动。
 
 ## 渲染与编辑器人工验证
 
@@ -73,8 +87,9 @@ xmake build PBR
 命令：
 
 ```powershell
-xmake build PBR
-Tools\\dsm.ps1 run Projects\\PBR\\PBR.dsmproj
+cmake --preset pbr
+cmake --build --preset pbr-debug
+.\Engine\Tools\dsm.ps1 run Projects\PBR\PBR.dsmproj
 ```
 
 记录内容：
@@ -87,33 +102,36 @@ Tools\\dsm.ps1 run Projects\\PBR\\PBR.dsmproj
 
 成功标准：
 
-- `PBR` 能构建并启动。
+- `DSMEngineHost`、`DSMEditorHost`、`PBRModule` 能构建，Host 能加载项目模块并启动。
 - 目标路径无明显崩溃、黑屏、资源缺失或断言。
 - 用户可见行为符合本次任务定义。
 
-## 构建图或工程生成验证
+## 构建图或模块目录验证
 
 适用范围：
 
-- `xmake.lua`
-- `rules.lua`
+- 模块目录的 `CMakeLists.txt`。
+- `Engine/BuildSystem/`。
 - 新增源文件或 shader 文件的构建集成。
-- Visual Studio 工程生成规则。
+- `.dsmproj` 与插件 manifest。
 
 默认工作目录：仓库根目录。
 
 命令：
 
 ```powershell
-xmake
-xmake project -k vsxmake2026
+cmake --preset pbr
+.\Engine\Tools\VerifyModuleGraph.ps1 `
+  -Manifest build\cmake\pbr\generated\dsm_modules.json `
+  -ProjectFile Projects\PBR\PBR.dsmproj
+cmake --build --preset pbr-debug
 ```
 
 成功标准：
 
-- 构建通过。
-- 需要 IDE 工程时，生成步骤通过。
-- 新增文件被正确纳入目标，或明确说明不应纳入构建。
+- 配置和构建通过。
+- CMake 生成的模块图与项目/插件声明一致。
+- 新增文件被正确纳入对应模块目录的 `CMakeLists.txt`，或明确说明不应纳入构建。
 
 ## Release 或性能敏感验证
 
@@ -129,17 +147,18 @@ xmake project -k vsxmake2026
 命令：
 
 ```powershell
-xmake f -m release
-xmake
+cmake --preset pbr
+cmake --build --preset pbr-release
+```
+
+Capture 配置：
+
+```powershell
+cmake --preset pbr-capture
+cmake --build --preset pbr-capture-debug
 ```
 
 成功标准：
 
-- release 构建通过。
+- release 或 capture 构建通过。
 - 如任务要求性能结论，必须记录测试场景、指标、采样方式和对比基线。
-
-完成后如需继续 debug 开发，显式切回：
-
-```powershell
-xmake f -m debug
-```

@@ -4,8 +4,8 @@
 #include "RestirDIValidation.h"
 
 #include "Editor/DSMEditor.h"
-#include "Editor/Project.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/Project/Project.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Core/ContentPaths.h"
 
 #include <chrono>
@@ -65,7 +65,7 @@ int Run(int argc, char** argv)
             launchDirectory / validationOptions.outputDirectory);
     }
     // Editor 的字体等资源沿用项目相对路径；统一以部署目录作为运行目录，
-    // 保证直接从仓库根调用 exe 与 xmake run 的行为一致。
+    // 保证从仓库根直接启动 Host 时路径解析一致。
     const auto executableDirectory = ExecutableDirectory();
     const auto projectDescriptor = requestedProject.empty()
         ? executableDirectory.parent_path().parent_path() / "RayTracing.dsmproj"

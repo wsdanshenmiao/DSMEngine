@@ -4,8 +4,8 @@
 #include "Render/GaussianRenderResources.h"
 #include "Render/GaussianRenderSettings.h"
 
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 
 #include <cstdint>
 #include <memory>

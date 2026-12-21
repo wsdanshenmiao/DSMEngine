@@ -1,4 +1,5 @@
 #pragma once
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 #ifndef __GRAPHICS_RENDERER_H__
 #define __GRAPHICS_RENDERER_H__
 
@@ -7,7 +8,7 @@
 #include "Runtime/Render/Upscaler/UpscalerSettings.h"
 #include "Runtime/Core/Macro.h"
 #include "Runtime/Render/Camera/Camera.h"
-#include "Runtime/Render/RenderGraph/RenderGraphTypes.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphTypes.h"
 
 namespace DSM {
     class Window;
@@ -68,7 +69,7 @@ namespace DSM {
         UpscalerMode upscalerMode = UpscalerMode::DlssQuality;
     };
 
-    class GraphicsRenderer
+    class DSM_RUNTIME_API GraphicsRenderer
     {
         friend class RendererDX12;
     public:

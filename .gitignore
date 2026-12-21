@@ -26,9 +26,9 @@
 *.smod
 
 # Generated artifacts
-.xmake/
 build/
 bin/
+Engine/Binaries/
 Projects/*/Binaries/
 Projects/*/Intermediate/
 Projects/*/Saved/
@@ -38,8 +38,6 @@ Projects/*/Library/
 .vs/
 .vscode/
 .codebuddy/
-vsxmake2022/
-vsxmake2026/
 .tmp/
 tmp/
 *.claude
@@ -59,14 +57,14 @@ Projects/PBR/Content/Scenes/Stress_OSM2World.dsmscene
 Projects/PBR/Content/Scenes/Stress_Plateau.dsmscene
 
 # Versioned Streamline runtime subset
-!Engine/ThirdParty/Streamline/bin/
-!Engine/ThirdParty/Streamline/bin/x64/
-!Engine/ThirdParty/Streamline/bin/x64/NvLowLatencyVk.dll
-!Engine/ThirdParty/Streamline/bin/x64/nvngx_dlss.dll
-!Engine/ThirdParty/Streamline/bin/x64/sl.common.dll
-!Engine/ThirdParty/Streamline/bin/x64/sl.dlss.dll
-!Engine/ThirdParty/Streamline/bin/x64/sl.interposer.dll
-!Engine/ThirdParty/Streamline/bin/x64/sl.pcl.dll
-!Engine/ThirdParty/Streamline/lib/
-!Engine/ThirdParty/Streamline/lib/x64/
-!Engine/ThirdParty/Streamline/lib/x64/sl.interposer.lib
+!Engine/Source/ThirdParty/Streamline/bin/
+!Engine/Source/ThirdParty/Streamline/bin/x64/
+!Engine/Source/ThirdParty/Streamline/bin/x64/NvLowLatencyVk.dll
+!Engine/Source/ThirdParty/Streamline/bin/x64/nvngx_dlss.dll
+!Engine/Source/ThirdParty/Streamline/bin/x64/sl.common.dll
+!Engine/Source/ThirdParty/Streamline/bin/x64/sl.dlss.dll
+!Engine/Source/ThirdParty/Streamline/bin/x64/sl.interposer.dll
+!Engine/Source/ThirdParty/Streamline/bin/x64/sl.pcl.dll
+!Engine/Source/ThirdParty/Streamline/lib/
+!Engine/Source/ThirdParty/Streamline/lib/x64/
+!Engine/Source/ThirdParty/Streamline/lib/x64/sl.interposer.lib

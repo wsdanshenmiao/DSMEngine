@@ -3,8 +3,8 @@
 #define __LIGHTCULLPASS_H__
 
 #include "RenderResource.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 #include "Shadows.h"
 
 #include "Runtime/Math/MathCommon.h"

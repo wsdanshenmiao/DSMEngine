@@ -2,9 +2,9 @@
 
 #include "Math/GaussianProjection.h"
 
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 
 #include <algorithm>
 #include <cmath>

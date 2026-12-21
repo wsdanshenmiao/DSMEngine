@@ -1,12 +1,12 @@
 #include "GraphicsRenderer.h"
 #include "RendererDX12.h"
-#include "Runtime/Event/ApplicationEvent.h"
+#include "Runtime/Core/Event/ApplicationEvent.h"
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/InstrumentorTimer.h"
 #include "Runtime/Core/InstrumentorMacro.h"
 #include "Runtime/Core/ContentPaths.h"
-#include "Runtime/Render/Shader/Detail/ShaderDiskCache.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/Shader/Detail/ShaderDiskCache.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 #include "Runtime/Render/Upscaler/UpscalerContext.h"
 
 namespace DSM{

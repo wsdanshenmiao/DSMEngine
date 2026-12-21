@@ -19,23 +19,26 @@ Window 使用 `GLFW_NO_API` 创建原生窗口，不再创建 OpenGL 上下文�
 仅使用 `--no-streamline` 不足以绕开静态导入的 `sl.interposer.dll`。捕获构建需要在构建期关闭 Streamline：
 
 ```powershell
-xmake f -m debug --dsm_streamline=n
-xmake build PBR
+cmake --preset pbr-capture
+cmake --build --preset pbr-capture-debug
 ```
 
-输出位于 `Projects/PBR/Binaries/Debug-Capture/`，依赖原生 `d3d12.dll` 和 `dxgi.dll`，不会加载 `sl.interposer.dll`。CMake 使用 `-DDSM_ENABLE_STREAMLINE=OFF`。
+Engine 闭包位于 `Engine/Binaries/Debug-Capture/`，项目模块位于
+`Projects/PBR/Binaries/Debug-Capture/`；Runtime 依赖原生 `d3d12.dll`/`dxgi.dll`，
+不会加载 `sl.interposer.dll`。`pbr-capture` preset 通过 `DSM_ENABLE_STREAMLINE=OFF` 关闭 Streamline。
 
 捕获完成后恢复普通 Debug 构建：
 
 ```powershell
-xmake f -m debug --dsm_streamline=y
-xmake build PBR
+cmake --preset pbr
+cmake --build --preset pbr-debug
 ```
 
 ## 启动配置
 
-- 可执行文件：`Projects/PBR/Binaries/Debug-Capture/PBR.exe`
+- 可执行文件：`Engine/Binaries/Debug-Capture/DSMEngine.exe`
+- 启动参数：`--no-streamline --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug-Capture\PBR.runtime.json`
 - 工作目录：仓库根目录
-- 项目可以通过启动参数加载，也可以在 UI 中选择加载
+- Runtime Host 通过显式项目与 runtime manifest 参数加载项目
 
 排查 PSO 或资源状态问题时，可以启用 RenderDoc 的 API Validation。RenderDoc 日志应识别 D3D12，而不是 OpenGL。

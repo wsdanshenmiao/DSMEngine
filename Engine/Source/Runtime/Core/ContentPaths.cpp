@@ -2,7 +2,7 @@
 
 #include "Runtime/Core/Config/EngineConfig.h"
 #include "Runtime/Core/LogSystem.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 
 #include <cstdlib>
 #include <fstream>

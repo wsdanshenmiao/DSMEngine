@@ -1,26 +1,42 @@
 #include "RendererDX12.h"
 #include "Runtime/Graphics/D3D12.h"
-#include "Runtime/Event/ApplicationEvent.h"
+#include "Runtime/Core/Event/ApplicationEvent.h"
 #include "Runtime/Core/Window.h"
-#include "Runtime/Render/TextureManager.h"
-#include "Runtime/Render/Model.h"
+#include "Runtime/Assets/TextureManager.h"
+#include "Runtime/Assets/Model.h"
 #include "Runtime/Render/WindowUI.h"
 #include "Runtime/Core/InstrumentorTimer.h"
 #include "Runtime/Render/Upscaler/UpscalerContext.h"
-
-#define GLFW_EXPOSE_NATIVE_WIN32
-#include <GLFW/glfw3.h>
-#include <GLFW/glfw3native.h>
-
-#include <backends/imgui_impl_dx12.h>
-#include <backends/imgui_impl_win32.h>
-#include <backends/imgui_impl_glfw.h>
-#include <ImGuizmo.h>
+#include "DSM/Runtime/RuntimeOverlay.h"
+#include "Runtime/Graphics/D3D12/DescriptorHeap.h"
 
 using namespace DSM::D3D12;
 
 namespace DSM{
-    static IDescriptorHeap* s_DescriptorHeap = nullptr;
+    namespace
+    {
+        void AllocateOverlaySrv(void* context, uint64_t* cpuHandle, uint64_t* gpuHandle)
+        {
+            auto* heap = static_cast<IDescriptorHeap*>(context);
+            if (heap == nullptr || cpuHandle == nullptr || gpuHandle == nullptr)
+            {
+                return;
+            }
+            const uint32_t index = heap->AllocateDescriptor();
+            *cpuHandle = static_cast<uint64_t>(heap->GetCpuHandleShaderVisible(index).ptr);
+            *gpuHandle = static_cast<uint64_t>(heap->GetGpuHandle(index).ptr);
+        }
+
+        void FreeOverlaySrv(void* context, uint64_t gpuHandle)
+        {
+            auto* heap = static_cast<IDescriptorHeap*>(context);
+            if (heap == nullptr || gpuHandle == 0)
+            {
+                return;
+            }
+            heap->ReleaseDescriptor(heap->GetOffsetOfGpuHandle(static_cast<size_t>(gpuHandle)));
+        }
+    }
 
     RendererDX12::RendererDX12(const RenderParameters& renderDesc)
     {
@@ -36,9 +52,7 @@ namespace DSM{
         TextureManager::Init(device);
         Model::Create(device);
 
-        GLFWwindow* window = static_cast<GLFWwindow*>(desc.window->GetNativeWindow());
-
-        m_hWnd = glfwGetWin32Window(window);
+        m_hWnd = static_cast<HWND>(desc.window->GetNativeWindowHandle());
 
         UINT width = desc.window->GetWidth();
         UINT height = desc.window->GetHeight();
@@ -109,8 +123,6 @@ namespace DSM{
     {
         TextureManager::Destroy();
         Model::Destroy();
-        s_DescriptorHeap = nullptr;
-        
         // 需要等待GPU处理完所有事件，否则交换链的资源无法正常释放
         device->WaitForIdle();
         device->RunGarbageCollection();
@@ -127,38 +139,49 @@ namespace DSM{
     void RendererDX12::InitWindowUI(WindowUI *windowUI)
     {
         m_WindowUI = windowUI;
+        InitializeWindowUIOverlay();
+    }
 
+    void RendererDX12::InitializeWindowUIOverlay()
+    {
+        if (m_WindowUI == nullptr)
+        {
+            return;
+        }
+        IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay();
+        if (overlay == nullptr)
+        {
+            return;
+        }
         D3D12::IDevice* backDevice = Utility::CheckedCast<D3D12::IDevice*>(device.Get());
-        s_DescriptorHeap = backDevice->GetDescriptorHeap(DescriptorHeapType::ShaderResourceView);
+        IDescriptorHeap* descriptorHeap =
+            backDevice->GetDescriptorHeap(DescriptorHeapType::ShaderResourceView);
+        m_OverlayDescriptorHeap = descriptorHeap;
 
-        ImGui_ImplDX12_InitInfo init_info{};
-        init_info.Device = device->GetNativeObject(ObjectTypes::D3D12_Device);
-        init_info.CommandQueue = device->GetNativeQueue(ObjectTypes::D3D12_CommandQueue, CommandQueueType::Graphics);
-        init_info.NumFramesInFlight = GetBackBufferCount();
-        init_info.RTVFormat = m_SwapChainDesc.Format;
-        init_info.DSVFormat = DXGI_FORMAT_UNKNOWN;
-        init_info.SrvDescriptorHeap = s_DescriptorHeap->GetShaderVisibleHeap();
-        init_info.SrvDescriptorAllocFn = [](auto, auto cpu_handle, auto gpu_handle) { 
-            if (s_DescriptorHeap != nullptr) {
-                uint32_t index = s_DescriptorHeap->AllocateDescriptor();
-                *cpu_handle = s_DescriptorHeap->GetCpuHandleShaderVisible(index);
-                *gpu_handle = s_DescriptorHeap->GetGpuHandle(index);
-            }
-        };
-        init_info.SrvDescriptorFreeFn = [](auto, auto cpu_handle, auto gpu_handle){
-            if (s_DescriptorHeap != nullptr) {
-                s_DescriptorHeap->ReleaseDescriptor(s_DescriptorHeap->GetOffsetOfGpuHandle(gpu_handle.ptr));
-            }
-        };
-
-        ImGui_ImplDX12_Init(&init_info);
+        RuntimeOverlayInitDesc overlayDesc{};
+        overlayDesc.nativeApi = RuntimeOverlayNativeApi::D3D12;
+        overlayDesc.windowHandle = m_hWnd;
+        overlayDesc.device = device->GetNativeObject(ObjectTypes::D3D12_Device);
+        overlayDesc.commandQueue = device->GetNativeQueue(
+            ObjectTypes::D3D12_CommandQueue,
+            CommandQueueType::Graphics);
+        overlayDesc.srvDescriptorHeap = descriptorHeap->GetShaderVisibleHeap();
+        overlayDesc.allocateSrvDescriptor = &AllocateOverlaySrv;
+        overlayDesc.freeSrvDescriptor = &FreeOverlaySrv;
+        overlayDesc.descriptorContext = descriptorHeap;
+        overlayDesc.framesInFlight = GetBackBufferCount();
+        overlayDesc.renderTargetFormat = static_cast<uint32_t>(m_SwapChainDesc.Format);
+        overlayDesc.depthStencilFormat = static_cast<uint32_t>(DXGI_FORMAT_UNKNOWN);
+        overlay->Initialize(overlayDesc);
     }
 
     void RendererDX12::DestroyWindowUI()
     {
-        if(m_WindowUI != nullptr){
-            ImGui_ImplDX12_Shutdown();
+        if (IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay(); overlay != nullptr) {
+            overlay->Shutdown();
         }
+        m_OverlayDescriptorHeap = nullptr;
+        m_WindowUI = nullptr;
     }
 
     void RendererDX12::BeginWindowUI()
@@ -166,11 +189,9 @@ namespace DSM{
         if(m_WindowUI == nullptr) 
             return;
 
-        ImGui_ImplDX12_NewFrame();
-        ImGui_ImplGlfw_NewFrame();
-        ImGui::NewFrame();
-        ImGuizmo::BeginFrame();
-
+        if (IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay(); overlay != nullptr) {
+            overlay->BeginFrame();
+        }
         m_WindowUI->OnGUI();
     }
 
@@ -181,13 +202,18 @@ namespace DSM{
         if(finalColor == nullptr) {
             return;
         }
+        IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay();
+        if (overlay == nullptr) {
+            return;
+        }
 
         auto backDevice = Utility::CheckedCast<D3D12::IDevice*>(device.Get());
-        // 由于描述符堆会会重新创建
-        if(s_DescriptorHeap != backDevice->GetDescriptorHeap(DescriptorHeapType::ShaderResourceView)){
-            // 重新创建 Imgui 的后端
-            ImGui_ImplDX12_Shutdown();
-            InitWindowUI(m_WindowUI);
+        IDescriptorHeap* descriptorHeap =
+            backDevice->GetDescriptorHeap(DescriptorHeapType::ShaderResourceView);
+        // 描述符堆重建后需要重新绑定 overlay 后端。
+        if (m_OverlayDescriptorHeap != descriptorHeap) {
+            overlay->Shutdown();
+            InitializeWindowUIOverlay();
         }
 
         auto fb = swapChainFramebuffers[GetCurrentBackBufferIndex()].Get();
@@ -205,20 +231,20 @@ namespace DSM{
         }
         cmdList->CommitBarriers();
         if(RTVs.empty()){
+            cmdList->Close();
             return;
         }
 
         ID3D12GraphicsCommandList* nativeList = cmdList->GetNativeObject(ObjectTypes::D3D12_GraphicsCommandList);
         nativeList->OMSetRenderTargets(RTVs.size(), RTVs.data(), false, nullptr);
-        auto heap = s_DescriptorHeap->GetShaderVisibleHeap();
+        auto heap = descriptorHeap->GetShaderVisibleHeap();
         nativeList->SetDescriptorHeaps(1, &heap);
 
         // 图输出在图尾通常是 Common，交给 ImGui 前统一切到 SRV。
         cmdList->SetTextureState(finalColor, AllSubresources, ResourceStates::ShaderResource);
         cmdList->CommitBarriers();
 
-		ImGui::Render();
-        ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), nativeList);
+        overlay->Render(nativeList);
 
         for(const auto& rt : fb->GetDesc().colorAttachments){
             if (rt.texture == nullptr) continue;
@@ -227,11 +253,6 @@ namespace DSM{
 
         cmdList->Close();
         device->ExecuteCommandList(cmdList);
-
-        if(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable){
-            ImGui::UpdatePlatformWindows();
-            ImGui::RenderPlatformWindowsDefault();
-        }
     }
 
     void RendererDX12::OnEvent(Event &event)

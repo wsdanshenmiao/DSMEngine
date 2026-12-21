@@ -1,16 +1,17 @@
 #pragma once
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 #ifndef __RENDERRESOURCE_H__
 #define __RENDERRESOURCE_H__
 
-#include "Runtime/Framework/Component/Light.h"
+#include "Runtime/Scene/Component/Light.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 #include "Shaders/Common/ResourceData.h"
-#include "Runtime/Framework/Scene.h"
+#include "Runtime/Scene/Scene.h"
 #include "Runtime/Math/Collision/BVH.h"
 #include "Runtime/Core/DSMEngineAPI.h"
-#include "Runtime/Utils/Singleton.h"
-#include "Runtime/Utils/LinearAllocator.h"
+#include "Runtime/Core/Utils/Singleton.h"
+#include "Runtime/Core/Utils/LinearAllocator.h"
 
 #include <array>
 #include <unordered_set>
@@ -35,10 +36,10 @@ namespace DSM {
 
     // 场景级长期资源容器：Sampler、Bindless、BVH、Mesh/Material 上传等。
     // 帧内 Color/Depth/GBuffer 等资源必须由图创建和持有。
-    class RenderResource : public Singleton<RenderResource>
+    class DSM_RUNTIME_API RenderResource : public Singleton<RenderResource>
     {
     public:
-        static DSMENGINE_API RenderResource& GetInstance();
+        static RenderResource& GetInstance();
         static void Create(IDevice* device);
         static void Destroy();
 

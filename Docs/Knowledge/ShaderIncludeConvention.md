@@ -37,7 +37,7 @@ Shader include 必须显式表达资源来源，不依赖当前工作目录、�
 
 DXC 可能在调用 handler 前把虚拟路径拼接到当前 includer 路径后。因此不得用第一个标记或简单字符串前缀判断，必须以最后一个虚拟根标记为准。
 
-运行时 handler 与 `Tools/CheckShaderIncludes.ps1` 使用相同的来源权限规则。不能以“非仓库 shader
+运行时 handler 与 `Engine/Tools/CheckShaderIncludes.ps1` 使用相同的来源权限规则。不能以“非仓库 shader
 兼容路径”为由绕过虚拟挂载，否则缓存依赖 hash 无法覆盖实际读取的源码。
 
 ## 编译失败
@@ -49,10 +49,10 @@ DXC 可能在调用 handler 前把虚拟路径拼接到当前 includer 路径后
 从仓库根目录执行：
 
 ```powershell
-.\Tools\CheckShaderIncludes.ps1
+.\Engine\Tools\CheckShaderIncludes.ps1
 ```
 
-`Tools/dsm.ps1 check <project.dsmproj>` 也会自动执行该检查。检查内容包括：
+`Engine/Tools/dsm.ps1 check <project.dsmproj>` 也会自动执行该检查。检查内容包括：
 
 - 引擎 shader 的 include 根必须是 `/EngineShaders/`。
 - 项目 shader 的 include 根必须是 `/GameShaders/` 或 `/EngineShaders/`。

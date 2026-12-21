@@ -1,0 +1,15 @@
+file(GLOB_RECURSE DSM_PLATFORM_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+
+dsm_add_engine_module(
+    ID DSMPlatform
+    ROLE foundation
+    SOURCES ${DSM_PLATFORM_SOURCES}
+    PUBLIC_DEPS DSMCore
+    PRIVATE_INCLUDES
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/glfw/include"
+    DEFINES _GLFW_WIN32
+    PRIVATE_LIBRARIES glfw gdi32 shell32
+    EXTERNAL_SYSTEMS GLFW
+    EXTRA_OBJECT_TARGETS glfw)

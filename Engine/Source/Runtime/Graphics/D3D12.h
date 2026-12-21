@@ -1,4 +1,5 @@
 #pragma once
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 #ifndef __D3D12_H__
 #define __D3D12_H__
 
@@ -109,7 +110,7 @@ namespace DSM::D3D12{
         bool logBufferLifetime = false;
     };
 
-    DeviceHandle CreateDevice(const DeviceDesc& desc);
+    DSM_RUNTIME_API DeviceHandle CreateDevice(const DeviceDesc& desc);
 
     DXGI_FORMAT ConvertFormat(DSM::Format format);
 

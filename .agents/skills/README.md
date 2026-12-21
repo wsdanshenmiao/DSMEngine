@@ -7,11 +7,6 @@
 当前通过 `skills` CLI 安装到项目内，版本和内容哈希记录在根目录
 `skills-lock.json`：
 
-- `xmake-commands`：Xmake 配置、构建、运行和检查命令。
-- `xmake-targets`：`xmake.lua` 中的目标类型、依赖、源码和参数配置。
-- `xmake-packages`：xrepo 依赖、版本、包选项和条件依赖。
-- `xmake-toolchains`：MSVC 等工具链选择及 SDK 配置。
-- `xmake-project-generator`：Visual Studio 工程、`compile_commands.json` 等生成器。
 - `imgui-cpp-development`：Dear ImGui 1.92.x docking、C++ 使用、布局、ID 栈和排障。
 - `powershell-safe-invocation`：Windows/PowerShell 7 原生参数、路径、引号和进程调用规范。
 - `msvc-cl`：MSVC/clang-cl 参数、CRT、PDB、Windows SDK 和链接问题。

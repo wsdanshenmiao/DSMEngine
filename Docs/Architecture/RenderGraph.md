@@ -43,7 +43,7 @@ Forward/Deferred 接入方式。文档以当前源码为准，不描述尚未实
 源码目录：
 
 ```text
-Engine/Source/Runtime/Render/RenderGraph/
+Engine/Source/Runtime/RenderCore/RenderGraph/
   RenderGraph.h/.cpp
   RenderGraphTypes.h
   RenderGraphBuilder.h
@@ -780,7 +780,7 @@ PowerShell：
 
 ```powershell
 $env:DSM_RG_DUMP='1'
-xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 2
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 2
 Remove-Item Env:DSM_RG_DUMP
 ```
 
@@ -795,11 +795,7 @@ Remove-Item Env:DSM_RG_DUMP
 
 ### 15.2 Profiling
 
-PBR 默认不开启 Instrumentor。需要 CPU trace 时：
-
-```powershell
-xmake run PBR --project Projects\PBR\PBR.dsmproj --profile
-```
+当前 Runtime Host CLI 不提供 CPU trace 开关；Profiling 输出约定仍为：
 
 输出位于：
 
@@ -825,7 +821,8 @@ graph.GetLastCrossQueueWaitCount()
 编译/无 GPU 测试：
 
 ```powershell
-xmake run RenderGraphCompilerTests
+cmake --build build/cmake/engine --config Debug --target RenderGraphCompilerTests
+.\build\verification\render-graph\Debug\RenderGraphCompilerTests.exe
 ```
 
 覆盖：
@@ -844,7 +841,8 @@ xmake run RenderGraphCompilerTests
 GPU 测试：
 
 ```powershell
-xmake run RenderGraphTests
+cmake --build build/cmake/engine --config Debug --target RenderGraphTests
+.\build\verification\render-graph\Debug\RenderGraphTests.exe
 ```
 
 覆盖：
@@ -860,15 +858,16 @@ xmake run RenderGraphTests
 TAA：
 
 ```powershell
-xmake run TemporalAATests
+cmake --build build/cmake/engine --config Debug --target TemporalAATests
+.\build\verification\temporal-aa\Debug\TemporalAATests.exe
 ```
 
 真实管线：
 
 ```powershell
-xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 25 --debug-layer
-xmake run PBR --project Projects\PBR\PBR.dsmproj --deferred --smoke-frames 25 --debug-layer
-xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 300 --smoke-timing
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 25 --debug-layer
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --deferred --smoke-frames 25 --debug-layer
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 300
 ```
 
 ## 17. 使用约束与反模式
@@ -929,4 +928,4 @@ xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 300 --smoke-timi
 11. `RGResourcePool.h` / `RGResourcePoolTraits.h`
 12. `RenderPipelineBase.h`
 13. `ForwardRenderPipeline.h` / `DeferredRenderPipeline.h`
-14. `Tests/RenderGraph/`
+14. `Engine/Tests/Unit/RenderGraph/`

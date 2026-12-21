@@ -1,16 +1,26 @@
 {
-    "engine": "DSMEngine",
-    "modules": [
-        "PBR"
-    ],
-    "name": "PBR",
-    "plugins": [],
-    "schemaVersion": 2,
-    "startupScene": "/Game/Scenes/Sponza100Lights.dsmscene",
-    "startupTarget": "PBR",
-    "targets": [
-        "PBRGame",
-        "PBREditor",
-        "PBRValidation"
-    ]
+    "build": {
+        "tests": [],
+        "tools": []
+    },
+    "displayName": "PBR",
+    "editor": {
+        "plugins": [
+            {
+                "id": "pbr.editor-tools"
+            }
+        ]
+    },
+    "projectId": "pbr",
+    "runtime": {
+        "contentRoot": "Content",
+        "modules": [
+            {
+                "id": "pbr.runtime",
+                "target": "PBRModule"
+            }
+        ],
+        "startupScene": "/Game/Scenes/Sponza100Lights.dsmscene"
+    },
+    "schemaVersion": 1
 }

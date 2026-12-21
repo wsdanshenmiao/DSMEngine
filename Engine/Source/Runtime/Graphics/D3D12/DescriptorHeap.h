@@ -3,7 +3,7 @@
 #define __D3D12D_DESCRIPTORHEAP_H__
 
 #include "Runtime/Graphics/D3D12.h"
-#include "Runtime/Utils/LinearAllocator.h"
+#include "Runtime/Core/Utils/LinearAllocator.h"
 
 namespace DSM::D3D12{
     struct Context;

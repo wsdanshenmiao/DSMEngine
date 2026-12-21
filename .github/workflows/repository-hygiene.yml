@@ -22,7 +22,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          & .\Tests\Tools\TestRepositoryHygiene.ps1
+          & .\Engine\Tests\Tools\TestRepositoryHygiene.ps1
           exit $LASTEXITCODE
 
       - name: Check changed history for large blobs
@@ -36,5 +36,5 @@ jobs:
             $base = (& git merge-base origin/main HEAD).Trim()
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & .\Tools\CheckRepositoryHygiene.ps1 -Range "$base..HEAD"
+          & .\Engine\Tools\CheckRepositoryHygiene.ps1 -Range "$base..HEAD"
           exit $LASTEXITCODE

@@ -17,47 +17,56 @@ jobs:
           submodules: recursive
           lfs: false
 
-      - name: Install Xmake
-        uses: xmake-io/github-action-setup-xmake@v1
-        with:
-          xmake-version: latest
-
-      - name: Configure Release
+      - name: Install fixed DXC kit
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          & xmake f -m release -y
+          & .\Engine\Tools\InstallDxc.ps1
           exit $LASTEXITCODE
 
-      - name: Build PBR with bundled Streamline runtime
+      - name: Configure CMake
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          & xmake build PBR
+          $cmakeArguments = @(
+            "-S", ".",
+            "-B", "build/ci",
+            "-G", "Visual Studio 17 2022",
+            "-A", "x64",
+            "-DDSM_PROJECT_FILE=$PWD\Projects\PBR\PBR.dsmproj"
+          )
+          & cmake @cmakeArguments
           exit $LASTEXITCODE
 
-      - name: Build CPU-side unit tests
+      - name: Check module graph and project manifests
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          foreach ($target in @(
-              "VirtualFileSystemTests",
-              "SceneBoundsTests",
-              "RenderGraphCompilerTests"
-            )) {
-            & xmake build $target
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $verifyArguments = @{
+            Manifest = "build/ci/generated/dsm_modules.json"
+            ProjectFile = "Projects\PBR\PBR.dsmproj"
           }
+          & .\Engine\Tools\VerifyModuleGraph.ps1 @verifyArguments
+          exit $LASTEXITCODE
 
-      - name: Run CPU-side unit tests
+      - name: Build engine, projects, plugins and tests
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          foreach ($target in @(
-              "VirtualFileSystemTests",
-              "SceneBoundsTests",
-              "RenderGraphCompilerTests"
-            )) {
-            & xmake run $target
+          & cmake --build build/ci --config Release --parallel
+          exit $LASTEXITCODE
+
+      - name: Run CPU-side unit and contract tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tests = @(
+            "build\verification\virtual-path-2026-09-28\Release\VirtualFileSystemTests.exe",
+            "build\verification\scene-bounds\Release\SceneBoundsTests.exe",
+            "build\verification\render-graph\Release\RenderGraphCompilerTests.exe",
+            "build\verification\plugin-contract\bin\Release\PluginContractTests.exe"
+          )
+          foreach ($test in $tests) {
+            & $test
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

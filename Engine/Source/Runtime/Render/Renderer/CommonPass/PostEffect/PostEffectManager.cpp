@@ -3,8 +3,8 @@
 #include "ToneMappingPass.h"
 #include "Runtime/Render/Renderer/CommonPass/MipmapPass.h"
 #include "Runtime/Render/Renderer/CommonPass/GaussianBlurPass.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 
 #include <cmath>
 

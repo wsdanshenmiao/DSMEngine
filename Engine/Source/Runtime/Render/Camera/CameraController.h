@@ -1,4 +1,5 @@
 #pragma once
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 #ifndef __CAMERACONTROLLER_H__
 #define __CAMERACONTROLLER_H__
 
@@ -7,7 +8,7 @@
 
 namespace DSM {
         
-    class CameraController
+    class DSM_RUNTIME_API CameraController
     {
     public:
         CameraController() = default;

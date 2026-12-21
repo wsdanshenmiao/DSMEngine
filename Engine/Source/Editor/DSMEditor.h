@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <string>
+#include "Editor/DSMEditorAPI.h"
 #include "EditorUI/EditorUI.h"
 
 namespace DSM {
@@ -11,16 +12,22 @@ namespace DSM {
     class Window;
     class GraphicsRenderer;
     class Widget;
+    class DSMPluginManager;
 
-    class DSMEditor
+    class DSMEDITOR_API DSMEditor
     {
     public:
+        DSMEditor() = default;
+        DSMEditor(const DSMEditor&) = delete;
+        DSMEditor& operator=(const DSMEditor&) = delete;
         void StartEditor(DSMEngine* engine);
         bool RunFrame();
         void Run();
         void ShutDownEditor();
 
         DSMEngine* GetEngine() const { return m_Engine; }
+        void SetPluginManager(DSMPluginManager* pluginManager) { m_PluginManager = pluginManager; }
+        DSMPluginManager* GetPluginManager() const { return m_PluginManager; }
         
         void SetShouldResizeRenderer(size_t width, size_t height) {
             m_ShouldResizeRenderer = true;
@@ -34,6 +41,7 @@ namespace DSM {
     private:
         std::unique_ptr<EditorUI> m_EditorUI;
         DSMEngine* m_Engine;
+        DSMPluginManager* m_PluginManager = nullptr;
         bool m_ShouldResizeRenderer = false;
         size_t m_ResizeWidth = 0;
         size_t m_ResizeHeight = 0;

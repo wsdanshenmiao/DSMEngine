@@ -1,21 +1,20 @@
 #include "EditorViewport.h"
 #include "Editor/DSMEditor.h"
-#include "Editor/Project.h"
+#include "Runtime/Project/Project.h"
 #include "Editor/EditorUI/EditorSceneHierarchy.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
-#include "Runtime/Render/Model.h"
-#include "Runtime/Render/Mesh.h"
-#include "Runtime/Event/KeyEvent.h"
-#include "Runtime/Event/ApplicationEvent.h"
+#include "Runtime/Assets/Model.h"
+#include "Runtime/Assets/Mesh.h"
+#include "Runtime/Core/Event/KeyEvent.h"
+#include "Runtime/Core/Event/ApplicationEvent.h"
 #include "Runtime/Core/Input/InputSystem.h"
 #include "Runtime/Core/Window.h"
-#include "Runtime/Framework/Component/TransformComponent.h"
-#include "Runtime/Framework/Component/MeshRenderer.h"
-#include "Runtime/Framework/Object/GameObject.h"
+#include "Runtime/Scene/Component/TransformComponent.h"
+#include "Runtime/Scene/Component/MeshRenderer.h"
+#include "Runtime/Scene/Object/GameObject.h"
 
 #include <imgui.h>
 #include <ImGuizmo.h>
-#include <glfw/glfw3.h>
 
 namespace DSM {
     EditorViewport::EditorViewport(EditorUI* editorUI)
@@ -147,11 +146,14 @@ namespace DSM {
     
     void EditorViewport::UpdateDpiScale()
     {
-        int window_width, window_height;
-        auto window = DSMEngine::sm_GlobalContext.window->GetNativeWindow();
-        glfwGetWindowSize(window, &window_width, &window_height);
-        int fb_width, fb_height;
-        glfwGetFramebufferSize(window, &fb_width, &fb_height);
+        auto window = DSMEngine::sm_GlobalContext.window;
+        if (window == nullptr) {
+            return;
+        }
+        const int window_width = static_cast<int>(window->GetWidth());
+        const int window_height = static_cast<int>(window->GetHeight());
+        const int fb_width = window_width;
+        const int fb_height = window_height;
 
         ImGuiIO& io = ImGui::GetIO();
         io.DisplaySize = ImVec2((float)window_width, (float)window_height);

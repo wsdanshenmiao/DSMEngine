@@ -2,12 +2,12 @@
 #ifndef __SHADING_PASS_H__
 #define __SHADING_PASS_H__
 
-#include "Runtime/Render/Model.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/Assets/Model.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 #include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 
 #include <algorithm>

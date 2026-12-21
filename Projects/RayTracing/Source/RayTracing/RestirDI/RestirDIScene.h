@@ -3,7 +3,7 @@
 #include "RestirDIAliasTable.h"
 #include "RestirDISettings.h"
 #include "Runtime/Graphics/DSMRHI.h"
-#include "Runtime/Framework/Scene.h"
+#include "Runtime/Scene/Scene.h"
 
 #include <memory>
 #include <string>

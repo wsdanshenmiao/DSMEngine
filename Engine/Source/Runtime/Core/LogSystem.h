@@ -3,11 +3,12 @@
 #define __LOGSYSTEM_H__
 
 #include "spdlog/spdlog.h"
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 #include <filesystem>
 
 namespace DSM {
-    class LogSystem
+    class DSM_RUNTIME_API LogSystem
     {
     public:
         enum LogLevel
@@ -81,7 +82,7 @@ namespace DSM {
 
     // 把文件日志挂到 <项目根>/Saved/Logs/DSMEngine-YYYYMMDD.log。
     // 项目根为空时不做事；幂等，可在项目根变化与引擎启动时重复调用。
-    void AttachProjectFileSink(LogSystem& logSystem);
+    DSM_RUNTIME_API void AttachProjectFileSink(LogSystem& logSystem);
 
 } // namespace DSM 
 

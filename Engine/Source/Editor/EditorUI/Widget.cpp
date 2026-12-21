@@ -3,6 +3,7 @@
 #include "Editor/DSMEditor.h"
 #include "Editor/EditorUI/EditorViewport.h"
 
+#include "DSM/ImGui/DSMImGui.h"
 #include <imgui_internal.h>
 
 namespace DSM {
@@ -65,6 +66,6 @@ namespace DSM {
     
     ImGuiWindow *Widget::GetWindow() const
     {
-        return ImGui::GetCurrentWindow();
+        return static_cast<ImGuiWindow*>(DSMImGui_GetCurrentWindow());
     }
 }

@@ -1,11 +1,11 @@
 #include "DSMEditor.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Core/Macro.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/Input/InputSystem.h"
 #include "Editor/EditorUI/EditorUI.h"
-#include "Editor/Project.h"
+#include "Runtime/Project/Project.h"
 
 #include <filesystem>
 #include <imgui.h>

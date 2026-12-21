@@ -3,10 +3,10 @@
 #include "Render/GaussianRenderSettings.h"
 #include "Render/GaussianSplattingPass.h"
 
-#include "Runtime/DSMEngine.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 
 #include <algorithm>
 #include <cstdint>

@@ -17,13 +17,9 @@ DSMEngine 的静态 3D Gaussian Splatting 前向推理项目。
 ## 构建
 
 ```powershell
-xmake build GaussianSplatting
-```
-
-或：
-
-```powershell
-.\Tools\dsm.ps1 build Projects\GaussianSplatting\GaussianSplatting.dsmproj -BuildSystem cmake -Configuration Debug
+cmake --preset gaussiansplatting
+cmake --build --preset gaussiansplatting-debug
+.\Engine\Tools\dsm.ps1 build Projects\GaussianSplatting\GaussianSplatting.dsmproj
 ```
 
 ## 运行
@@ -31,13 +27,13 @@ xmake build GaussianSplatting
 默认加载 `Content/Fixtures/SyntheticSplats.ply`：
 
 ```powershell
-xmake run GaussianSplatting
+.\Engine\Tools\dsm.ps1 run Projects\GaussianSplatting\GaussianSplatting.dsmproj
 ```
 
 加载标准 3DGS 模型目录中的 `point_cloud.ply`：
 
 ```powershell
-xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj --load-ply <path\to\point_cloud.ply>
+.\Engine\Tools\dsm.ps1 run Projects\GaussianSplatting\GaussianSplatting.dsmproj --load-ply <path\to\point_cloud.ply>
 ```
 
 若资产世界坐标需要 Y 轴镜像，可追加 `--flip-y`。该转换会同时作用于中心、
@@ -48,20 +44,20 @@ xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatti
 资产解析：
 
 ```powershell
-xmake run GaussianSplatting --validate-asset Projects\GaussianSplatting\Content\Fixtures\SyntheticSplats.ply
-xmake run GaussianSplatting --validate-asset Projects\GaussianSplatting\Content\Fixtures\SyntheticSh3.ply
+.\Engine\Tools\dsm.ps1 run Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-asset Projects\GaussianSplatting\Content\Fixtures\SyntheticSplats.ply
+.\Engine\Tools\dsm.ps1 run Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-asset Projects\GaussianSplatting\Content\Fixtures\SyntheticSh3.ply
 ```
 
 GPU 数学、排序、Debug Layer 和图像：
 
 ```powershell
-xmake run GaussianSplatting --project Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-gpu --validate-render --smoke-frames 3 --debug-layer --output build\verification\gaussian-splatting\synthetic
+.\Engine\Tools\dsm.ps1 run Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-gpu --validate-render --smoke-frames 3 --debug-layer --output build\verification\gaussian-splatting\synthetic
 ```
 
 Editor 初始化：
 
 ```powershell
-xmake run GaussianSplatting --validate-editor --smoke-frames 5
+.\Engine\Tools\dsm.ps1 editor Projects\GaussianSplatting\GaussianSplatting.dsmproj --validate-editor --smoke-frames 5
 ```
 
 输出包括：

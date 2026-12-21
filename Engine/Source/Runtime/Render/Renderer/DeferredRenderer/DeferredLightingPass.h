@@ -8,10 +8,10 @@
 #include "Runtime/Render/Renderer/CommonPass/SSAOPass.h"
 #include "Runtime/Render/Renderer/CommonPass/Shadows.h"
 #include "Runtime/Render/Renderer/DeferredRenderer/GBufferPass.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 #include "Runtime/Render/Renderer/CommonPass/TaaPass.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 
 #include <array>
 #include <algorithm>

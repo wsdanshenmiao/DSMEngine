@@ -6,9 +6,9 @@
 #include "Validation/GaussianSplattingValidation.h"
 
 #include "Editor/DSMEditor.h"
-#include "Editor/Project.h"
+#include "Runtime/Project/Project.h"
 #include "Runtime/Core/ContentPaths.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 
 #include <algorithm>
 #include <chrono>

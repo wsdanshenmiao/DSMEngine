@@ -1,6 +1,6 @@
 #include "EditorUI.h"
 #include "Editor/DSMEditor.h"
-#include "Editor/Project.h"
+#include "Runtime/Project/Project.h"
 #include "Editor/EditorUI/EditorStyle.h"
 #include "Editor/EditorUI/EditorConsole.h"
 #include "Editor/EditorUI/EditorViewport.h"
@@ -10,33 +10,61 @@
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/ContentPaths.h"
 #include "Runtime/Core/Macro.h"
-#include "Runtime/Event/KeyEvent.h"
-#include "Runtime/Framework/Scene.h"
+#include "Runtime/Core/Event/KeyEvent.h"
+#include "Runtime/Scene/Scene.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
-#include "Runtime/Framework/Object/GameObject.h"
+#include "Runtime/Scene/Object/GameObject.h"
 #include "Runtime/Core/Input/InputSystem.h"
 #include "Runtime/Platform/PlatformUtils.h"
-#include "Runtime/Render/TextureManager.h"
+#include "Runtime/Assets/TextureManager.h"
+#include "DSM/ImGui/DSMImGui.h"
+#include "DSM/PluginApi/DSMPluginManager.h"
 
-#include <backends/imgui_impl_glfw.h>
 #include <ImGuizmo.h>
 #include <filesystem>
 #include <string>
 
 namespace DSM {
+    namespace {
+        void PluginUiText(void*, const char* value)
+        {
+            if (value != nullptr) {
+                ImGui::TextUnformatted(value);
+            }
+        }
+
+        int32_t PluginUiButton(void*, const char* label)
+        {
+            return label != nullptr && ImGui::Button(label) ? 1 : 0;
+        }
+
+        int32_t PluginUiCheckbox(void*, const char* label, int32_t* value)
+        {
+            if (label == nullptr || value == nullptr) {
+                return 0;
+            }
+            bool checked = *value != 0;
+            if (!ImGui::Checkbox(label, &checked)) {
+                return 0;
+            }
+            *value = checked ? 1 : 0;
+            return 1;
+        }
+    }
+
     EditorUI::EditorUI(DSMEditor* editor)
         :m_Editor(editor),
         m_ProjectRootAtLayoutInit(Project::GetInstance().GetProjectRoot().lexically_normal()),
         m_MenuBar(std::make_unique<EditorMenuBar>(this))
     {
-        IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
+        if (!DSMImGui_Initialize()) {
+            throw std::runtime_error("无法初始化 DSMImGui");
+        }
 
         ImGuiIO& io = ImGui::GetIO();
         InitializeLayoutPath();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-        io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
         io.ConfigFlags |= ImGuiConfigFlags_IsSRGB;
         io.ConfigWindowsResizeFromEdges  = true;
 
@@ -75,8 +103,6 @@ namespace DSM {
 
         io.FontDefault = m_Font;
         
-        ImGui_ImplGlfw_InitForOther(DSMEngine::sm_GlobalContext.window->GetNativeWindow(), true);
-
         // 根据不同的图形 API 初始化不同的 ImGui 后端
         DSMEngine::sm_GlobalContext.renderer->InitWindowUI(this);
 
@@ -130,8 +156,7 @@ namespace DSM {
     EditorUI::~EditorUI()
     {
         DSMEngine::sm_GlobalContext.renderer->DestroyWindowUI();
-        ImGui_ImplGlfw_Shutdown();
-        ImGui::DestroyContext();
+        DSMImGui_Shutdown();
     }
 
     bool EditorUI::DrawProjectGateModal()
@@ -205,6 +230,7 @@ namespace DSM {
 
     void EditorUI::OnGUI()
     {
+        ImGuizmo::BeginFrame();
         // Begin dockspace window
 
         // We are using the ImGuiWindowFlags_NoDocking flag to make the parent window not dockable into,
@@ -253,6 +279,25 @@ namespace DSM {
             widget->OnGUI();
         }
         DSMEngine::sm_GlobalContext.scene->OnGUI();
+
+        if (DSMPluginManager* manager = m_Editor->GetPluginManager(); manager != nullptr) {
+            DSMEditorUiContextV1 ui{};
+            ui.structSize = sizeof(ui);
+            ui.text = &PluginUiText;
+            ui.button = &PluginUiButton;
+            ui.checkbox = &PluginUiCheckbox;
+            const uint32_t panelCount = manager->GetPanelCount();
+            for (uint32_t index = 0; index < panelCount; ++index) {
+                DSMPluginPanelInfoV1 panel{};
+                if (!manager->GetPanel(index, panel) || panel.title == nullptr) {
+                    continue;
+                }
+                if (ImGui::Begin(panel.title)) {
+                    manager->InvokePanel(index, &ui);
+                }
+                ImGui::End();
+            }
+        }
         m_MenuBar->OnGUI();
 
         // End the dockspace window

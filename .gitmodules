@@ -1,24 +1,24 @@
-[submodule "Engine/ThirdParty/spdlog"]
-	path = Engine/ThirdParty/spdlog
+[submodule "Engine/Source/ThirdParty/spdlog"]
+	path = Engine/Source/ThirdParty/spdlog
 	url = git@github.com:gabime/spdlog.git
-[submodule "Engine/ThirdParty/glfw"]
-	path = Engine/ThirdParty/glfw
+[submodule "Engine/Source/ThirdParty/glfw"]
+	path = Engine/Source/ThirdParty/glfw
 	url = git@github.com:glfw/glfw.git
-[submodule "Engine/ThirdParty/dxc"]
-	path = Engine/ThirdParty/dxc
+[submodule "Engine/Source/ThirdParty/dxc"]
+	path = Engine/Source/ThirdParty/dxc
 	url = git@github.com:microsoft/DirectXShaderCompiler.git
-[submodule "Engine/ThirdParty/assimp"]
-	path = Engine/ThirdParty/assimp
+[submodule "Engine/Source/ThirdParty/assimp"]
+	path = Engine/Source/ThirdParty/assimp
 	url = https://github.com/assimp/assimp.git
-[submodule "Engine/ThirdParty/entt"]
-	path = Engine/ThirdParty/entt
+[submodule "Engine/Source/ThirdParty/entt"]
+	path = Engine/Source/ThirdParty/entt
 	url = https://github.com/skypjack/entt.git
-[submodule "Engine/ThirdParty/imgui"]
-	path = Engine/ThirdParty/imgui
+[submodule "Engine/Source/ThirdParty/imgui"]
+	path = Engine/Source/ThirdParty/imgui
 	url = https://github.com/ocornut/imgui.git
-[submodule "Engine/ThirdParty/json"]
-	path = Engine/ThirdParty/json
+[submodule "Engine/Source/ThirdParty/json"]
+	path = Engine/Source/ThirdParty/json
 	url = git@github.com:nlohmann/json.git
-[submodule "Engine/ThirdParty/ImGuizmo"]
-	path = Engine/ThirdParty/ImGuizmo
+[submodule "Engine/Source/ThirdParty/ImGuizmo"]
+	path = Engine/Source/ThirdParty/ImGuizmo
 	url = git@github.com:CedricGuillemet/ImGuizmo.git

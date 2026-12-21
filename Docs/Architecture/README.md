@@ -6,12 +6,20 @@
 
 - [RenderGraph](RenderGraph.md)：当前 DSMEngine RenderGraph 的组成、编译执行流程、
   资源生命周期、Pass 编写方式和 Forward/Deferred 接入方式。
-- `Engine/Source/Runtime/Core/`：窗口、输入、日志、计时和性能采样。
-- `Engine/Source/Runtime/Framework/`：Scene、GameObject、组件和 ECS 集成。
+- `Engine/Source/Runtime/Core/`：日志、配置、VFS、计时、事件和通用工具。
+- `Engine/Source/Runtime/Platform/`：窗口、输入和 GLFW 适配。
 - `Engine/Source/Runtime/Graphics/`：图形 API 抽象和 D3D12 后端。
-- `Engine/Source/Runtime/Render/`：渲染管线、pass、渲染资源和模型加载。
+- `Engine/Source/Runtime/RenderCore/`：Shader、DXC、RenderGraph 等渲染基础框架。
+- `Engine/Source/Runtime/Assets/`：Mesh、Material、Model、Texture 和资源导入适配。
+- `Engine/Source/Runtime/Scene/`：Scene、GameObject、Component 和 ECS 集成。
+- `Engine/Source/Runtime/Render/`：Renderer、具体管线、Pass 和 Upscaler。
+- `Engine/Source/Runtime/Project/`：项目描述、场景序列化和项目加载。
+- `Engine/Source/Runtime/EngineRuntime/`：引擎生命周期、插件管理和运行时编排。
+- `Engine/Source/Runtime/Facade/`：`DSMEngineRuntime.dll` 公共 Facade。
 - `Engine/Source/Runtime/Math/`：数学基础类型和空间查询。
-- `Engine/Source/Editor/`：编辑器外壳和 ImGui 集成。
+- `Engine/Source/Editor/`：编辑器基础设施、面板和工具服务。
+- `Engine/Source/Editor/ImGui/`：共享 ImGui/ImGuizmo 与 D3D12 overlay。
+- `Engine/Source/ThirdParty/`：第三方源码、submodule 和依赖适配规则。
 - `Engine/Shaders/`：HLSL 着色器代码。
 
 ## 记录原则

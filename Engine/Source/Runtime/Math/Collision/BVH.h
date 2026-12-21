@@ -3,9 +3,9 @@
 #define __BVH_H__
 
 #include <stack>
-#include "Runtime/Framework/Object/GameObject.h"
-#include "Runtime/Framework/Component/MeshRenderer.h"
-#include "Runtime/Framework/Component/TransformComponent.h"
+#include "Runtime/Scene/Object/GameObject.h"
+#include "Runtime/Scene/Component/MeshRenderer.h"
+#include "Runtime/Scene/Component/TransformComponent.h"
 
 namespace DSM::Math {
     class BVHTree

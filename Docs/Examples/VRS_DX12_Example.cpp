@@ -2,7 +2,7 @@
 // VRS_DX12_Example.cpp
 // Direct3D 12 可变速率着色（Variable Rate Shading / coarse pixel shading）参考实现
 //
-// 性质：独立教学示例，**不参与 DSMEngine 的构建**（没有加入 xmake.lua / CMakeLists.txt）。
+// 性质：独立教学示例，**不参与 DSMEngine 的构建**（没有加入 CMake 目标）。
 //       目的是演示 VRS 相关 API 的调用顺序、资源约束与常见坑，可对照移植到
 //       Engine/Source/Runtime/Graphics/D3D12/ 下的 Device / CommandList 封装。
 //

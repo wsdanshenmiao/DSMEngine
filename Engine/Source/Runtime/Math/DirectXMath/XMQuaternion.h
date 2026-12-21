@@ -3,12 +3,13 @@
 #define __XMQUATERNION_H__
 
 #include "XMVector.h"
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 namespace DSM {
     class XMMatrix3;
     class XMMatrix4;
     
-    class XMQuaternion
+    class DSM_RUNTIME_API XMQuaternion
     {
     public:
         inline XMQuaternion() noexcept : m_Vector(DirectX::XMQuaternionIdentity()){}

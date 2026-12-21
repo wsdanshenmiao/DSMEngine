@@ -6,13 +6,14 @@
 
 #include <string>
 #include <vector>
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 namespace DSM::Utility {
     
-    std::wstring UTF8ToWString(const std::string& str);
-    std::string WStringToUTF8(const std::wstring& wstr);
+    DSM_RUNTIME_API std::wstring UTF8ToWString(const std::string& str);
+    DSM_RUNTIME_API std::string WStringToUTF8(const std::wstring& wstr);
 
-    class FileDialogs
+    class DSM_RUNTIME_API FileDialogs
     {
     public:
         struct FilterOption

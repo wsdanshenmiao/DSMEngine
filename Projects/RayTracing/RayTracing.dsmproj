@@ -1,16 +1,19 @@
 {
-    "engine": "DSMEngine",
-    "modules": [
-        "RayTracing"
-    ],
-    "name": "RayTracing",
-    "plugins": [],
-    "schemaVersion": 2,
+  "schemaVersion": 1,
+  "projectId": "raytracing",
+  "displayName": "RayTracing",
+  "runtime": {
+    "contentRoot": "Content",
     "startupScene": "/Game/Scenes/Sponza.dsmscene",
-    "startupTarget": "RayTracing",
-    "targets": [
-        "RayTracingGame",
-        "RayTracingEditor",
-        "RayTracingValidation"
+    "modules": [
+      { "id": "raytracing.runtime", "target": "RayTracingModule" }
     ]
+  },
+  "editor": {
+    "plugins": []
+  },
+  "build": {
+    "tools": [],
+    "tests": []
+  }
 }

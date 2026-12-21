@@ -6,7 +6,7 @@
 #include <d3d12.h>
 #include <map>
 #include <queue>
-#include "Runtime/Utils/LinearAllocator.h"
+#include "Runtime/Core/Utils/LinearAllocator.h"
 #include "Runtime/Graphics/GraphicsCommon.h"
 
 namespace DSM::D3D12 {

@@ -3,7 +3,7 @@
 #define __LIGHT_DRAWER_H__
 
 #include "ComponentDrawer.h"
-#include "Runtime/Framework/Component/Light.h"
+#include "Runtime/Scene/Component/Light.h"
 
 namespace DSM {
     struct LightDrawer : public IComponentDrawer

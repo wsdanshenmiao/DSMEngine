@@ -5,8 +5,8 @@
 #include "RenderResource.h"
 #include "LightCullPass.h"
 #include "Shadows.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 
 #include <memory>
 

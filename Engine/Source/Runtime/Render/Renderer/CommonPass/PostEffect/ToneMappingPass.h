@@ -3,7 +3,7 @@
 #define __TONEMAPPINGPASS_H__
 
 #include "PostEffectManager.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 #include "Runtime/Math/MathCommon.h"
 #include "Shaders/Common/ResourceData.h"
 

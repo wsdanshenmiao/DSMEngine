@@ -7,7 +7,7 @@
 #include <string_view>
 #include "Runtime/Core/PlatformDetection.h"
 #include "Runtime/Core/LogSystem.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 
 #define BIT(x) (1 << x)
 

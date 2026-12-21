@@ -1,6 +1,6 @@
 #include "RenderResource.h"
 #include "Shaders/Common/ResourceData.h"
-#include "Runtime/Framework/Component/MeshRenderer.h"
+#include "Runtime/Scene/Component/MeshRenderer.h"
 
 namespace DSM{
     RenderResource& RenderResource::GetInstance()

@@ -1,13 +1,13 @@
 #include "RestirDIScene.h"
 
-#include "Runtime/DSMEngine.h"
-#include "Runtime/Framework/Component/Light.h"
-#include "Runtime/Framework/Component/MeshRenderer.h"
-#include "Runtime/Framework/Component/TransformComponent.h"
-#include "Runtime/Framework/Object/GameObject.h"
-#include "Runtime/Render/Material.h"
-#include "Runtime/Render/Mesh.h"
-#include "Runtime/Render/TextureManager.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
+#include "Runtime/Scene/Component/Light.h"
+#include "Runtime/Scene/Component/MeshRenderer.h"
+#include "Runtime/Scene/Component/TransformComponent.h"
+#include "Runtime/Scene/Object/GameObject.h"
+#include "Runtime/Assets/Material.h"
+#include "Runtime/Assets/Mesh.h"
+#include "Runtime/Assets/TextureManager.h"
 
 #include <algorithm>
 #include <array>

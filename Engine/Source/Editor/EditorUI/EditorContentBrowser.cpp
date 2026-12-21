@@ -1,11 +1,11 @@
 #include "EditorContentBrowser.h"
 #include "Editor/DSMEditor.h"
-#include "Editor/Project.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/Project/Project.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Core/Window.h"
 #include "Runtime/Core/ContentPaths.h"
-#include "Runtime/Render/TextureManager.h"
-#include "Runtime/Event/KeyEvent.h"
+#include "Runtime/Assets/TextureManager.h"
+#include "Runtime/Core/Event/KeyEvent.h"
 
 #include <imgui.h>
 

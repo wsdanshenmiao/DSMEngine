@@ -1,0 +1,8 @@
+file(GLOB_RECURSE DSM_SCENE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+
+dsm_add_engine_module(
+    ID DSMScene
+    ROLE runtime
+    SOURCES ${DSM_SCENE_SOURCES}
+    PUBLIC_DEPS DSMCore DSMMath DSMAssets)

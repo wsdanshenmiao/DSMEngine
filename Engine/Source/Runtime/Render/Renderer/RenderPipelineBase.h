@@ -3,15 +3,14 @@
 #define __RENDER_PIPELINE_BASE_H__
 
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
-#include "Runtime/Render/RenderGraph/RenderGraph.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraph.h"
 #include "Runtime/Render/Renderer/CommonPass/RenderResource.h"
 #include "Runtime/Render/Renderer/CommonPass/Shadows.h"
 #include "Runtime/Render/Renderer/CommonPass/LightingPass.h"
 #include "Runtime/Render/Camera/CameraController.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
 #include "Runtime/Core/InstrumentorTimer.h"
-
-#include <imgui.h>
+#include "DSM/Runtime/RuntimeOverlay.h"
 
 #include <algorithm>
 #include <cmath>
@@ -76,44 +75,42 @@ namespace DSM {
 
         void RenderUI(GraphicsRenderer& renderer) override
         {
-            if (ImGui::Begin("Camera Settings")) {
-                float cameraSpeed = m_CameraController->GetMoveSpeed();
-                if (ImGui::SliderFloat("Camera Move Speed", &cameraSpeed, 0.1f, 10.0f)) {
-                    m_CameraController->SetMoveSpeed(cameraSpeed);
-                }
-
-                static constexpr UpscalerMode modes[] = {
-                    UpscalerMode::Taa,
-                    UpscalerMode::DlssQuality,
-                    UpscalerMode::DlssBalanced,
-                    UpscalerMode::DlssPerformance,
-                    UpscalerMode::DlssUltraPerformance,
-                    UpscalerMode::Dlaa};
-                const UpscalerMode currentMode = renderer.GetUpscalerMode();
-                if (ImGui::BeginCombo("Upscaler", ToString(currentMode))) {
-                    for (const UpscalerMode mode : modes) {
-                        const bool available =
-                            !IsDlssMode(mode) || renderer.IsDlssSupported();
-                        if (!available) {
-                            ImGui::BeginDisabled();
-                        }
-                        const bool selected = mode == currentMode;
-                        if (ImGui::Selectable(ToString(mode), selected) && available) {
-                            renderer.SetUpscalerMode(mode);
-                        }
-                        if (!available) {
-                            ImGui::EndDisabled();
-                        }
-                    }
-                    ImGui::EndCombo();
-                }
-                const auto renderExtent = renderer.GetRenderExtent();
-                const auto outputExtent = renderer.GetOutputExtent();
-                ImGui::Text("%u x %u -> %u x %u",
-                    renderExtent.width, renderExtent.height,
-                    outputExtent.width, outputExtent.height);
+            IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay();
+            if (overlay == nullptr || !overlay->BeginWindow("Camera Settings")) {
+                return;
             }
-            ImGui::End();
+
+            float cameraSpeed = m_CameraController->GetMoveSpeed();
+            if (overlay->SliderFloat("Camera Move Speed", &cameraSpeed, 0.1f, 10.0f)) {
+                m_CameraController->SetMoveSpeed(cameraSpeed);
+            }
+
+            static constexpr UpscalerMode modes[] = {
+                UpscalerMode::Taa,
+                UpscalerMode::DlssQuality,
+                UpscalerMode::DlssBalanced,
+                UpscalerMode::DlssPerformance,
+                UpscalerMode::DlssUltraPerformance,
+                UpscalerMode::Dlaa};
+            const UpscalerMode currentMode = renderer.GetUpscalerMode();
+            if (overlay->BeginCombo("Upscaler", ToString(currentMode))) {
+                for (const UpscalerMode mode : modes) {
+                    const bool available = !IsDlssMode(mode) || renderer.IsDlssSupported();
+                    const bool selected = mode == currentMode;
+                    if (overlay->Selectable(ToString(mode), selected, available) && available) {
+                        renderer.SetUpscalerMode(mode);
+                    }
+                }
+                overlay->EndCombo();
+            }
+            const auto renderExtent = renderer.GetRenderExtent();
+            const auto outputExtent = renderer.GetOutputExtent();
+            const std::string extentText = std::format(
+                "{} x {} -> {} x {}",
+                renderExtent.width, renderExtent.height,
+                outputExtent.width, outputExtent.height);
+            overlay->Text(extentText.c_str());
+            overlay->EndWindow();
         }
 
         void OnResizeRenderTexture(GraphicsRenderer& renderer, uint32_t width, uint32_t height) override

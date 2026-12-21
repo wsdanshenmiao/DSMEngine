@@ -3,6 +3,7 @@
 #define __DSM_MOUNT_POINT_H__
 
 #include "VirtualPath.h"
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 namespace DSM
 {
@@ -24,7 +25,7 @@ namespace DSM
         bool recursive = true;
     };
 
-    std::expected<std::string, PathError> NormalizeMountRoot(std::string_view value);
+    DSM_RUNTIME_API std::expected<std::string, PathError> NormalizeMountRoot(std::string_view value);
 }
 
 #endif

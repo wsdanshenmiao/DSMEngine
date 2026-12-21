@@ -1,128 +1,153 @@
 # Windows 动态链接与运行库部署
 
-本文记录 DSMEngine 当前 Windows/MSVC 构建中的静态/动态链接边界、部署约定和排查入口。具体实施过程见：
+本文记录 DSMEngine 当前的物理模块边界、导出规则、运行库闭包和排查入口。模块和依赖由
+各模块目录的 `CMakeLists.txt` 声明，CMake target 图是唯一事实来源，历史迁移过程见
+`Docs/ExecPlans/Completed/2026-12-11-EnableDynamicLinkage.md` 与
+`Docs/ExecPlans/Completed/2026-12-13-HybridStaticRuntime.md`；这两份已完成计划描述的是旧拓扑，不代表当前实现。
 
-- `Docs/ExecPlans/Completed/2026-12-11-EnableDynamicLinkage.md`
-- `Docs/ExecPlans/Completed/2026-12-13-HybridStaticRuntime.md`
+## 物理边界
 
-## 目标边界
-
-| 组件 | 形态 | 原因 |
+| 产物 | 形态 | 职责与依赖方向 |
 | --- | --- | --- |
-| `EngineThirdParty` | DLL | GLFW、ImGui、ImGuizmo 和 DDSTextureLoader 需要由所有引擎/编辑器模块共享同一实现。ImGui 的 context、allocator 和全局状态不能在每个 DLL 中各有一份。 |
-| `DSMEngineCore` | static | Runtime 的 Core、Framework、Graphics、Render、RenderGraph 和 Pass 实现作为内部热路径静态库，只允许由 `DSMEngine.dll` 整库链接。 |
-| `DSMEngine` | DLL facade | 提供跨项目稳定运行库入口，整库链接 `DSMEngineCore` 并导出 Runtime C++ 符号。PBR、Editor 和测试只链接该 DLL。 |
-| `DSMEditor` | DLL | 编辑器逻辑独立于项目入口，并与 `DSMEngine` 共享 ImGui 和 `Project` 单例。 |
-| Assimp | static | 只由 `DSMEngine.dll` 内部使用，公共模型接口不暴露 Assimp 所有权；静态链接可少部署一个 ABI 不稳定的第三方 DLL。 |
-| entt、nlohmann/json、spdlog、stb_image | header-only/interface | 没有独立 ABI 和运行状态，动态化只会增加目标数量。 |
-| `DDSTextureLoader` | 并入 `EngineThirdParty.dll` | 小型工具库，无需独立 DLL；作为兼容层的一部分自动导出函数。 |
-| DXC | 外部 DLL | `dxcompiler.dll` 与 `dxil.dll` 是编译器运行库，不在仓库内重编译。 |
-| Streamline | 外部 DLL | 最小 SR/DLAA 运行子集随普通 Git 版本化，默认构建部署；Capture 配置不链接也不部署。 |
+| `DSMEngineRuntime.dll` | SHARED | Runtime 唯一公共 Facade，内部私有吸收十个静态/对象闭包模块，显式导出 `DSM_RUNTIME_API` |
+| `DSMEngine.exe` | EXE，目标 `DSMEngineHost` | 唯一 Runtime 进程入口；只依赖 `DSMEngineRuntime.dll`，不依赖 Editor/ImGui |
+| `DSMImGui.dll` | SHARED | 共享 ImGui context、allocator、输入桥、D3D12 overlay 与 ImGuizmo 实现 |
+| `DSMEditor.dll` | SHARED | Editor 基础设施与宿主服务，显式导出 `DSM_EDITOR_API`，依赖 Runtime 和 ImGui |
+| `DSMEditorHost.exe` | EXE | 唯一 Editor 进程入口，依赖 `DSMEditor.dll`、`DSMImGui.dll` 与 `DSMEngineRuntime.dll` |
+| `PBRModule.dll` 等 | SHARED | 项目 Runtime 模块，只导出 `DSM_ProjectModule_GetApi`，由两个 Host 运行时加载 |
+| `PBRTools.dll` 等 | SHARED | Editor 工具插件，只导出 `DSM_GetPluginApi`，通过宿主服务表工作 |
+
+Runtime 内部静态/对象模块为：
+
+`DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene`、
+`DSMRender`、`DSMProject`、`DSMRuntime`。
+
+它们只由 `DSMEngineRuntime.dll` 私有链接。项目模块、Editor、插件和其他产品目标不得直接链接
+这些静态模块，否则单例、分配器和 GPU 缓存会在多个 PE 中出现副本。唯一例外是 `role=test` 且
+在 `testedModules` 中声明被测模块的不部署测试目标。
+
+```text
+DSMMath <- DSMCore <- DSMPlatform / DSMGraphics
+DSMGraphics <- DSMRenderCore <- DSMAssets <- DSMScene <- DSMRender
+DSMCore + DSMAssets + DSMScene <- DSMProject <- DSMRuntime
+DSMRuntime 等十个模块 -> DSMEngineRuntime.dll
+
+DSMEngineRuntime.dll <- DSMEngine.exe
+DSMEngineRuntime.dll <- DSMImGui.dll <- DSMEditor.dll <- DSMEditorHost.exe
+
+DSMEngine.exe / DSMEditorHost.exe --manifest--> <Project>Module.dll
+DSMEditorHost.exe --service table-------------> <ProjectEditorPlugin>.dll
+```
+
+## 第三方依赖归属
+
+| 依赖 | 归属 |
+| --- | --- |
+| GLFW | 以对象/私有源码形式进入 `DSMPlatform`，公共头不暴露 GLFW |
+| Assimp、DDSTextureLoader、stb_image | 私有进入 `DSMAssets`，最终只存在于 `DSMEngineRuntime.dll` 内部 |
+| pugixml | 随 Assimp 私有编译；CMake 注入 `Engine/Source/Private/ThirdParty/PugixmlConfigOverride.h`，禁止其 `dllexport` 泄漏 |
+| entt、nlohmann/json、spdlog | header-only/interface，不生成独立 DLL |
+| DXC | 固定版本 `directxshadercompiler 1.8.2405`，由 `Engine/Tools/InstallDxc.ps1` 安装，部署 `dxcompiler.dll`/`dxil.dll` |
+| Streamline | 默认配置链接并部署最小 6 个 DLL；Capture 配置不链接、不部署 |
+| ImGui | 只进入 `DSMImGui.dll`，由 EditorHost 加载 |
+| ImGuizmo | 编入 `DSMImGui.dll`。它的模板/全局访问直接依赖 ImGui 的 `GImGui`，与 ImGui core 放在同一 DLL 才能保证跨 Editor 调用时访问同一个 context；Runtime Host 不加载该 DLL |
+
+`EngineThirdParty.dll` 已从构建目标和部署闭包中退役。
 
 ## 导出规则
 
-- `DSMEditor` 和 `EngineThirdParty` 继续使用各自构建系统的自动导出。
-- `DSMEngineCore` 使用 `/WHOLEARCHIVE` 链接进 `DSMEngine.dll`，避免链接器按引用裁剪 Pass、RTTI 或工厂对象。
-- Xmake 与 CMake 均调用 `Tools/GenerateStaticLibraryExportDef.ps1`，从 `DSMEngineCore.lib` 生成 `DSMEngine.dll` 的完整 `.def`。
-- `DSMEngineCore` 不是 PBR、Editor 或测试的链接输入，只作为 `DSMEngine.dll` 的内部构建依赖。
-- 进程级静态数据必须显式使用 `DSMENGINE_API`，当前包括：
-  - `DSMEngine::sm_GlobalContext`
-  - `PostEffectManager::sm_Enable`
-  - `Shadows::sm_Setting`、`Shadows::sm_Active`
-  - `TaaPass::sm_Settings`
-- `Project::GetInstance()` 是 `DSMEditor.dll` 内的显式唯一入口，避免 header-only `Singleton<T>` 在 EXE 与 Editor DLL 中各自创建实例。
-- `EngineThirdParty.dll` 通过 `DsmImguiConfig.h` 统一定义 ImGui 的导入/导出宏；所有 C++ 使用方强制包含该文件。
+- `DSMEngineRuntime.dll` 关闭自动导出全部符号，只导出 `DSM_RUNTIME_API` 标注的 Runtime 公共接口及必要的显式 C++ 类接口；不使用 `/WHOLEARCHIVE`、不扫描静态库生成 `.def`。
+- `DSMEditor.dll` 关闭自动导出全部符号，只导出 `DSMEditor` 的显式 `DSMEDITOR_API` 接口；插件宿主契约位于 `Engine/Source/Public/DSM/PluginApi/`。
+- 项目模块只导出 `DSM_ProjectModule_GetApi`，插件只导出 `DSM_GetPluginApi`；两者都通过纯 C ABI 表交换回调。
+- `DSMImGui.dll` 是 Editor UI 共享实现，当前仍使用显式导出规则允许 ImGui/ImGuizmo 符号被 Editor 使用；它不属于 Runtime 公共 SDK。
+- 任何 Runtime 导出或依赖中都不应出现 Assimp、pugixml、stb 等私有第三方符号。
 
-不得把 `DSMEngine` 与 `DSMEditor` 分别 DLL 化后继续各自静态链接 ImGui。这样会产生多个 `GImGui`，表现为 UI context、allocator 或布局状态在 DLL 两侧不一致。
+跨 DLL 接口不得拥有或传递跨分配器的 STL 容器、异常、第三方类型或匿名布局。仓库内同构建的
+C++ 接口要求同工具链、同标准库和同构建配置，不承诺跨编译器 C++ ABI 稳定。
 
-同样不得让 PBR、Editor 或测试直接链接 `DSMEngineCore`。否则同一套 Runtime 静态状态会进入多个 PE，重新产生单例分裂和资源生命周期问题。
+## 构建与部署闭包
 
-## 混合静态运行时
+各 Engine 模块目录的 `CMakeLists.txt` 声明目标、依赖、外部系统和 include 边界；CMake 在配置期
+生成 `build/cmake/<preset>/generated/dsm_modules.json` 供 staging 与校验脚本使用。CMake 目标图
+是唯一事实来源，`Engine/Tools/StageRuntimeClosure.ps1` 不再手写 DLL 列表。
 
-当前链接拓扑：
+闭包脚本按目标依赖图计算：
 
-```text
-PBR.exe / DSMEditor.dll / tests
-                |
-                v
-          DSMEngine.dll
-                |
-        whole-archive link
-                |
-                v
-        DSMEngineCore.lib
-```
+1. 所有传递依赖中的共享模块 DLL/PDB；
+2. 依赖图中声明的外部系统运行文件；
+3. 当前配置启用时的 Streamline DLL；
+4. 固定版本 DXC 的 `dxcompiler.dll` 与 `dxil.dll`；
+5. `dsm.<Target>.closure.json` 机器可读清单。
 
-静态核心的输出位于 `build/engine/<Config>[-Capture]/DSMEngineCore.lib`。它属于构建期内部产物，不随项目可执行文件部署。
+产物位置：
 
-## 运行库与产物
+- Engine 最终产物：`Engine/Binaries/<Config>[-Capture]/`
+- 项目模块与 manifest：`Projects/<Project>/Binaries/<Config>[-Capture]/`
+- 项目 Editor 插件：`Projects/<Project>/Binaries/<Config>[-Capture]/EditorPlugins/<Name>/`
+- Engine Runtime 插件：`Engine/Binaries/<Config>[-Capture]/Plugins/<Name>/`
+- Engine Editor 插件：`Engine/Binaries/<Config>[-Capture]/EditorPlugins/<Name>/`
+- SDK 输入：`Engine/Binaries/<Config>/Sdk/`（`Include`、`Schema`、`Samples`）
+- 宿主/同构建组件导入库：`Engine/Binaries/<Config>/ImportLibs/`（`DSMEngineRuntime.lib`、`DSMEditor.lib`、`DSMImGui.lib`）
 
-Debug 使用 `/MDd`，Release 使用 `/MD`。所有仓库内 DLL 和最终 EXE 必须使用一致运行库。
+项目运行目录不复制 `DSMEngine.exe`、Runtime/Editor DLL、DXC/Streamline 运行库或项目数据；它只保存项目
+模块、runtime manifest 和可选项目插件。插件不链接 `DSMEditor.lib`/`DSMImGui.lib`，只使用 `Sdk/Include`
+和 `Sdk/Schema`。
 
-相对产物布局：
+## 运行库与配置
 
-- 默认：`build/engine/<Config>/`、`build/thirdparty/<Config>/`
-- Capture：`build/engine/<Config>-Capture/`、`build/thirdparty/<Config>-Capture/`
-- PBR：`Projects/PBR/Binaries/<Config>[-Capture]/`
-
-每个可执行目标目录必须与以下运行库同目录：
-
-- `EngineThirdParty.dll`
-- `DSMEngine.dll`
-- `DSMEditor.dll`（依赖编辑器的目标）
-- `dxcompiler.dll`
-- `dxil.dll`
-- 对应版本的 `*.pdb`
-- 默认 PBR/RT 配置下的 Streamline DLL 组
-
-Capture 配置不链接 `sl.interposer.lib`，也不部署 Streamline DLL。Windows 默认不搜索 EXE 的父目录，因此不能依赖从仓库根或构建目录偶然启动。
-
-`Engine/ThirdParty/Streamline` 直接跟踪 6 个运行 DLL 和
-`lib/x64/sl.interposer.lib`，不依赖 Git LFS。完整 SDK、PDB 和未启用插件不入库；
-Xmake 与 CMake 均从已跟踪的最小运行子集向最终目标目录部署。
+- Debug 使用 `/MDd`，Release 使用 `/MD`；仓库内 DLL 和最终 EXE 使用一致运行库。
+- CMake 默认配置目录为 `Debug`/`Release`；`DSM_ENABLE_STREAMLINE=OFF` 使用 `Debug-Capture`/`Release-Capture`。
+- DXC 两个运行文件在默认与 Capture 构建中都会部署，并固定为 1.8.2405。
+- Streamline 六文件只在默认配置链接和部署，Capture 配置不出现 `sl.interposer.dll` 依赖。
 
 ## 验证入口
 
-```powershell
-xmake f -m debug --dsm_streamline=y
-xmake
-xmake run PBR --validate-runtime --project Projects\PBR\PBR.dsmproj
-
-xmake f -m debug --dsm_streamline=n
-xmake build PBR
-xmake run PBR --validate-runtime --project Projects\PBR\PBR.dsmproj
-```
-
-VS 18 对应的 CMake 可能比系统 PATH 中的版本新。本机应使用 Visual Studio 内置 CMake：
+默认 Debug：
 
 ```powershell
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' --preset pbr
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' --build --preset pbr-debug
-
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' --preset pbr-capture
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' --build --preset pbr-capture-debug
+cmake --preset pbr
+cmake --build --preset pbr-debug
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
 ```
 
-依赖检查：
+Capture：
 
 ```powershell
-dumpbin /dependents Projects\PBR\Binaries\Debug\PBR.exe
-dumpbin /dependents Projects\PBR\Binaries\Debug\DSMEngine.dll
-dumpbin /dependents Projects\PBR\Binaries\Debug-Capture\DSMEngine.dll
+cmake --preset pbr-capture
+cmake --build --preset pbr-capture-debug
+.\Engine\Binaries\Debug-Capture\DSMEngine.exe --no-streamline --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug-Capture\PBR.runtime.json --validate-runtime
 ```
 
-预期差异：
+依赖与导出核对（`dumpbin` 可从 VS Developer PowerShell 获取）：
 
-- 默认 `DSMEngine.dll` 依赖 `sl.interposer.dll`。
-- Capture `DSMEngine.dll` 不依赖 `sl.interposer.dll`。
-- PBR 默认与 Capture 均依赖 `DSMEngine.dll`、`DSMEditor.dll`、`EngineThirdParty.dll`。
+```powershell
+dumpbin /dependents Engine\Binaries\Debug\DSMEngine.exe
+dumpbin /dependents Engine\Binaries\Debug\DSMEngineRuntime.dll
+dumpbin /dependents Engine\Binaries\Debug-Capture\DSMEngineRuntime.dll
+dumpbin /exports Engine\Binaries\Debug\DSMEngineRuntime.dll
+dumpbin /exports Engine\Binaries\Debug\DSMEditor.dll
+dumpbin /exports Projects\PBR\Binaries\Debug\PBRModule.dll
+```
+
+预期：
+
+- `DSMEngine.exe` 只依赖 Runtime DLL 与系统/CRT；不依赖 `DSMEditor.dll`、`DSMImGui.dll` 或旧 `EngineThirdParty.dll`。
+- 默认 `DSMEngineRuntime.dll` 依赖 `sl.interposer.dll` 和 `dxcompiler.dll`；Capture 不依赖 Streamline。
+- `DSMEngineRuntime.dll` 依赖中没有 Editor/ImGui；导出中没有 Assimp/pugixml/stb 符号。
+- `DSMEditorHost.exe` 直接依赖 `DSMEditor.dll`/`DSMEngineRuntime.dll`，`DSMEditor.dll` 依赖 `DSMImGui.dll`。
+- 项目模块只导出 `DSM_ProjectModule_GetApi`；插件只导出 `DSM_GetPluginApi`。
+
+SDK 独立样例编译与加载：
+
+```powershell
+.\Engine\Tools\StageSdk.ps1 -Configuration Debug
+.\Engine\Tools\VerifySdkSample.ps1 -Configuration Debug
+```
 
 ## 剩余限制
 
-- 当前导出策略偏向“整体 C++ ABI 兼容层”，不是稳定的公开 SDK ABI。所有 DLL 与使用方仍必须在相同 MSVC、标准库和编译选项下构建。
-- 当前仍自动导出大量 Runtime C++ 符号；后续若需要第三方插件或跨版本 Editor Host，应逐步收敛为显式 facade。
-- 静态核心已经建立，但尚未启用 LTO。`/GL`、`/LTCG` 与完整 `.def` 生成需要在后续单独验证后再开启。
-- PBR 仍在可执行文件内实例化 Forward/Deferred Pipeline 和部分 header-only Pass 代码；后续应把 Pipeline 创建和帧驱动收回到 Engine/Editor Facade。
-- Xmake 默认使用 `directxshadercompiler 1.8.2405` 包中的 DXC，CMake 默认使用 Windows SDK DXC；文件名和 staging 契约一致，但具体二进制版本可能不同。需要完全一致时通过 `DSM_DXC_RUNTIME_DIR` 指定同一目录。
-- Engine 尚未提供独立 Editor Host；`DSMEditor.dll` 当前仍由项目可执行程序驱动。
-- Release PDB 是否生成取决于后续 MSVC 调试信息策略；当前保证 Debug DLL/PDB 同目录部署。
+- 同构建 C++ ABI 仍要求相同 MSVC、标准库与运行时配置；外部插件的稳定边界是 C ABI。
+- 插件进程内运行，错误插件仍可导致 Editor 进程崩溃；本阶段不提供进程隔离。
+- 模块卸载与热重载依赖注册令牌完整归还；M8 才实现项目模块/插件的显式重载工作流。
+- `DSMEngine` 目前只支持 Windows/MSVC，其他平台尚不属于验证范围。

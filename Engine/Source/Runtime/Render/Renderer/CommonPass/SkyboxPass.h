@@ -2,10 +2,10 @@
 #ifndef __SKYBOXPASS_H__
 #define __SKYBOXPASS_H__
 
-#include "Runtime/Render/TextureManager.h"
-#include "Runtime/Render/Shader/ShaderCache.h"
-#include "Runtime/Render/RenderGraph/RenderGraphBuilder.h"
-#include "Runtime/Render/RenderGraph/RenderGraphContext.h"
+#include "Runtime/Assets/TextureManager.h"
+#include "Runtime/RenderCore/Shader/ShaderCache.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphBuilder.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphContext.h"
 #include "Runtime/Render/Renderer/RenderPassInterfaces.h"
 #include "TaaPass.h"
 

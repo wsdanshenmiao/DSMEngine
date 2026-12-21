@@ -1,6 +1,5 @@
 #include "RestirDIEnvironment.h"
-
-#include <stb_image.h>
+#include "DSM/Runtime/ImageIo.h"
 
 #include <algorithm>
 #include <array>
@@ -114,17 +113,17 @@ namespace DSM::RestirDI {
         for (uint32_t faceIndex = 0; faceIndex < faces.size(); ++faceIndex) {
             const auto filename = assetsDirectory /
                 ("daylight" + std::to_string(faceIndex) + ".png");
-            int componentCount = 0;
-            stbi_uc* data = stbi_load(filename.string().c_str(),
-                &faces[faceIndex].width, &faces[faceIndex].height, &componentCount, 4);
-            if (data == nullptr || faces[faceIndex].width <= 0 || faces[faceIndex].height <= 0) {
-                if (data != nullptr) stbi_image_free(data);
+            uint32_t width = 0;
+            uint32_t height = 0;
+            std::vector<uint8_t> pixels{};
+            if (!DSM_LoadImageRGBA8(filename.string().c_str(), width, height, pixels) ||
+                width == 0 || height == 0) {
                 error = "无法加载默认环境面：" + filename.string();
                 return false;
             }
-            const size_t byteCount = size_t(faces[faceIndex].width) * faces[faceIndex].height * 4;
-            faces[faceIndex].pixels.assign(data, data + byteCount);
-            stbi_image_free(data);
+            faces[faceIndex].width = static_cast<int>(width);
+            faces[faceIndex].height = static_cast<int>(height);
+            faces[faceIndex].pixels = std::move(pixels);
         }
 
         EnvironmentData candidate{};
@@ -181,20 +180,19 @@ namespace DSM::RestirDI {
     {
         // Radiance HDR 已经是线性辐射度，加载时只做有限值/非负裁剪；失败时
         // 调用方保留旧环境并返回可恢复错误，不破坏当前 Reservoir 历史。
-        int width = 0;
-        int height = 0;
-        int componentCount = 0;
-        float* data = stbi_loadf(filename.string().c_str(), &width, &height, &componentCount, 4);
-        if (data == nullptr || width <= 0 || height <= 0) {
-            if (data != nullptr) stbi_image_free(data);
+        uint32_t width = 0;
+        uint32_t height = 0;
+        std::vector<float> data{};
+        if (!DSM_LoadImageRGBA32F(filename.string().c_str(), width, height, data) ||
+            width == 0 || height == 0) {
             error = "无法加载 Radiance HDR：" + filename.string();
             return false;
         }
 
         EnvironmentData candidate{};
         candidate.source = EnvironmentSource::RadianceHDR;
-        candidate.width = static_cast<uint32_t>(width);
-        candidate.height = static_cast<uint32_t>(height);
+        candidate.width = width;
+        candidate.height = height;
         candidate.sourcePath = filename;
         candidate.pixels.resize(size_t(width) * height);
         for (size_t index = 0; index < candidate.pixels.size(); ++index) {
@@ -204,7 +202,6 @@ namespace DSM::RestirDI {
                 std::isfinite(data[index * 4 + 2]) ? std::max(data[index * 4 + 2], 0.0f) : 0.0f,
                 1.0f};
         }
-        stbi_image_free(data);
         BuildEnvironmentAlias(candidate);
         output = std::move(candidate);
         error.clear();

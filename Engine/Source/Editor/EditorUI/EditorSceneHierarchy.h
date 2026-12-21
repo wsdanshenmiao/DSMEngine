@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "Editor/EditorUI/Widget.h"
-#include "Runtime/Framework/Scene.h"
+#include "Runtime/Scene/Scene.h"
 
 namespace DSM {
     class Scene;

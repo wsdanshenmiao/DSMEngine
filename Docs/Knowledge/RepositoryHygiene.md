@@ -24,7 +24,7 @@ City 和普通构建不受影响。
 
 ## 仓库大文件门禁
 
-`Tools/CheckRepositoryHygiene.ps1` 按 GitHub 的门槛检查普通 Git blob：
+`Engine/Tools/CheckRepositoryHygiene.ps1` 按 GitHub 的门槛检查普通 Git blob：
 
 - 超过 50 MiB：提醒，不阻断。
 - 超过 100 MiB：阻断，退出码为 1。
@@ -33,19 +33,19 @@ City 和普通构建不受影响。
 检查暂存内容：
 
 ```powershell
-.\Tools\CheckRepositoryHygiene.ps1 -Staged
+.\Engine\Tools\CheckRepositoryHygiene.ps1 -Staged
 ```
 
 检查一段提交历史：
 
 ```powershell
-.\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
+.\Engine\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
 ```
 
 可选安装本地 hook：
 
 ```powershell
-.\Tools\InstallGitHooks.ps1
+.\Engine\Tools\InstallGitHooks.ps1
 ```
 
 `.github/workflows/repository-hygiene.yml` 会在 PR 和 push 时执行相同门禁及对应
@@ -53,7 +53,7 @@ PowerShell 测试。
 
 ## Streamline 运行库例外
 
-`Engine/ThirdParty/Streamline/bin/x64` 下经过确认的 6 个 DLL 与
+`Engine/Source/ThirdParty/Streamline/bin/x64` 下经过确认的 6 个 DLL 与
 `lib/x64/sl.interposer.lib` 是普通 Git 跟踪例外，用于保证干净克隆能按默认配置
 构建和运行 DLSS。`.gitignore` 逐文件放行，该例外不扩展到其他 DLL/LIB，也不表示
 改用 LFS。
@@ -72,4 +72,4 @@ PowerShell 测试。
 - 无法进入仓库的唯一本地资产或补丁必须尽量小，并在相关计划或知识文档里写明
   位置和保留原因；其余副本不要长期堆放。
 - 一次性诊断脚本仍放 `.tmp/`，用完删除。会被多个任务重复使用的能力才提升到
-  `Tools/`，并在 `Tools/README.md` 和对应知识文档中登记。
+  `Engine/Tools/`，并在 `Engine/Tools/README.md` 和对应知识文档中登记。

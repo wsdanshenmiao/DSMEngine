@@ -1,4 +1,5 @@
 #pragma once
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 #ifndef __UPSCALER_CONTEXT_H__
 #define __UPSCALER_CONTEXT_H__
 
@@ -40,7 +41,7 @@ namespace DSM {
         bool resetHistory = false;
     };
 
-    class UpscalerContext final
+    class DSM_RUNTIME_API UpscalerContext final
     {
     public:
         static UpscalerContext& Get();

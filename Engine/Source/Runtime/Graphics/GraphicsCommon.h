@@ -1,4 +1,5 @@
 #pragma once
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 #ifndef __GRAPHICSCOMMON_H__
 #define __GRAPHICSCOMMON_H__
 
@@ -7,9 +8,9 @@
 #include <memory>
 #include <array>
 #include <format>
-#include "Runtime/Utils/EnumUtil.h"
-#include "Runtime/Utils/Container.h"
-#include "Runtime/Utils/Utils.h"
+#include "Runtime/Core/Utils/EnumUtil.h"
+#include "Runtime/Core/Utils/Container.h"
+#include "Runtime/Core/Utils/Utils.h"
 #include "Runtime/Math/MathCommon.h"
 
 namespace DSM {
@@ -258,7 +259,7 @@ namespace DSM {
 
 
     // 引用计数器
-    class RefCounter
+    class DSM_RUNTIME_API RefCounter
     {
     public:
         virtual ~RefCounter() = default;

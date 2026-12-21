@@ -1,6 +1,6 @@
 #include "EngineConfig.h"
 
-#include "Runtime/DSMEngine.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Core/ContentPaths.h"
 #include "Runtime/Core/Macro.h"
 

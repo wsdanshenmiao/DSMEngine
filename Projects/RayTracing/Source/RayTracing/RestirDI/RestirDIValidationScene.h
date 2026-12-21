@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Runtime/Framework/Scene.h"
+#include "Runtime/Scene/Scene.h"
 #include "Runtime/Graphics/Device.h"
 
 #include <memory>

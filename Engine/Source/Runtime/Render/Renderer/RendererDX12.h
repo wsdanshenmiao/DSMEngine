@@ -36,9 +36,11 @@ namespace DSM{
         void Present() override;
 
         void CreateRenderTarget(uint32_t width, uint32_t height);
+        void InitializeWindowUIOverlay();
 
     protected:
         WindowUI* m_WindowUI = nullptr;
+        D3D12::IDescriptorHeap* m_OverlayDescriptorHeap = nullptr;
         DXGI_SWAP_CHAIN_DESC1 m_SwapChainDesc{};
         DXGI_SWAP_CHAIN_FULLSCREEN_DESC m_FullScreenDesc{};
         RefPtr<IDXGISwapChain3> m_SwapChain;

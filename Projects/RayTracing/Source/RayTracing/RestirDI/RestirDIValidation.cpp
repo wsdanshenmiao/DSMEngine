@@ -3,12 +3,12 @@
 #include "RestirDIRenderPipeline.h"
 #include "RestirDIValidationScene.h"
 #include "Editor/DSMEditor.h"
-#include "Editor/Project.h"
-#include "Runtime/DSMEngine.h"
+#include "Runtime/Project/Project.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
 #include "Runtime/Core/ContentPaths.h"
-#include "Runtime/Framework/Component/MeshRenderer.h"
-#include "Runtime/Framework/Component/TransformComponent.h"
-#include "Runtime/Framework/Object/GameObject.h"
+#include "Runtime/Scene/Component/MeshRenderer.h"
+#include "Runtime/Scene/Component/TransformComponent.h"
+#include "Runtime/Scene/Object/GameObject.h"
 #include "Runtime/Render/Renderer/GraphicsRenderer.h"
 
 #include <d3d12.h>

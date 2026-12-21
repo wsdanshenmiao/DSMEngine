@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 namespace DSM
 {
@@ -27,7 +28,7 @@ namespace DSM
         std::string message{};
     };
 
-    struct VirtualPath
+    struct DSM_RUNTIME_API VirtualPath
     {
         std::string mount{};
         std::filesystem::path relativePath{};

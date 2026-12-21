@@ -4,7 +4,8 @@
     {
       "name": "base",
       "hidden": true,
-      "generator": "Visual Studio 18 2026",
+      "generator": "Visual Studio 17 2022",
+      "toolset": "v143,version=14.44",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build/cmake/${presetName}",
       "cacheVariables": {
@@ -16,7 +17,7 @@
       "inherits": "base",
       "cacheVariables": {
         "DSM_BUILD_PROJECTS": "OFF",
-        "DSM_BUILD_EDITOR": "OFF"
+        "DSM_BUILD_EDITOR": "ON"
       }
     },
     {
@@ -49,15 +50,75 @@
     }
   ],
   "buildPresets": [
-    { "name": "engine-debug", "configurePreset": "engine", "configuration": "Debug", "targets": ["DSMEngine"] },
-    { "name": "engine-release", "configurePreset": "engine", "configuration": "Release", "targets": ["DSMEngine"] },
-    { "name": "pbr-debug", "configurePreset": "pbr", "configuration": "Debug", "targets": ["PBR"] },
-    { "name": "pbr-release", "configurePreset": "pbr", "configuration": "Release", "targets": ["PBR"] },
-    { "name": "pbr-capture-debug", "configurePreset": "pbr-capture", "configuration": "Debug", "targets": ["PBR"] },
-    { "name": "pbr-capture-release", "configurePreset": "pbr-capture", "configuration": "Release", "targets": ["PBR"] },
-    { "name": "raytracing-debug", "configurePreset": "raytracing", "configuration": "Debug", "targets": ["RayTracing"] },
-    { "name": "raytracing-release", "configurePreset": "raytracing", "configuration": "Release", "targets": ["RayTracing"] },
-    { "name": "gaussiansplatting-debug", "configurePreset": "gaussiansplatting", "configuration": "Debug", "targets": ["GaussianSplatting"] },
-    { "name": "gaussiansplatting-release", "configurePreset": "gaussiansplatting", "configuration": "Release", "targets": ["GaussianSplatting"] }
+    {
+      "name": "engine-debug",
+      "configurePreset": "engine",
+      "configuration": "Debug",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost"]
+    },
+    {
+      "name": "engine-release",
+      "configurePreset": "engine",
+      "configuration": "Release",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost"]
+    },
+    {
+      "name": "pbr-debug",
+      "configurePreset": "pbr",
+      "configuration": "Debug",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+    },
+    {
+      "name": "pbr-release",
+      "configurePreset": "pbr",
+      "configuration": "Release",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+    },
+    {
+      "name": "pbr-capture-debug",
+      "configurePreset": "pbr-capture",
+      "configuration": "Debug",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+    },
+    {
+      "name": "pbr-capture-release",
+      "configurePreset": "pbr-capture",
+      "configuration": "Release",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+    },
+    {
+      "name": "raytracing-debug",
+      "configurePreset": "raytracing",
+      "configuration": "Debug",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "RayTracingModule"]
+    },
+    {
+      "name": "raytracing-release",
+      "configurePreset": "raytracing",
+      "configuration": "Release",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "RayTracingModule"]
+    },
+    {
+      "name": "gaussiansplatting-debug",
+      "configurePreset": "gaussiansplatting",
+      "configuration": "Debug",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "GaussianSplattingModule"]
+    },
+    {
+      "name": "gaussiansplatting-release",
+      "configurePreset": "gaussiansplatting",
+      "configuration": "Release",
+      "jobs": 8,
+      "targets": ["DSMEngineHost", "DSMEditorHost", "GaussianSplattingModule"]
+    }
   ]
 }

@@ -1,6 +1,6 @@
 #include "EditorMenuBar.h"
 #include "Editor/DSMEditor.h"
-#include "Editor/Project.h"
+#include "Runtime/Project/Project.h"
 #include "Editor/EditorUI/EditorUI.h"
 #include "Editor/EditorUI/EditorStyle.h"
 #include "Editor/EditorUI/EditorConsole.h"
@@ -8,11 +8,12 @@
 #include "Editor/EditorUI/EditorProperties.h"
 #include "Editor/EditorUI/EditorContentBrowser.h"
 #include "Editor/EditorUI/EditorSceneHierarchy.h"
-#include "Runtime/Render/TextureManager.h"
+#include "Runtime/Assets/TextureManager.h"
 #include "Runtime/Platform/PlatformUtils.h"
 #include "Runtime/Render/Renderer/DeferredRenderer/DeferredRenderPipeline.h"
 #include "Runtime/Render/Renderer/ForwardRenderer/ForwardRenderPipeline.h"
 #include "Runtime/Core/Macro.h"
+#include "DSM/PluginApi/DSMPluginManager.h"
 #include <imgui.h>
 #include <exception>
 
@@ -35,6 +36,7 @@ namespace DSM {
             WorldMenuGUI();
             ViewMenuGUI();
             RenderMenuGUI();
+            PluginMenuGUI();
             ButtonToolBar();
 
             ImGui::EndMainMenuBar();
@@ -183,6 +185,27 @@ namespace DSM {
            ImGui::EndMenu();
        }
    }
+
+    void EditorMenuBar::PluginMenuGUI()
+    {
+        DSMPluginManager* manager = m_EditorUI->GetEditor()->GetPluginManager();
+        if (manager == nullptr || manager->GetCommandCount() == 0) {
+            return;
+        }
+        if (!ImGui::BeginMenu("Plugins")) {
+            return;
+        }
+        const uint32_t commandCount = manager->GetCommandCount();
+        for (uint32_t index = 0; index < commandCount; ++index) {
+            DSMPluginCommandInfoV1 command{};
+            if (manager->GetCommand(index, command) &&
+                command.title != nullptr &&
+                ImGui::MenuItem(command.title)) {
+                manager->InvokeCommand(index);
+            }
+        }
+        ImGui::EndMenu();
+    }
 
     void EditorMenuBar::ButtonToolBar()
     {

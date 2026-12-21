@@ -7,6 +7,7 @@
 #include "Runtime/Math/MathCommon.h"
 
 #include <optional>
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 namespace DSM {
     struct Window;
@@ -21,7 +22,7 @@ namespace DSM {
         float mouseDeltaY = 0.0f;
     };
 
-    class InputSystem
+    class DSM_RUNTIME_API InputSystem
     {
     public:
         explicit InputSystem(Window* window);

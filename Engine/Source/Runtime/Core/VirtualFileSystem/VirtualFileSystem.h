@@ -6,10 +6,11 @@
 
 #include <optional>
 #include <vector>
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 namespace DSM
 {
-    class VirtualFileSystem
+    class DSM_RUNTIME_API VirtualFileSystem
     {
     public:
         void ClearMounts();

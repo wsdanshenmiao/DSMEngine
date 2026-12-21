@@ -2,7 +2,7 @@
 #ifndef __RENDER_PASS_INTERFACES_H__
 #define __RENDER_PASS_INTERFACES_H__
 
-#include "Runtime/Render/RenderGraph/RenderGraphTypes.h"
+#include "Runtime/RenderCore/RenderGraph/RenderGraphTypes.h"
 
 namespace DSM {
     // 几何生产者的公共输出契约。资源仍由图创建和调度，

@@ -1,11 +1,11 @@
 #include "EditorSceneHierarchy.h"
 #include "Editor/EditorUI/EditorUI.h"
-#include "Editor/Project.h"
-#include "Runtime/Framework/Scene.h"
-#include "Runtime/Framework/Object/GameObject.h"
-#include "Runtime/Framework/Component/Component.h"
-#include "Runtime/DSMEngine.h"
-#include "Runtime/Event/KeyEvent.h"
+#include "Runtime/Project/Project.h"
+#include "Runtime/Scene/Scene.h"
+#include "Runtime/Scene/Object/GameObject.h"
+#include "Runtime/Scene/Component/Component.h"
+#include "Runtime/EngineRuntime/DSMEngine.h"
+#include "Runtime/Core/Event/KeyEvent.h"
 
 #include <numbers>
 #include <filesystem>
@@ -39,8 +39,9 @@ namespace DSM {
         }
 
         // 处理拖放资源到层级面板的情况
-        auto center = Math::Vector2{ImGui::GetWindowViewport()->GetCenter().x, ImGui::GetWindowViewport()->GetCenter().y};
-        auto size = Math::Vector2{ImGui::GetWindowViewport()->Size.x, ImGui::GetWindowViewport()->Size.y};
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        auto center = Math::Vector2{viewport->GetCenter().x, viewport->GetCenter().y};
+        auto size = Math::Vector2{viewport->Size.x, viewport->Size.y};
         auto rectMin = center - size * 0.5f;
         auto rectMax = center + size * 0.5f;
         ImRect rect(ImVec2{rectMin.Get(0), rectMin.Get(1)}, ImVec2{rectMax.Get(0), rectMax.Get(1)});

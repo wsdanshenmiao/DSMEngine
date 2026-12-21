@@ -3,7 +3,7 @@
 #define __CAMERA_DRAWER_H__
 
 #include "ComponentDrawer.h"
-#include "Runtime/Framework/Component/CameraComponent.h"
+#include "Runtime/Scene/Component/CameraComponent.h"
 
 
 namespace DSM{

@@ -3,7 +3,7 @@
 #define __MESH_RENDERER_DRAWER_H__
 
 #include "ComponentDrawer.h"
-#include "Runtime/Framework/Component/MeshRenderer.h"
+#include "Runtime/Scene/Component/MeshRenderer.h"
 
 namespace DSM {
     struct MeshRendererDrawer : public IComponentDrawer

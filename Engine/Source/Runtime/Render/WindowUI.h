@@ -3,7 +3,7 @@
 #define __WINDOWUI_H__
 
 
-#include "Runtime/Event/Event.h"
+#include "Runtime/Core/Event/Event.h"
 
 namespace DSM {
     struct WindowUI

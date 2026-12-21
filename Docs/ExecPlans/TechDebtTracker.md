@@ -18,10 +18,11 @@
 | 2026-12-11 | Gaussian Splatting | 记录容量按 16 倍高斯数估算，达到 16M 上限时只报告 overflow，尚未实现自动扩容、压缩或分块 LOD | `2026-12-11-GaussianSplattingProject.md` | open |
 | 2026-12-11 | Gaussian Splatting | 当前通过启动参数选择 PLY，尚未实现编辑器内运行时切换/重载资产，也未把 GPU 统计回读后显示在 UI | `2026-12-11-GaussianSplattingProject.md` | open |
 | 2026-12-11 | SSAO | 已替换为 4×4 确定性旋转噪声、16 样本半球核和深度/法线感知双边滤波；后续只需实机调参与画质验证 | SSAO 质量修复 | completed |
-| 2026-12-11 | 动态链接 | 当前 DLL 使用自动导出并暴露大量内部 C++ 符号，不具备跨编译器/跨标准库 ABI 稳定性；插件或公开 SDK 落地前应收敛为显式 facade | `2026-12-11-EnableDynamicLinkage.md` | open |
-| 2026-12-11 | DXC 部署 | Xmake 默认部署 `directxshadercompiler 1.8.2405`，CMake 默认部署 Windows SDK DXC；需要时通过 `DSM_DXC_RUNTIME_DIR` 手工统一，尚未提供自动共享解析 | `2026-12-11-EnableDynamicLinkage.md` | open |
-| 2026-12-11 | Editor Host | `DSMEditor.dll` 已独立，但 Engine 仍无独立 Editor Host 可执行程序；当前由 PBR/RayTracing 等项目入口驱动 | `2026-12-11-EnableDynamicLinkage.md` | open |
+| 2026-12-11 | 动态链接 | 当前 DLL 使用自动导出并暴露大量内部 C++ 符号，不具备跨编译器/跨标准库 ABI 稳定性；插件或公开 SDK 落地前应收敛为显式 facade | `2026-12-11-EnableDynamicLinkage.md` | completed（2026-12-21 插件化模块架构） |
+| 2026-12-11 | DXC 部署 | Xmake 默认部署 `directxshadercompiler 1.8.2405`，CMake 默认部署 Windows SDK DXC；需要时通过 `DSM_DXC_RUNTIME_DIR` 手工统一，尚未提供自动共享解析 | `2026-12-11-EnableDynamicLinkage.md` | completed（固定版本统一） |
+| 2026-12-11 | Editor Host | `DSMEditor.dll` 已独立，但 Engine 仍无独立 Editor Host 可执行程序；当前由 PBR/RayTracing 等项目入口驱动 | `2026-12-11-EnableDynamicLinkage.md` | completed（`DSMEditorHost.exe`） |
 | 2026-12-13 | 构建性能 | `DSMEngineCore` 已静态化，但尚未验证 `/GL`、`/LTCG` 与完整 `.def` 自动导出的兼容性；LTO 落地前需要单独检查符号提取、链接时间和 Debug 可调试性 | `2026-12-13-HybridStaticRuntime.md` | open |
-| 2026-12-13 | Render 架构 | PBR 仍在可执行文件内创建 Forward/Deferred Pipeline 和部分 header-only Pass；后续应把 Pipeline、帧驱动和项目加载收回 Engine/Editor Facade | `2026-12-13-HybridStaticRuntime.md` | open |
+| 2026-12-13 | Render 架构 | PBR 仍在可执行文件内创建 Forward/Deferred Pipeline 和部分 header-only Pass；后续应把 Pipeline、帧驱动和项目加载收回 Engine/Editor Facade | `2026-12-13-HybridStaticRuntime.md` | completed（项目 `main` 已移除） |
 | 2026-12-19 | 第三方依赖 | Streamline 最小运行子集已直接纳入普通 Git；默认配置无需 Capture 即可链接和部署 DLSS 库，完整 SDK 仍未入库 | `2026-12-19-BundleStreamlineRuntime.md` | completed |
-| 2026-12-19 | 构建 | Xmake 的 Assimp 包由 Visual Studio 生成器产出 Release CRT，Debug 目标链接会出现 `LNK2038/LNK1319`；需要修正包安装配置使 Debug/Release 库与引擎运行库一致 | `2026-12-16-AssetPackRepositoryHygiene.md` | open |
+| 2026-12-19 | 构建 | Xmake 的 Assimp 包由 Visual Studio 生成器产出 Release CRT，Debug 目标链接会出现 `LNK2038/LNK1319`；需要修正包安装配置使 Debug/Release 库与引擎运行库一致 | `2026-12-16-AssetPackRepositoryHygiene.md` | completed（Debug 包按 MDd 安装） |
+| 2026-12-21 | 项目渲染 | RayTracing 与 GaussianSplatting 的旧专用算法实现仍保留在 `Projects/*/Source/*` 子目录作为参考，尚未迁移到项目模块可用的公共管线扩展接口；当前模块选择内置 Forward 管线并通过 Host 验证 | `2026-12-20-PluginReadyEngineArchitecture.md` | open |

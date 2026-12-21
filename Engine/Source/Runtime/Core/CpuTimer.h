@@ -5,7 +5,9 @@
 #ifndef __CPUTIMER__H__
 #define __CPUTIMER__H__
 
-class CpuTimer
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
+
+class DSM_RUNTIME_API CpuTimer
 {
 public:
 	CpuTimer();
