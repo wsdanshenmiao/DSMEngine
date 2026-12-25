@@ -1,12 +1,12 @@
-# Shader 缓存正确性、依赖闭包与磁盘生命周期加固
+# Shader 缓存系统完整重构
 
 ```text
-状态：draft | 最后更新：2026-12-25
-当前里程碑：计划草案完成，尚未进入实现。
-下一步：完成 M0 基线复核后，从 M1 的访问契约和请求上下文改造开始实施。
-阻塞与待确认：无；调用契约、源码刷新方式、容量预算和清理策略已在决策记录中锁定。
-最近一次有效验证：尚未执行；当前只完成只读代码审查与计划设计。
-本轮需要先读的文件：本计划「摘要」「实施计划」「验证」「决策记录」，`Engine/Source/Runtime/RenderCore/Private/Shader/ShaderCache.cpp`、`Engine/Source/Runtime/RenderCore/Private/Shader/Detail/ShaderDiskCache.cpp`、`Engine/Tests/Unit/ShaderCache/ShaderCacheTests.cpp`。
+状态：completed | 最后更新：2026-12-25
+当前里程碑：M4 已完成，计划关闭并归档。
+下一步：无。
+阻塞与待确认：无。
+最近一次有效验证：Engine/PBR Debug/Release 构建通过；Debug 与 Release 均为冷启动编译 57，第二进程编译 0、磁盘命中 57；损坏回退、include 闭包、容量淘汰、旧文件清理、项目缓存和 Shader include gate 均通过。
+本轮需要先读的文件：本计划「验证」「进展」「决策记录」，`ShaderCache.cpp`、`ShaderCompiler.cpp`、`ShaderDiskCache.cpp`、`ShaderDependency.cpp`。
 ```
 
 ## 摘要 (Summary)
@@ -30,7 +30,7 @@
 - 入口和内存缓存位于 `Engine/Source/Runtime/RenderCore/Private/Shader/ShaderCache.cpp`。
 - 磁盘格式和原子发布位于 `Engine/Source/Runtime/RenderCore/Private/Shader/Detail/ShaderDiskCache.cpp`。
 - 编译和 include 读取位于 `Engine/Source/Runtime/RenderCore/Private/Shader/ShaderCompiler.cpp` 与 `Engine/Source/Runtime/RenderCore/Private/Shader/Detail/ShaderIncludeHandler.cpp`。
-- 自动化测试位于 `Engine/Tests/Unit/ShaderCache/ShaderCacheTests.cpp`，CMake 目标是 `ShaderCacheTests`。
+- 当前离线基线 `5c99222` 已按单独计划删除 `Engine/Tests` 与全部测试 target；本轮验证使用真实 Runtime、隔离 `LOCALAPPDATA` 缓存目录和日志断言。
 - 当前依赖 hash 扫描整个引擎和项目 Shader 来源树；引擎树只在启动时计算一次，项目树每个 generation 只计算一次。
 - 当前磁盘文件为单目录平铺的 `.dxil`，已有 magic、格式版本、key、payload checksum、临时文件和原子 rename，但没有分片目录、容量淘汰、依赖清单和孤儿清理；旧平铺文件只能在命中对应 key 时删除。
 - 当前 `ShaderCache::Impl` 持有一个 `ShaderCompiler`，其内部共享一个 `IDxcCompiler3` 和 `IDxcUtils`；`promise`/`shared_future` 只用于人工并发测试，生产中不存在多个线程同时请求。
@@ -336,7 +336,7 @@ ShaderCache::Impl
 
 ### M0：基线复核与计划维护
 
-1. 开始实现前重新读取当前工作树，确认 `ShaderCache`、`ShaderCompiler`、`ShaderDiskCache`、`ShaderCacheKey`、`ShaderIncludeHandler` 和 `ShaderCacheTests` 的现有改动没有被覆盖。
+1. 开始实现前重新读取当前工作树，确认 `ShaderCache`、`ShaderCompiler`、`ShaderDiskCache`、`ShaderCacheKey`、`ShaderIncludeHandler` 和配置入口的现有改动没有被覆盖。
 2. 记录本次实施前 `git status`，只修改本计划直接涉及的 Shader 缓存、配置入口和测试文件。
 3. 每个里程碑完成后同步更新本文件的「进展」「意外与发现」「决策记录」和顶部恢复摘要。
 
@@ -351,7 +351,7 @@ ShaderCache::Impl
 5. 删除公开的 `ShaderCache::OnProjectChanged(uint64_t)`，避免 `ShaderCache` generation 与 `ContentPaths` generation 形成两套状态。请求入口读取 `ContentPaths::GetProjectGeneration()`，发现变化时重建上下文并清空内存状态。
 6. 建立不可变 `ShaderCacheContext` 和每个请求固定使用的上下文快照，包含项目 generation、源码 revision、项目根、引擎 DDC 根、项目 `Intermediate` 根、预算和解析后的缓存路径。`PreparedRequest` 保存本次请求实际使用的磁盘路径，后续 Load/Store 不再重新读取全局配置。
 7. 删除 `ShaderDiskCache::SetConfig` 和可变的 `ShaderDiskCache::m_Config`。`ResolvePath`、`Load`、`Store` 接收不可变上下文或已解析的路径参数。
-8. 在 Core 暴露不含 JSON 实现细节的只读 `ShaderCacheSettings` 快照，供 `GraphicsRenderer` 读取当前分层配置并构造 `ShaderDiskCacheConfig`。在 `Engine/Config/BaseEngine.json` 增加 `shaderCache.engineBudgetMiB`、`projectBudgetMiB` 和 `maxEntryMiB`；项目层可覆盖。
+8. 在 Core 暴露不含 JSON 实现细节的只读 `ShaderCacheSettings` 快照，由 `ShaderCache` 在构建上下文时读取当前分层配置。在 `Engine/Config/BaseEngine.json` 增加 `shaderCache.engineBudgetMiB`、`projectBudgetMiB` 和 `maxEntryMiB`；项目层可覆盖。
 9. 默认值为引擎 512 MiB、项目 256 MiB、单条产物 64 MiB。缺失或非正数配置回退默认值并告警；单条上限不得超过所属缓存预算，超过时截断到该预算。
 
 完成标准：并发相关代码和测试移除；重复请求在同一 generation 内只编译一次；项目 A/B 切换后内存缓存清空且磁盘路径分别指向 A/B；配置缺失、非法和项目覆盖均有确定行为。
@@ -403,8 +403,8 @@ ShaderCache::Impl
 
 ### M4：验证、文档和收口
 
-1. 每个里程碑都同步增加或更新 `Engine/Tests/Unit/ShaderCache/ShaderCacheTests.cpp`，不把全部测试留到 M4。
-2. 完成 Debug 和 Release 的 `ShaderCacheTests`，执行 Shader include gate，再按仓库验证流程构建并验证 PBR Debug。
+1. 每个里程碑完成后立即执行对应的真实 Runtime 与磁盘场景验证，不把全部验证留到 M4。
+2. 完成 Engine Debug/Release、PBR Debug/Release，执行 Shader include gate 和 PBR Runtime 冷启动/稳态验证。
 3. 将实现期间的取舍、验证日志路径和结果写入本计划；完成后把本文件移到 `Docs/ExecPlans/Completed/`。
 4. 更新 `Docs/ExecPlans/TechDebtTracker.md` 中对应条目：已由本计划解决的事项标记关闭；保留“未来多线程 ShaderCompileWorker 需重新设计 DXC 所有权和并发编译”的后续事项；补充本次有意延期的事项。
 
@@ -419,42 +419,44 @@ ShaderCache::Impl
 | `ShaderCache::OnProjectChanged` | 删除；项目变化统一由 `ContentPaths::GetProjectGeneration()` 检测 |
 | `ShaderCache::GetOrThrow` | 保持现状，不改变失败返回语义 |
 | `ShaderDiskCache::SetConfig` | 删除；不再持有可变全局配置 |
-| `ShaderDiskCacheConfig` | 增加只读预算字段，由当前请求上下文持有 |
+| `ShaderCache` 构造 | 改为只接收 `IDevice&`；引擎/项目缓存根和预算由 `ShaderCacheContext` 从 `ContentPaths` 与 `ShaderCacheSettings` 构建 |
 | `ShaderCacheSettings` | Core 新增只读配置快照，解耦 JSON 实现与 Render 模块 |
-| `ShaderCompiler` | 保留普通编译入口；新增仅供 ShaderCache 使用的受跟踪编译入口和依赖输出 |
+| `ShaderCompiler` 与 `Shader/Detail` 头 | 全部收回 `Private/Shader`；`Public/Shader` 只保留 `ShaderCache.h`、`ShaderTypes.h` 和 `Shader.h` |
 | `ShaderErrorCode` | 不新增、不重映射，缓存损坏和 IO 错误继续按 miss 或告警处理 |
 | 外部项目模块、C ABI、pass 构造 | 不修改 |
 
 ## 验证 (Validation)
 
-### 自动化测试范围
+### 运行验证场景
 
-- 主线程重复请求只编译一次并复用 Shader handle；调试构建线程断言生效。
-- `InvalidateSources()` 清空内存和根请求解析结果；新 generation 重新校验内容。
-- project A/B 切换清空内存并写入各自 `Intermediate`；引擎产物继续落入共享 DDC。
-- 配置默认值、项目覆盖、缺失和非法值回退；单条上限截断。
-- 直接、传递、条件 include；宏和条件分支由 DXC 实际读取结果决定。
-- 无关 Shader 变化不触发失效；同大小、同 mtime 的依赖内容变化在刷新后失效。
-- 主文件变化、include 缺失、越界 include、引擎引用项目 Shader、清单损坏、产物缺失和编译失败。
-- 产物头长度伪造、截断、尾随数据、checksum 错误和 key 不匹配，均不产生超限分配。
-- 容量超过高水位后按最近使用时间清到低水位；孤儿产物、失效清单、过期临时文件正确删除；年轻临时文件和未知文件保留。
-- 模拟校验后路径被替换，确认句柄级删除不删除替换后的有效文件。
+- 空 DDC 冷启动：57 个编译请求完成，进程内 10 次内存命中，生成 57 个产物和 57 个依赖清单。
+- 第二进程稳态：编译 0、内存命中 10、磁盘命中 57；清单校验后直接读取产物。
+- 无关 Deferred Shader 修改：仍为编译 0、磁盘命中 57。
+- `ToneMappingCommon.hlsli` 内容和同大小/同 mtime 变化：仅依赖它的 10 个请求重编，其余 47 个磁盘命中。
+- 损坏清单和损坏产物：各自只导致对应请求重编，其余 56 个磁盘命中，坏文件被句柄级删除并重建。
+- 低预算：40 个旧候选产物和超限缓存被淘汰到低水位；进程内继续写入时按估算占用再次维护。
+- 旧平铺文件与临时文件：旧 `.dxil` 和超过 24 小时的旧 `.tmp-*` 被清理；年轻临时文件和未知文件保留。
+- 项目缓存：临时项目 Shader 的 10 个产物与清单进入 `Projects/PBR/Intermediate/ShaderCache`，第二进程与原引擎缓存共同形成 57 次磁盘命中。
+- Shader include gate 与全部引擎 Shader 实际 DXC 编译均通过。
 
 ### 命令与产物
 
-工作目录为仓库根目录。具体构建配置按实施时当前 CMake preset 执行，以下为预期入口：
+工作目录为仓库根目录。实际执行的核心命令：
 
 ```powershell
+cmake --preset engine
+cmake --build --preset engine-debug
+cmake --build --preset engine-release
 cmake --preset pbr
-cmake --build build/cmake/pbr --config Debug --target ShaderCacheTests
-# 运行构建生成的 ShaderCacheTests.exe；按现有 Docs/Verification.md 约定保存日志与 status.raw.json
+cmake --build --preset pbr-debug
+cmake --build --preset pbr-release
 .\Engine\Tools\CheckShaderIncludes.ps1
-cmake --build build/cmake/pbr --config Release --target ShaderCacheTests
-.\Engine\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj
-.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj
+$env:LOCALAPPDATA = '<repo>\.tmp\verification\shader-cache-refactor\final-localappdata'
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --no-streamline --smoke-frames 1
+.\Engine\Binaries\Release\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Release\PBR.runtime.json --no-streamline --smoke-frames 1
 ```
 
-完整构建和测试输出写入 `.tmp/verification/` 或 `build/verification/`，对话只记录退出码、摘要、首个可操作错误和日志路径。本轮尚未执行这些命令。
+完整日志保存在 `.tmp/verification/shader-cache-refactor/`。各次运行输入与退出码记录在「进展」。
 
 ### 人工检查
 
@@ -470,19 +472,31 @@ cmake --build build/cmake/pbr --config Release --target ShaderCacheTests
 - [x] 锁定主线程单线程契约、显式 generation 刷新和默认容量配置。
 - [x] 完成计划草案并写入本文件。
 - [x] 补充目标 Shader 系统架构，明确分层、组合、共享、继承和请求调用链。
-- [ ] M0：实施前基线复核。
-- [ ] M1：主线程契约、请求上下文和配置。
-- [ ] M2：实际依赖追踪、依赖清单和编译 key。
-- [ ] M3：磁盘布局、容量和安全清理。
-- [ ] M4：测试、运行验证和收口。
+- [x] 2026-12-25：基线变更为已提交的模块化布局 `5c99222`；确认测试体系已按独立计划删除，改用真实 Runtime 和隔离缓存验证。
+- [x] M0：完成基线复核、调用链核对和架构设计。
+- [x] M1：完成主线程契约、请求上下文、`InvalidateSources()`、分层配置和预算字段。
+- [x] M2：完成实际依赖追踪、`ShaderSourceSet`、依赖清单、根请求指纹和格式版本 2 编译 key。
+- [x] M3：完成 `artifacts/`、`manifests/`、边界校验、句柄级删除、容量淘汰、孤儿/临时清理与旧平铺清理。
+- [x] M4：完成 Debug/Release 构建矩阵、真实 Runtime 冷/热缓存验证、损坏与维护场景、include gate 和文档收口。
+- [x] Engine Debug/Release 最终构建退出 0，日志：`.tmp/verification/shader-cache-refactor/engine-debug-final.log`、`engine-release.log`。
+- [x] PBR Debug/Release 最终构建退出 0，日志：`.tmp/verification/shader-cache-refactor/pbr-debug-final.log`、`pbr-release.log`。
+- [x] Debug 冷启动 `57/10/0`（编译/内存命中/磁盘命中），第二进程 `0/10/57`；Release 同样为 `57/10/0` 与 `0/10/57`。
+- [x] 损坏清单与损坏产物分别恢复为 `1/10/56`；目标 include 变化为 `10/10/47`；无关 Shader 变化为 `0/10/57`。
+- [x] 低预算维护将 40 个候选和超限旧条目清理到低水位，最终稳定占用低于 75%；旧平铺 `.dxil` 与过期临时文件被删除，年轻临时文件和未知文件保留。
+- [x] 临时项目 Shader 验证生成 10 个项目产物和 10 个项目清单，第二进程与原引擎缓存合计磁盘命中 57；临时源码和描述符改动已恢复。
+- [x] `CheckShaderIncludes.ps1` 通过。
+- [x] Debug Runtime `--no-streamline --validate-runtime` 与 EditorHost `--headless --validate-project` 均退出 0，项目对象 484，Shader 编译 0、磁盘命中 57。
+- [x] 将 `ShaderCompiler` 与 `Shader/Detail` 内部头全部收回到 `RenderCore/Private/Shader`；Debug/Release Runtime 重建通过，稳态仍为编译 0、磁盘命中 57。
 
 ## 意外与发现 (Surprises & Discoveries)
 
 - 当前生产路径没有独立渲染线程，也没有后台 Shader 编译任务；现有 `promise`/`shared_future` 和多个锁只为并发测试服务，不能据此假设存在真实并发调用方。
 - `OnProjectChanged` 在锁外更新磁盘配置，而 `ShaderDiskCache::ResolvePath` 读取同一可变配置，存在真实数据竞争；仅把配置放进请求上下文不足以覆盖 `ContentPaths` 和编译器解析路径，因此本计划先锁定单线程调用模型。
-- `ContentPaths` 的项目根、generation 和挂载表是全局可变状态；当前编辑器真实项目切换尚未实现，但自动化测试会模拟切换，缓存仍需正确处理 generation。
-- Core 的 `EngineConfig` 当前位于 Private 头并直接暴露 JSON 类型，因此预算配置需要增加一个不泄漏 JSON 实现的只读设置快照接口。
+- `ContentPaths` 的项目根、generation 和挂载表仍是全局状态；当前编辑器真实项目切换尚未实现，缓存通过 generation 在下一次主线程请求时重建上下文。
+- 新基线已把 `EngineConfig` 整理为 Public 类型化读取接口，因此预算配置直接增加 `ShaderCacheSettings` 读取入口，不暴露 JSON 实现。
 - 旧 `kMaxPayloadSize` 允许根据损坏头部一次分配接近 1 GiB；新格式必须同时校验实际文件大小和显式上限。
+- 离线基线变化时 `Engine/Tests` 已整体删除，不能恢复旧 `ShaderCacheTests` target；本轮改用真实 PBR Runtime、隔离 DDC 和文件系统断言完成闭环。
+- 首次低预算验证发现仅靠每 64 次写入才维护会让小项目在本进程重新编译后再次超预算；现已让 `Maintain` 返回占用并在本地估算超过高水位时立即执行下一次维护。
 
 ## 决策记录 (Decision Log)
 
@@ -528,12 +542,29 @@ cmake --build build/cmake/pbr --config Release --target ShaderCacheTests
 
 原因：这些改动会扩大公共语义和 pass 调用点，与缓存正确性、依赖闭包和磁盘生命周期不是同一风险边界。
 
+### D8：本地估算即时触发容量维护
+
+决定：`ShaderDiskCache::Maintain` 返回维护后占用；`ShaderCache` 按成功写入的产物和清单字节增量估计占用，超过目标预算 90% 时立即再次维护，同时保留首次使用、10 分钟和 64 次写入周期。
+
+原因：多进程只读扫描无法在每次写入准确统计全局占用，但单进程不能因为小项目不足 64 次写入而持续超出预算。估算偏大最多增加一次维护，优于写入结束后仍明显超限。
+
 ## 结果与复盘 (Outcomes & Retrospective)
 
-尚未进入实现。实施完成后补充：最终改动摘要、验证结果、实际缓存命中与容量数据、剩余风险和后续计划。
+已完成完整重构。
 
-当前已知剩余风险：
+最终改动摘要：
+
+- `ShaderCache` 收敛为主线程组件，删除 promise/shared_future、锁和 in-flight 表；请求上下文固定当前项目、路径和预算，`InvalidateSources()` 显式刷新同进程源码。
+- `ShaderCompiler`、`ShaderIncludeHandler` 与 `ShaderSourceSet` 记录主文件和 DXC 实际读取的 include 字节、虚拟路径、大小与内容 hash；DXC 源名使用稳定虚拟路径。
+- 根请求指纹定位依赖清单，格式版本 2 编译 key 定位内容寻址产物；清单先校验依赖内容再决定内存/磁盘命中或重编。
+- 现有缓存根下使用 `artifacts/<两位 hex>/` 与 `manifests/<两位 hex>/`，保留文件头格式版本 2，不增加 `v2` 目录；旧平铺文件由维护清理。
+- 默认预算引擎 512 MiB、项目 256 MiB、单条 64 MiB，项目层可覆盖；采用高/低水位淘汰、句柄级删除、过期临时文件和孤儿清理。
+- 新增现有 PBR Runtime 验证证据，确认引擎 DDC 与项目 `Intermediate/ShaderCache` 隔离和复用均正确。
+- 公开 Shader 接口只保留 `ShaderCache`、`ShaderTypes` 和资源身份 `Shader`；编译器、key、依赖、磁盘格式与 include 实现全部位于 `Private/Shader`。
+
+剩余风险：
 
 - 同步维护首次扫描大量缓存时可能造成一次主线程停顿；若实际规模证明成本明显，再单独评估增量扫描或后台维护。
 - 多进程预算基于各进程看到的文件状态，允许短暂超过预算；下一次维护会收敛到低水位。
 - 未来引入异步 Shader 编译时需要重新定义 `ShaderCache` 和 `ContentPaths` 的并发契约，不能直接恢复本次删除的 future 逻辑。
+- `GetOrThrow`、错误码映射和 pass 初始化失败传播仍按决策记录留给独立计划。

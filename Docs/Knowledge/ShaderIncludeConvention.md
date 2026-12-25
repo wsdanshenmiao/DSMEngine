@@ -61,4 +61,30 @@ DXC 可能在调用 handler 前把虚拟路径拼接到当前 includer 路径后
 
 ## 缓存
 
-`ShaderCache` 的源树哈希覆盖 `.hlsl`、`.hlsli` 和 `.h`。修改 include 目标会使对应来源侧的磁盘缓存失效，不需要额外维护逐文件依赖清单。
+`ShaderCache` 不再扫描整棵 Shader 来源树，而是记录主文件以及 DXC 实际调用 include handler
+读取的文件：
+
+- 每条依赖记录 canonical 虚拟路径、文件大小和内容 hash，不记录物理绝对路径。
+- 依赖集合由 DXC 实际读取路径产生，因此条件 include 和传递 include 会自然进入闭包；不得用正则扫描源码代替。
+- 同一 generation 内 `ShaderCache` 缓存根请求到编译 key 的解析结果；源码变化后由调用方显式调用 `ShaderCache::InvalidateSources()`，下一次请求逐项校验清单依赖内容。
+- 根请求指纹定位依赖清单，最终编译 key 定位内容寻址的 DXIL 产物；清单缺失、损坏或任一依赖不匹配时重新编译并更新清单。
+
+磁盘布局保持现有缓存根不变：
+
+```text
+%LOCALAPPDATA%/DSMEngine/ShaderCache/
+  artifacts/<两位 hash>/<compileHash>.dxil
+  manifests/<两位 hash>/<rootRequestHash>.manifest
+
+<project>/Intermediate/ShaderCache/
+  artifacts/<两位 hash>/<compileHash>.dxil
+  manifests/<两位 hash>/<rootRequestHash>.manifest
+```
+
+文件头使用格式版本 2。旧的根目录平铺 `.dxil` 不再读取，由维护逻辑清理；默认预算为引擎
+512 MiB、项目 256 MiB、单条 64 MiB，可在 `Engine/Config/BaseEngine.json` 和项目
+`Config/DefaultEngine.json` 的 `shaderCache` 段覆盖。超过 90% 时按最近访问时间淘汰到 75%，
+并清理超过 24 小时的临时文件和孤儿项。
+
+完整的数据流、清单校验、容量与多进程发布策略见
+`Docs/ExecPlans/Completed/2026-12-25-ShaderCacheFullRefactor.md`。

@@ -14,5 +14,11 @@
         // applicationId=0 时依赖此开发期项目标识匹配；正式项目应覆盖为专用 GUID。
         "projectId": "5d6f7de4-2c95-4f67-9da5-cf6f3c8b1a71",
         "engineVersion": "0.1.0"
+    },
+    "shaderCache": {
+        // Shader 磁盘缓存的容量限制，项目层可逐项覆盖。
+        "engineBudgetMiB": 512,
+        "projectBudgetMiB": 256,
+        "maxEntryMiB": 64
     }
 }

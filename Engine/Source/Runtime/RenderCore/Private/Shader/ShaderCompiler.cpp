@@ -1,17 +1,17 @@
 #include "Shader/ShaderCompiler.h"
 
-#include "ContentPaths.h"
 #include "Macro.h"
+#include "PlatformUtils.h"
+#include "Shader/Detail/ShaderCacheKey.h"
 #include "Shader/Detail/ShaderIncludeHandler.h"
 #include "Utils/Utils.h"
-#include "PlatformUtils.h"
 
 #include <algorithm>
-#include <array>
-#include <objbase.h>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace DSM {
@@ -96,22 +96,70 @@ namespace DSM {
         const ShaderCompileDesc& desc,
         const ShaderCompilerOptions& options)
     {
+        auto canonicalDesc = ShaderCacheDetail::CanonicalizeShaderCompileDesc(desc);
+        if (!canonicalDesc) {
+            return std::unexpected(canonicalDesc.error());
+        }
+
+        auto mainFile = ShaderCacheDetail::LoadShaderSourceFile(canonicalDesc->fileName);
+        if (!mainFile) {
+            return std::unexpected(MakeError(
+                ShaderErrorCode::SourceNotFound, *canonicalDesc, mainFile.error()));
+        }
+
+        ShaderCacheDetail::ShaderSourceSet sources{};
+        if (auto added = sources.AddFile(std::move(*mainFile)); !added) {
+            return std::unexpected(MakeError(
+                ShaderErrorCode::SourceNotFound, *canonicalDesc, added.error()));
+        }
+
+        auto compiled = CompileTracked(
+            *canonicalDesc, options, canonicalDesc->fileName, sources);
+        if (!compiled) {
+            return std::unexpected(std::move(compiled.error()));
+        }
+        return std::move(compiled->byteCode);
+    }
+
+    std::expected<ShaderCacheDetail::ShaderCompilationResult, ShaderCompileError>
+    ShaderCompiler::CompileTracked(
+        const ShaderCompileDesc& canonicalDesc,
+        const ShaderCompilerOptions& options,
+        std::string_view mainVirtualPath,
+        ShaderCacheDetail::ShaderSourceSet& sources)
+    {
         if (!m_InitializationError.empty()) {
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, m_InitializationError));
+                ShaderErrorCode::CompileFailed, canonicalDesc, m_InitializationError));
         }
-
-        const auto resolvedPath = ContentPaths::ResolveShader(desc.fileName);
-        if (resolvedPath.empty() || !std::filesystem::is_regular_file(resolvedPath)) {
+        if (!ShaderCacheDetail::GetShaderOrigin(canonicalDesc.fileName)) {
             return std::unexpected(MakeError(
-                ShaderErrorCode::SourceNotFound, desc,
-                "Shader 主文件不存在: " + resolvedPath.string()));
+                ShaderErrorCode::SourceNotFound,
+                canonicalDesc,
+                "Shader 主文件不属于允许的 Shader 挂载"));
         }
 
-        const auto target = GetCompileTarget(desc.type, desc.mode);
+        const ShaderCacheDetail::ShaderSourceFile* mainFile =
+            sources.Find(mainVirtualPath);
+        if (mainFile == nullptr || mainFile->bytes.empty()) {
+            return std::unexpected(MakeError(
+                ShaderErrorCode::SourceNotFound,
+                canonicalDesc,
+                "Shader 主文件尚未加载或为空: " + std::string{mainVirtualPath}));
+        }
+        if (mainFile->bytes.size() > std::numeric_limits<UINT32>::max()) {
+            return std::unexpected(MakeError(
+                ShaderErrorCode::CompileFailed,
+                canonicalDesc,
+                "Shader 主文件超过 DXC 单缓冲区上限"));
+        }
+
+        const auto target = GetCompileTarget(canonicalDesc.type, canonicalDesc.mode);
         if (target.empty()) {
             return std::unexpected(MakeError(
-                ShaderErrorCode::InvalidDesc, desc, "无效的 ShaderType 或 ShaderMode"));
+                ShaderErrorCode::InvalidDesc,
+                canonicalDesc,
+                "无效的 ShaderType 或 ShaderMode"));
         }
 
         std::vector<const wchar_t*> arguments{};
@@ -130,16 +178,18 @@ namespace DSM {
         }
 
         std::vector<DxcDefine> defines{};
-        defines.reserve(desc.defines.GetDefines().size());
-        for (const auto& [name, value] : desc.defines.GetDefines()) {
+        defines.reserve(canonicalDesc.defines.GetDefines().size());
+        for (const auto& [name, value] : canonicalDesc.defines.GetDefines()) {
             defines.push_back(DxcDefine{
                 .Name = name.c_str(),
                 .Value = value.empty() ? nullptr : value.c_str()
             });
         }
 
-        const std::wstring fileName = resolvedPath.wstring();
-        const std::wstring entryPoint = Utility::UTF8ToWString(desc.enterPoint);
+        // 源名使用稳定虚拟路径：跨工作树复用引擎 DDC 时，调试信息不会混入绝对磁盘路径。
+        const std::wstring fileName =
+            Utility::UTF8ToWString(std::string{mainVirtualPath});
+        const std::wstring entryPoint = Utility::UTF8ToWString(canonicalDesc.enterPoint);
 
         RefPtr<IDxcCompilerArgs> compilerArgs{};
         if (auto failure = MakeDxcFailure(m_DxcUtils->BuildArguments(
@@ -153,29 +203,16 @@ namespace DSM {
                 compilerArgs.GetAddressOf()), "构建 DXC 参数")) {
             DSM_CORE_ERROR("{}", *failure);
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, std::move(*failure)));
-        }
-
-        RefPtr<IDxcBlobEncoding> sourceEncoding{};
-        if (auto failure = MakeDxcFailure(
-                m_DxcUtils->LoadFile(fileName.c_str(), nullptr, sourceEncoding.GetAddressOf()),
-                "读取 Shader 主文件")) {
-            DSM_CORE_ERROR("{}", *failure);
-            return std::unexpected(MakeError(
-                ShaderErrorCode::SourceNotFound, desc, std::move(*failure)));
-        }
-        if (sourceEncoding == nullptr) {
-            return std::unexpected(MakeError(
-                ShaderErrorCode::SourceNotFound, desc, "DXC 返回空源文件"));
+                ShaderErrorCode::CompileFailed, canonicalDesc, std::move(*failure)));
         }
 
         DxcBuffer sourceBuffer{};
-        sourceBuffer.Ptr = sourceEncoding->GetBufferPointer();
-        sourceBuffer.Size = sourceEncoding->GetBufferSize();
+        sourceBuffer.Ptr = mainFile->bytes.data();
+        sourceBuffer.Size = mainFile->bytes.size();
         sourceBuffer.Encoding = DXC_CP_UTF8;
 
         auto includeHandler = ShaderCacheDetail::CreateShaderIncludeHandler(
-            m_DxcUtils.Get(), resolvedPath);
+            m_DxcUtils.Get(), mainVirtualPath, &sources);
         RefPtr<IDxcResult> result{};
         if (auto failure = MakeDxcFailure(m_DxcCompiler->Compile(
                 &sourceBuffer,
@@ -185,56 +222,69 @@ namespace DSM {
                 IID_PPV_ARGS(result.GetAddressOf())), "提交 DXC 编译")) {
             DSM_CORE_ERROR("{}", *failure);
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, std::move(*failure)));
+                ShaderErrorCode::CompileFailed, canonicalDesc, std::move(*failure)));
         }
         if (result == nullptr) {
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, "DXC 返回空结果"));
+                ShaderErrorCode::CompileFailed,
+                canonicalDesc,
+                "DXC 返回空结果"));
         }
 
         RefPtr<IDxcBlobUtf8> errors{};
         if (auto failure = MakeDxcFailure(
-                result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.GetAddressOf()), nullptr),
-                "读取 DXC 诊断")) {
+            result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.GetAddressOf()), nullptr),
+            "读取 DXC 诊断")) {
             DSM_CORE_ERROR("{}", *failure);
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, std::move(*failure)));
+                ShaderErrorCode::CompileFailed, canonicalDesc, std::move(*failure)));
         }
         std::string diagnostic =
-            errors != nullptr ? std::string{ errors->GetStringPointer(), errors->GetStringLength() } : std::string{};
+            errors != nullptr
+                ? std::string{ errors->GetStringPointer(), errors->GetStringLength() }
+                : std::string{};
 
         HRESULT compileStatus = E_FAIL;
         if (auto failure = MakeDxcFailure(
-                result->GetStatus(&compileStatus), "读取 DXC 编译状态")) {
+            result->GetStatus(&compileStatus), "读取 DXC 编译状态")) {
             DSM_CORE_ERROR("{}", *failure);
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, std::move(*failure)));
+                ShaderErrorCode::CompileFailed, canonicalDesc, std::move(*failure)));
         }
         if (FAILED(compileStatus)) {
             if (diagnostic.empty()) {
                 diagnostic = Utility::FormatHResult(static_cast<int32_t>(compileStatus));
             }
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, std::move(diagnostic)));
+                ShaderErrorCode::CompileFailed, canonicalDesc, std::move(diagnostic)));
         }
 
         RefPtr<IDxcBlob> byteCode{};
         RefPtr<IDxcBlobUtf16> shaderName{};
         if (auto failure = MakeDxcFailure(
-                result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(byteCode.GetAddressOf()), shaderName.GetAddressOf()),
-                "读取 DXC 字节码")) {
+            result->GetOutput(
+                DXC_OUT_OBJECT,
+                IID_PPV_ARGS(byteCode.GetAddressOf()),
+                shaderName.GetAddressOf()),
+            "读取 DXC 字节码")) {
             DSM_CORE_ERROR("{}", *failure);
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, std::move(*failure)));
+                ShaderErrorCode::CompileFailed, canonicalDesc, std::move(*failure)));
         }
         if (byteCode == nullptr || byteCode->GetBufferSize() == 0) {
             return std::unexpected(MakeError(
-                ShaderErrorCode::CompileFailed, desc, "DXC 编译结果为空"));
+                ShaderErrorCode::CompileFailed,
+                canonicalDesc,
+                "DXC 编译结果为空"));
         }
 
         const auto* begin = static_cast<const uint8_t*>(byteCode->GetBufferPointer());
         std::vector<uint8_t> bytes{ begin, begin + byteCode->GetBufferSize() };
-        return ShaderByteCode{ desc, std::move(bytes) };
+        ShaderCacheDetail::ShaderCompilationResult compilation{
+            ShaderByteCode{ canonicalDesc, std::move(bytes) },
+            sources.BuildDependencyList()
+        };
+        return compilation;
     }
 
     std::string ShaderCompiler::GetVersion() const

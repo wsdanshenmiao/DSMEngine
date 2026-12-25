@@ -1,8 +1,8 @@
 #include "Shader/Detail/ShaderCacheKey.h"
 
 #include "Utils/Utils.h"
-#include "PlatformUtils.h"
 
+#include <algorithm>
 #include <format>
 
 namespace DSM::ShaderCacheDetail {
@@ -10,19 +10,12 @@ namespace DSM::ShaderCacheDetail {
         constexpr uint64_t kLowPrime = 1099511628211ull;
         constexpr uint64_t kHighPrime = 0x100000001b3ull;
 
-        // 稳定 hash 不能依赖 std::hash，否则跨进程和工具链版本可能生成不同缓存文件名。
-        void WriteString(StableHasher128& hasher, std::string_view value)
-        {
-            hasher.WriteString(value);
-        }
-
         void WriteDefines(StableHasher128& hasher, const ShaderDefines& defines)
         {
-            // ShaderDefines 使用有序 map，define 的写入顺序因此在进程间保持稳定。
             hasher.WriteUInt64(defines.GetDefines().size());
             for (const auto& [name, value] : defines.GetDefines()) {
-                WriteString(hasher, Utility::WStringToUTF8(name));
-                WriteString(hasher, Utility::WStringToUTF8(value));
+                hasher.WriteString(Utility::WStringToUTF8(name));
+                hasher.WriteString(Utility::WStringToUTF8(value));
             }
         }
 
@@ -38,9 +31,16 @@ namespace DSM::ShaderCacheDetail {
         {
             hasher.WriteUInt64(static_cast<uint64_t>(desc.type));
             hasher.WriteUInt64(static_cast<uint64_t>(desc.mode));
-            WriteString(hasher, desc.fileName);
-            WriteString(hasher, desc.enterPoint);
+            hasher.WriteString(desc.fileName);
+            hasher.WriteString(desc.enterPoint);
             WriteDefines(hasher, desc.defines);
+        }
+
+        size_t MixHash(StableHash128 hash) noexcept
+        {
+            return static_cast<size_t>(
+                hash.low ^ (hash.high + 0x9e3779b97f4a7c15ull +
+                    (hash.low << 6) + (hash.low >> 2)));
         }
     }
 
@@ -80,19 +80,19 @@ namespace DSM::ShaderCacheDetail {
         return {m_Low, m_High};
     }
 
-    size_t ShaderCompileKeyHash::operator()(const ShaderCompileKey& key) const noexcept
+    size_t StableHash128Hasher::operator()(const StableHash128& hash) const noexcept
     {
-        const auto hash = ComputeShaderCompileKeyHash(key);
-        return static_cast<size_t>(hash.low ^ (hash.high + 0x9e3779b97f4a7c15ull +
-            (hash.low << 6) + (hash.low >> 2)));
+        return MixHash(hash);
     }
 
-    size_t ShaderMemoryKeyHash::operator()(const ShaderMemoryKey& key) const noexcept
+    size_t ShaderCompileKeyHash::operator()(const ShaderCompileKey& key) const noexcept
     {
-        const auto compileHash = ComputeShaderCompileKeyHash(key.compile);
-        return static_cast<size_t>(
-            compileHash.low ^ key.projectGeneration ^
-            (compileHash.high + 0x9e3779b97f4a7c15ull));
+        return MixHash(ComputeShaderCompileKeyHash(key));
+    }
+
+    size_t ShaderRootRequestKeyHash::operator()(const ShaderRootRequestKey& key) const noexcept
+    {
+        return MixHash(ComputeShaderRootRequestKeyHash(key));
     }
 
     std::optional<ContentPaths::ShaderOrigin>
@@ -107,12 +107,8 @@ namespace DSM::ShaderCacheDetail {
         return std::nullopt;
     }
 
-    std::expected<ShaderCompileKey, ShaderCompileError>
-    BuildShaderCompileKey(
-        const ShaderCompileDesc& desc,
-        const ShaderCompilerOptions& options,
-        std::string_view compilerVersion,
-        StableHash128 dependencyHash)
+    std::expected<ShaderCompileDesc, ShaderCompileError>
+    CanonicalizeShaderCompileDesc(const ShaderCompileDesc& desc)
     {
         if (desc.type == ShaderType::None || desc.fileName.empty()) {
             return std::unexpected(ShaderCompileError{
@@ -133,7 +129,7 @@ namespace DSM::ShaderCacheDetail {
             });
         }
 
-        // 先解析再反向映射，确保缓存身份始终是 canonical virtual path，而不是调用方输入。
+        // 先解析再反向映射，确保缓存身份始终是 canonical virtual path。
         const auto virtualPath = ContentPaths::ToVirtualPath(resolvedPath);
         if (!virtualPath) {
             return std::unexpected(ShaderCompileError{
@@ -154,26 +150,102 @@ namespace DSM::ShaderCacheDetail {
                 .diagnostic = "Shader 必须位于 /EngineShaders/ 或 /GameShaders/"
             });
         }
+        return canonicalDesc;
+    }
+
+    ShaderRootRequestKey BuildShaderRootRequestKey(
+        const ShaderCompileDesc& canonicalDesc,
+        const ShaderCompilerOptions& options,
+        std::string_view compilerVersion,
+        StableHash128 mainSourceHash)
+    {
+        return ShaderRootRequestKey{
+            .desc = canonicalDesc,
+            .options = options,
+            .compilerVersion = std::string{compilerVersion},
+            .mainSourceHash = mainSourceHash,
+            .formatVersion = kShaderCacheFormatVersion
+        };
+    }
+
+    std::expected<ShaderCompileKey, ShaderCompileError>
+    BuildShaderCompileKey(
+        const ShaderCompileDesc& canonicalDesc,
+        const ShaderCompilerOptions& options,
+        std::string_view compilerVersion,
+        StableHash128 dependencyHash)
+    {
+        if (canonicalDesc.type == ShaderType::None) {
+            return std::unexpected(ShaderCompileError{
+                .code = ShaderErrorCode::InvalidDesc,
+                .virtualPath = canonicalDesc.fileName,
+                .entryPoint = canonicalDesc.enterPoint,
+                .diagnostic = "Shader 编译描述缺少类型"
+            });
+        }
+        if (!GetShaderOrigin(canonicalDesc.fileName)) {
+            return std::unexpected(ShaderCompileError{
+                .code = ShaderErrorCode::SourceNotFound,
+                .virtualPath = canonicalDesc.fileName,
+                .entryPoint = canonicalDesc.enterPoint,
+                .diagnostic = "Shader 必须位于 /EngineShaders/ 或 /GameShaders/"
+            });
+        }
 
         return ShaderCompileKey{
-            .desc = std::move(canonicalDesc),
+            .desc = canonicalDesc,
             .dependencyHash = dependencyHash,
             .options = options,
             .compilerVersion = std::string{compilerVersion},
-            .formatVersion = 1
+            .formatVersion = kShaderCacheFormatVersion
         };
+    }
+
+    StableHash128 ComputeDependencyHash(const ShaderDependencyList& dependencies)
+    {
+        std::vector<ShaderDependencyEntry> sorted = dependencies;
+        std::sort(sorted.begin(), sorted.end(), [](const auto& left, const auto& right) {
+            return left.virtualPath < right.virtualPath;
+        });
+        sorted.erase(
+            std::unique(sorted.begin(), sorted.end(), [](const auto& left, const auto& right) {
+                return left.virtualPath == right.virtualPath;
+            }),
+            sorted.end());
+
+        StableHasher128 hasher{};
+        hasher.WriteUInt64(kShaderDependencyHashVersion);
+        hasher.WriteUInt64(sorted.size());
+        for (const auto& entry : sorted) {
+            hasher.WriteString(entry.virtualPath);
+            hasher.WriteUInt64(entry.byteSize);
+            hasher.WriteUInt64(entry.contentHash.low);
+            hasher.WriteUInt64(entry.contentHash.high);
+        }
+        return hasher.Finish();
+    }
+
+    StableHash128 ComputeShaderRootRequestKeyHash(const ShaderRootRequestKey& key)
+    {
+        StableHasher128 hasher{};
+        hasher.WriteUInt64(key.formatVersion);
+        WriteDesc(hasher, key.desc);
+        WriteOptions(hasher, key.options);
+        hasher.WriteString(key.compilerVersion);
+        hasher.WriteUInt64(key.mainSourceHash.low);
+        hasher.WriteUInt64(key.mainSourceHash.high);
+        return hasher.Finish();
     }
 
     StableHash128 ComputeShaderCompileKeyHash(const ShaderCompileKey& key)
     {
-        // 以下字段共同决定编译产物语义；新增影响 DXC 输出的维度时必须同步写入这里。
         StableHasher128 hasher{};
         hasher.WriteUInt64(key.formatVersion);
         WriteDesc(hasher, key.desc);
         hasher.WriteUInt64(key.dependencyHash.low);
         hasher.WriteUInt64(key.dependencyHash.high);
         WriteOptions(hasher, key.options);
-        WriteString(hasher, key.compilerVersion);
+        hasher.WriteString(key.compilerVersion);
         return hasher.Finish();
     }
 }

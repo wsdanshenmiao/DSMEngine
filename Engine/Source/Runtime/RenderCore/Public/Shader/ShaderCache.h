@@ -12,10 +12,6 @@
 namespace DSM {
     class IDevice;
 
-    namespace ShaderCacheDetail {
-        struct ShaderDiskCacheConfig;
-    }
-
     struct ShaderCacheStats
     {
         uint64_t memoryHits = 0;
@@ -29,9 +25,7 @@ namespace DSM {
     class ShaderCache
     {
     public:
-        explicit ShaderCache(
-            IDevice& device,
-            const ShaderCacheDetail::ShaderDiskCacheConfig& diskConfig);
+        explicit ShaderCache(IDevice& device);
         ~ShaderCache();
 
         ShaderCache(const ShaderCache&) = delete;
@@ -39,7 +33,7 @@ namespace DSM {
         ShaderCache& operator=(const ShaderCache&) = delete;
         ShaderCache& operator=(ShaderCache&&) = delete;
 
-        // 获取可提交给管线的设备 Shader；同 key 并发请求会合并编译与 handle 创建。
+        // 获取可提交给管线的设备 Shader；ShaderCache 只在创建它的主线程调用。
         std::expected<ShaderHandle, ShaderCompileError>
         Get(const ShaderCompileDesc& desc);
 
@@ -49,15 +43,15 @@ namespace DSM {
         std::expected<ShaderByteCode, ShaderCompileError>
         GetByteCode(const ShaderCompileDesc& desc);
 
-        // 项目上下文变化时清空 generation 绑定的内存条目，磁盘缓存继续按内容 key 复用。
-        void OnProjectChanged(uint64_t generation);
+        // 同进程内 Shader 源码发生修改后显式调用；下一次请求重新校验依赖内容。
+        void InvalidateSources();
 
         [[nodiscard]] ShaderCacheStats GetStats() const noexcept;
         void ResetStats() noexcept;
 
     private:
         class Impl;
-        std::shared_ptr<Impl> m_Impl{};
+        std::unique_ptr<Impl> m_Impl{};
     };
 }
 

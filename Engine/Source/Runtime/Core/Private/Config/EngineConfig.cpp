@@ -162,4 +162,26 @@ namespace DSM {
         }
         return static_cast<uint32_t>(value);
     }
+
+    ShaderCacheSettings EngineConfig::GetShaderCacheSettings()
+    {
+        constexpr ShaderCacheSettings defaults{};
+        const auto readPositive = [](std::string_view key, uint32_t defaultValue) {
+            const uint32_t value = GetUInt32(key, defaultValue);
+            if (value == 0) {
+                LogConfigWarn("配置值必须大于 0，回退默认值: " + std::string{key});
+                return defaultValue;
+            }
+            return value;
+        };
+
+        return ShaderCacheSettings{
+            .engineBudgetMiB = readPositive(
+                "shaderCache.engineBudgetMiB", defaults.engineBudgetMiB),
+            .projectBudgetMiB = readPositive(
+                "shaderCache.projectBudgetMiB", defaults.projectBudgetMiB),
+            .maxEntryMiB = readPositive(
+                "shaderCache.maxEntryMiB", defaults.maxEntryMiB)
+        };
+    }
 }

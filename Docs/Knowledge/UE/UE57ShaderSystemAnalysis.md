@@ -942,160 +942,96 @@ Shader code cache 与 PSO cache 必须分开理解。
 
 因此，UE 的“完整 Shader 系统”不是可以一次照搬的类，而是一组渐进演化的边界。
 
-## 16. DSMEngine 当前实现
+## 16. DSMEngine 当前实现（2026-12-25 重构后）
 
-当前 DSMEngine 的 Shader 模块位于：
+当前 DSMEngine 的 Shader 代码位于 `Engine/Source/Runtime/RenderCore`：
 
 ```text
-Engine/Source/Runtime/Render/Shader/
-  ShaderTypes.h
+Public/Shader/
+  Shader.h                     # 材质/资源引用的文件身份
+  ShaderCache.h                # 主线程 Shader 服务门面
+  ShaderTypes.h                # 编译描述、选项、错误和字节码
+
+Private/Shader/
+  ShaderCache.cpp
   ShaderCompiler.h/.cpp
-  ShaderCache.h/.cpp
-  Detail/ShaderCacheKey.h/.cpp
-  Detail/ShaderDiskCache.h/.cpp
-  Detail/ShaderIncludeHandler.h/.cpp
+  Detail/
+    ShaderCacheKey.h/.cpp
+    ShaderDependency.h/.cpp
+    ShaderDiskCache.h/.cpp
+    ShaderIncludeHandler.h/.cpp
 ```
 
-当前实现的优点：
+当前实现要点：
 
-- Shader 文件身份与编译缓存分离。
-- 使用 canonical virtual path。
-- include 限制 `/EngineShaders/` 和 `/GameShaders/`。
-- key 包含 type/mode/path/entry/defines/dependency/options/compiler version/format version。
-- 有项目 generation。
-- 有同 key in-flight 合并。
-- 有磁盘文件 magic/version/key/length/checksum 和损坏回退。
-- 有 DXC commit hash。
-- 有基本自动化测试。
+- `ShaderCache` 是主线程同步组件，由 `GraphicsRenderer` 独占持有；不再保留并发请求队列、
+  `promise`/`shared_future` 或锁。
+- 每次请求开始时根据 `ContentPaths` generation 构建不可变上下文，固定项目、缓存根和预算。
+- 主文件和 DXC 实际读取的 include 字节进入 `ShaderSourceSet`；依赖记录 canonical 虚拟路径、
+  大小和内容 hash，条件 include 与传递 include 由 DXC 的真实读取结果决定。
+- 根请求指纹包含 canonical 主路径、类型、模式、入口、defines、编译选项、编译器版本和主文件
+  hash，用于定位依赖清单；格式版本 2 编译 key 用于定位内容寻址 DXIL 产物。
+- 同一 generation 内缓存根请求到编译 key 的解析；`InvalidateSources()` 清空内存状态并让下一次
+  请求重新校验依赖内容，不依赖 mtime。
+- 引擎 Shader 产物/清单位于 `%LOCALAPPDATA%/DSMEngine/ShaderCache`，项目 Shader 位于
+  `<project>/Intermediate/ShaderCache`；两者都使用 `artifacts/` 和 `manifests/` 分片目录。
+- 文件头包含 magic、格式版本、key、长度和 checksum；损坏项通过 Windows 文件句柄标记删除后
+  回退 miss。缓存有高低水位淘汰、孤儿清理、过期临时文件清理和旧平铺文件清理。
+- DXC 源名使用稳定虚拟路径，跨工作树复用引擎 DDC 时不会把物理路径写入调试信息。
 
-与 UE 的差距：
+与 UE 的当前差距：
 
 | 维度 | UE 5.7.4 | DSMEngine 当前 |
 |---|---|---|
-| shader 身份 | FShaderType + permutation + platform + dependency graph | ShaderCompileDesc + stable key |
+| shader 身份 | FShaderType + permutation + platform + dependency graph | ShaderCompileDesc + 根请求指纹 + 依赖清单闭包 |
 | 缓存单位 | ShaderMap + per-shader job | 单个 Shader key |
-| include dependency | 递归 closure + platform/template 特化 | 整个来源树 hash |
+| include dependency | 递归 closure + platform/template 特化 | DXC 实际读取路径 + 内容 hash + 持久清单 |
 | 参数绑定 | metadata/reflection/generated layout | RHI 手写 binding |
-| 编译调度 | 异步任务 + Worker 进程 | 同步 DXC |
-| DDC | Global/Map/per-shader DDC + ODSC | 本地文件 DXIL cache |
+| 编译调度 | 异步任务 + Worker 进程 | 主线程同步 DXC |
+| DDC | Global/Map/per-shader DDC + ODSC | 本地文件 DXIL cache（按内容寻址） |
 | cooked 交付 | ShaderCodeLibrary/IoStore 分组 | 无 |
 | PSO | 独立 precache/cache | 无统一 PSO cache |
-| 错误模型 | 结构化 compile output + job status | expected + 字符串诊断 |
-| 热更新 | ShaderMap/ODSC/重新编译路径 | 无 |
+| 错误模型 | 结构化 compile output + job status | expected + 字符串诊断（错误码映射仍待完善） |
+| 热更新 | ShaderMap/ODSC/重新编译路径 | 显式 `InvalidateSources()` 已具备，文件监视/自动热重载尚未接入 |
 
-这不意味着 DSMEngine 应该直接照搬 UE；当前规模下，照搬材质图和完整 UObject/DDC
-体系会带来不可接受的维护成本。
+这不意味着 DSMEngine 应该直接照搬 UE；当前规模下，异步 Worker、材质图和完整 UObject/DDC
+体系仍应按实际需求逐步引入。
 
-## 17. DSMEngine 当前实现改进项
+## 17. DSMEngine 当前实现：已完成与剩余项
 
-### P1：项目 generation 与磁盘配置不是原子快照
+### 已完成
 
-`ShaderCache.cpp` 的 `OnProjectChanged` 先在 `m_Mutex` 内更新 generation 和内存条目，
-释放锁后才调用 `ShaderDiskCache::SetConfig`。同时 `PrepareRequest` 会在锁外读取
-`m_DiskCache`：
+- **请求上下文与项目切换**：删除 `OnProjectChanged` 和可变磁盘配置；主线程请求入口按
+  `ContentPaths` generation 重建不可变上下文，内存条目和根请求解析随上下文清空。
+- **真实依赖闭包**：主文件和 DXC 实际读取的 include 进入 `ShaderSourceSet`，持久依赖清单
+  保存 canonical 虚拟路径、大小和内容 hash；无关 Shader 不再使其他缓存失效。
+- **源码刷新契约**：`InvalidateSources()` 清空内存和根请求解析，下一次请求按内容 hash
+  重新校验清单，不依赖文件时间。
+- **磁盘生命周期**：`artifacts/` 与 `manifests/` 分片存储，文件头边界/checksum 校验，
+  Windows 句柄级损坏删除，90%/75% 高低水位淘汰，24 小时临时/孤儿宽限期，旧平铺文件清理。
+- **主线程契约**：当前没有后台编译调用方，删除 promise/shared_future、锁和 in-flight 表；
+  调试构建校验调用线程。
 
-```text
-[ShaderCache.cpp]
-OnProjectChanged
-  -> 更新 m_Generation
-  -> m_DiskCache.SetConfig(...)  // 锁外
+### 仍待独立计划处理
 
-PrepareRequest
-  -> m_DiskCache.ResolvePath(...) // 锁外
-
-AcquireEntry
-  -> m_DiskCache.Load/Store(...)  // 锁外
-```
-
-`ShaderDiskCache::SetConfig` 和 `ResolvePath` 也没有独立同步保护。
-
-风险：
-
-- data race/未定义行为。
-- 新项目 generation 使用旧项目 Intermediate 路径。
-- 新项目 shader 写入旧项目缓存。
-- 同一进程切换项目时错误命中缓存。
-
-建议：
-
-- 把 generation、source hash、磁盘配置封装成不可变 `ShaderCacheContext`。
-- 用 `shared_ptr<const ShaderCacheContext>` 或等价 snapshot 一次性切换。
-- `PreparedRequest` 携带已解析好的缓存 path/config，不在后续 Load/Store 重读全局配置。
-- 对 `OnProjectChanged` 和 `PrepareRequest` 增加并发切换测试。
-
-### P2：GetOrThrow 实际不抛异常，容易把错误滞后到 PSO/绘制阶段
-
-`ShaderCache::GetOrThrow` 失败时只记录日志并返回空 `ShaderHandle`。
-pass 构造继续把空 handle 存入成员，后面创建 pipeline 时才可能暴露问题。
-
-建议：
-
-- 改名为 `TryGet`/`GetOrLog`，不要暗示异常语义。
-- 让 render pipeline/pass 初始化返回 `expected` 或 `bool`。
-- 默认材质/global shader 初始化失败应显式阻止 pipeline 进入运行态。
-
-### P2：dependency hash 粒度太粗
-
-当前 `HashSourceTree` 对整个 engine/project 来源树做相对路径 + 内容 hash。
-它 correctness 优先，但有三个问题：
-
-- 修改无关 shader 也会使项目 shader 全部失效。
-- 同进程内源码改变不会触发重新扫描。
-- 未来热重载无法按 include closure 做增量失效。
-
-建议采用 UE 思路的简化版本：
-
-```text
-ShaderSourceId
-  +- canonical path
-  +- source content hash
-  +- recursive include list
-  +- platform template hash
-  +- generated include policy
-```
-
-先实现 `ShaderDependencyGraph`，不要一开始就引入全量 DDC。
-
-### P2：错误码与 include handler 实际行为不一致
-
-`IncludeNotFound`、`DeviceUnavailable`、`CacheCorrupt`、`CacheIoFailed` 当前没有真实生产者。
-include handler 返回 `E_FAIL` 后，DXC 失败被统一归为 `CompileFailed`。
-
-建议：
-
-- handler 保存首个 include 错误，DXC 失败后转换成 `IncludeNotFound`。
-- `ShaderDiskCache` 损坏返回 miss 时记录独立的 corrupt reason，必要时映射到 `CacheCorrupt`。
-- 删除无计划的预留错误码，或在接口注释中明确未来用途和恢复策略。
-
-### P2：共享 IDxcCompiler3 的并发契约未验证
-
-当前同一 `ShaderCache` 的不同 key 可能并行调用同一个 `m_Compiler.Compile`。
-如果后续真正启用异步 shader 编译，必须验证 DXC compiler 实例是否线程安全；
-如果不能确认，就使用 per-thread compiler、compiler pool 或串行化实例访问。
-
-### P3：缓存生命周期和可观测性不完整
-
-- `lastAccessFrame` 没有更新。
-- 没有 LRU/按 generation/按容量淘汰。
-- 文件平铺在单个目录，长期会产生大目录性能问题。
-- 没有 stale `.tmp` 清理。
-- stats 日志没有输出 `shaderCreations`/`failures`。
-- 没有 cooked shader library / PSO cache 的分层。
-
-建议：
-
-- 先加缓存统计和文件分片目录。
-- 再加 generation/size LRU。
-- PSO cache 独立设计，不要混入 DXIL cache。
+- **GetOrThrow 与初始化失败传播**：`GetOrThrow` 仍只记录日志并返回空 handle，pass/pipeline
+  初始化也尚未统一返回结构化失败；这属于 API 和调用链改造。
+- **错误码映射**：`IncludeNotFound`、`DeviceUnavailable`、`CacheCorrupt`、`CacheIoFailed`
+  仍主要是预留错误码；缓存损坏和 IO 失败按既定的 miss/告警策略恢复。
+- **异步并发编译**：若未来引入 ShaderCompileWorker，需要重新设计 `ContentPaths` 并发契约、
+  项目切换屏障、DXC 实例所有权和 job cache；不能直接恢复本次删除的 future 逻辑。
+- **热重载自动化**：显式刷新入口已经存在，但文件监视、编辑器自动保存触发和 pass handle
+  自动替换尚未接入。
+- **Cooked ShaderLibrary、PSO cache 和参数元数据**：仍未实现，继续独立设计。
 
 ## 18. 推荐的演进路线
 
-### 阶段 1：修正当前缓存正确性
+### 阶段 1：缓存正确性（已完成）
 
-1. 引入不可变 `ShaderCacheContext`，原子切换 generation/source report/disk config。
-2. `PreparedRequest` 固化 path 和 cache key。
-3. 统一错误传播，移除空 handle 继续运行的路径。
-4. 增加并发项目切换测试、缓存错误映射测试、失败初始化测试。
+- 不可变 `ShaderCacheContext` 按 `ContentPaths` generation 重建，固定项目、缓存根和预算。
+- `PreparedRequest` 固化主文件、根请求指纹、磁盘目标和本次依赖集合。
+- 删除并发 in-flight 逻辑，明确主线程组件契约。
+- 仍待独立计划：结构化错误传播、空 handle 防护和失败初始化测试。
 
 ### 阶段 2：建立 ShaderProgram / Permutation 抽象
 
@@ -1112,18 +1048,15 @@ ShaderProgramType
 
 这样调用点只描述“哪个 shader 和哪个 permutation”，不需要直接拼 define。
 
-### 阶段 3：include closure 和 dependency graph
+### 阶段 3：实际 include closure 与依赖清单（已完成）
 
-实现：
+当前实现：
 
-- virtual source database
-- include recursive scanner
-- source hash per file
-- closure hash per shader
-- source generation bump
-- platform template override
-
-这会同时改善正确性和热重载准备度。
+- 主文件和 include handler 实际读取的字节进入 `ShaderSourceSet`。
+- 依赖清单保存 canonical 虚拟路径、大小和内容 hash，不使用正则或猜测式扫描。
+- 根请求指纹定位可替换清单，依赖 hash 定位内容寻址产物。
+- `InvalidateSources()` 提供显式源码 generation 刷新。
+- 后续若接入文件监视器，只需要由监视事件触发同一刷新入口；平台模板 override 仍可后续扩展。
 
 ### 阶段 4：Per-shader async job cache
 
@@ -1169,13 +1102,13 @@ PSO cache 独立于 Shader code cache，使用完整 pipeline state signature。
 
 ## 19. 对 DSMEngine 的建议结论
 
-近期最重要的不是复制 UE 的复杂度，而是补齐 UE 已经证明必要的三个基本前提：
+UE 已经证明必要的三个基本前提中，DSMEngine 已补齐两项：
 
-1. **单一缓存上下文**：generation、project source snapshot、disk roots 必须原子一致。
-2. **结构化错误和初始化失败**：shader cache 不能把错误静默降级成空 handle。
-3. **精确依赖图**：至少要有 include closure，不再依赖整个来源树 hash。
+1. **单一缓存上下文**：已完成；请求按 `ContentPaths` generation 使用不可变上下文。
+2. **精确依赖闭包**：已完成；记录 DXC 实际读取文件并持久化依赖清单。
+3. **结构化错误和初始化失败**：仍未完成；`GetOrThrow`、错误码映射和 pass 初始化传播需要独立改造。
 
-完成这三点后，再考虑：
+后续按需求推进：
 
 - per-shader async job
 - parameter metadata

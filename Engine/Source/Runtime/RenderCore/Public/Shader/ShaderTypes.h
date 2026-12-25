@@ -86,7 +86,7 @@ namespace DSM {
         CacheCorrupt,
         // 磁盘缓存打开、读取、写入或发布失败。预留错误码；当前实现警告后回退或禁用落盘。
         CacheIoFailed,
-        // 项目 generation 在结果发布前变化；ShaderCache 会按新 generation 重试。
+        // 保留错误码；当前单线程 ShaderCache 在请求入口重建 generation 上下文。
         StaleGeneration
     };
 

@@ -4,8 +4,6 @@
 #include "Window.h"
 #include "InstrumentorTimer.h"
 #include "InstrumentorMacro.h"
-#include "ContentPaths.h"
-#include "Shader/Detail/ShaderDiskCache.h"
 #include "Shader/ShaderCache.h"
 #include "Upscaler/UpscalerContext.h"
 
@@ -28,15 +26,7 @@ namespace DSM{
             return;
         }
 
-        ShaderCacheDetail::ShaderDiskCacheConfig diskConfig{};
-        const auto derivedRoot = ContentPaths::GetUserDerivedDataRoot();
-        if (!derivedRoot.empty()) {
-            diskConfig.engineCacheRoot = derivedRoot / "ShaderCache";
-        }
-        if (const auto& projectRoot = ContentPaths::GetProjectRoot(); !projectRoot.empty()) {
-            diskConfig.projectIntermediateRoot = projectRoot / "Intermediate";
-        }
-        m_ShaderCache = std::make_unique<ShaderCache>(*m_Internal->device, diskConfig);
+        m_ShaderCache = std::make_unique<ShaderCache>(*m_Internal->device);
 
         m_OutputExtent = {
             std::max(renderDesc.window->GetWidth(), 1u),

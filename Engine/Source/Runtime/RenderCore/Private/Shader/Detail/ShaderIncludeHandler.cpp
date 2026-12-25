@@ -2,11 +2,13 @@
 
 #include "ContentPaths.h"
 #include "Macro.h"
-#include "Utils/Utils.h"
 #include "PlatformUtils.h"
+#include "Shader/Detail/ShaderDependency.h"
+#include "Utils/Utils.h"
 
 #include <atomic>
 #include <format>
+#include <limits>
 #include <string>
 #include <system_error>
 
@@ -42,8 +44,13 @@ namespace DSM::ShaderCacheDetail {
         class ShaderIncludeHandler final : public IDxcIncludeHandler
         {
         public:
-            ShaderIncludeHandler(IDxcUtils* utils, const std::filesystem::path& mainFile)
-                : m_Utils(utils), m_MainFile(mainFile) {}
+            ShaderIncludeHandler(
+                IDxcUtils* utils,
+                std::string mainVirtualPath,
+                ShaderSourceSet* sources)
+                : m_Utils(utils),
+                  m_MainVirtualPath(std::move(mainVirtualPath)),
+                  m_Sources(sources) {}
 
             HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override
             {
@@ -73,27 +80,53 @@ namespace DSM::ShaderCacheDetail {
                 return count;
             }
 
-            HRESULT STDMETHODCALLTYPE LoadSource(LPCWSTR fileName, IDxcBlob** includeSource) override
+            HRESULT STDMETHODCALLTYPE LoadSource(
+                LPCWSTR fileName,
+                IDxcBlob** includeSource) override
             {
-                if (fileName == nullptr || includeSource == nullptr || m_Utils == nullptr) {
+                if (fileName == nullptr || includeSource == nullptr ||
+                    m_Utils == nullptr || m_Sources == nullptr) {
                     return E_POINTER;
                 }
                 *includeSource = nullptr;
 
                 const auto requested = Utility::WStringToUTF8(fileName);
-                const auto resolved = ResolveShaderInclude(requested, m_MainFile);
+                const auto resolved = ResolveShaderInclude(requested, m_MainVirtualPath);
                 if (!resolved) {
                     DSM_CORE_ERROR("Shader include 无法解析: {} ({})",
                         requested, resolved.error());
                     return E_FAIL;
                 }
 
-                RefPtr<IDxcBlobEncoding> blob{};
-                const HRESULT result = m_Utils->LoadFile(
-                    resolved->c_str(), nullptr, blob.GetAddressOf());
-                if (FAILED(result)) {
+                auto loaded = LoadShaderSourceFile(resolved->virtualPath);
+                if (!loaded) {
                     DSM_CORE_ERROR("Shader include 读取失败: {} ({})",
-                        resolved->string(),
+                        resolved->virtualPath, loaded.error());
+                    return E_FAIL;
+                }
+                if (loaded->bytes.empty() ||
+                    loaded->bytes.size() > std::numeric_limits<UINT32>::max()) {
+                    DSM_CORE_ERROR("Shader include 字节长度无效: {}",
+                        resolved->virtualPath);
+                    return E_FAIL;
+                }
+
+                auto added = m_Sources->AddFile(std::move(*loaded));
+                if (!added) {
+                    DSM_CORE_ERROR("Shader include 发生内容变化: {}",
+                        added.error());
+                    return E_FAIL;
+                }
+
+                RefPtr<IDxcBlobEncoding> blob{};
+                const HRESULT result = m_Utils->CreateBlob(
+                    (*added)->bytes.data(),
+                    static_cast<UINT32>((*added)->bytes.size()),
+                    DXC_CP_UTF8,
+                    blob.GetAddressOf());
+                if (FAILED(result)) {
+                    DSM_CORE_ERROR("创建 Shader include blob 失败: {} ({})",
+                        resolved->virtualPath,
                         Utility::FormatHResult(static_cast<int32_t>(result)));
                     return result;
                 }
@@ -104,15 +137,41 @@ namespace DSM::ShaderCacheDetail {
         private:
             std::atomic<ULONG> m_RefCount{ 1 };
             IDxcUtils* m_Utils = nullptr;
-            std::filesystem::path m_MainFile{};
+            std::string m_MainVirtualPath{};
+            ShaderSourceSet* m_Sources = nullptr;
         };
     }
 
-    std::expected<std::filesystem::path, std::string> ResolveShaderInclude(
-        std::string_view requestedPath,
-        const std::filesystem::path& mainFile)
+    bool IsAllowedShaderDependency(
+        std::string_view canonicalDependencyVirtualPath,
+        std::string_view canonicalMainVirtualPath) noexcept
     {
-        if (requestedPath.empty() || mainFile.empty()) {
+        const bool engineMain = canonicalMainVirtualPath.starts_with("/EngineShaders/");
+        const bool projectMain = canonicalMainVirtualPath.starts_with("/GameShaders/");
+        if (!engineMain && !projectMain) {
+            return false;
+        }
+        if (ContainsTraversalSegment(canonicalDependencyVirtualPath) ||
+            canonicalDependencyVirtualPath.find('\\') != std::string_view::npos ||
+            canonicalDependencyVirtualPath.find(':') != std::string_view::npos) {
+            return false;
+        }
+        const bool engineDependency =
+            canonicalDependencyVirtualPath.starts_with("/EngineShaders/");
+        const bool projectDependency =
+            canonicalDependencyVirtualPath.starts_with("/GameShaders/");
+        if (!engineDependency && !projectDependency) {
+            return false;
+        }
+        return !(engineMain && projectDependency);
+    }
+
+    std::expected<ShaderResolvedInclude, std::string>
+    ResolveShaderInclude(
+        std::string_view requestedPath,
+        std::string_view mainVirtualPath)
+    {
+        if (requestedPath.empty() || mainVirtualPath.empty()) {
             return std::unexpected("Shader include 或主文件路径为空");
         }
 
@@ -122,26 +181,18 @@ namespace DSM::ShaderCacheDetail {
                 "Shader include 包含 . 或 .. 路径段: {}", requestedPath));
         }
 
-        const auto mainVirtualPath = ContentPaths::ToVirtualPath(mainFile);
-        if (!mainVirtualPath || !mainVirtualPath->IsShaderPath()) {
-            return std::unexpected("Shader 主文件不属于引擎或项目 shader 挂载");
-        }
-
         const auto virtualPath = CanonicalizeIncludePath(requestedPath);
         if (virtualPath.empty()) {
             return std::unexpected(std::format(
                 "Shader include 必须使用 /EngineShaders/ 或 /GameShaders/: {}",
                 requestedPath));
         }
-
-        const bool engineMain = mainVirtualPath->mount ==
-            VirtualPath::s_EngineShaderMount;
-        if (engineMain && virtualPath.starts_with("/GameShaders/")) {
-            return std::unexpected(std::format(
-                "引擎 Shader 不能 include /GameShaders/: {}", requestedPath));
-        }
-        if (!virtualPath.starts_with("/EngineShaders/") &&
-            !virtualPath.starts_with("/GameShaders/")) {
+        if (!IsAllowedShaderDependency(virtualPath, mainVirtualPath)) {
+            if (mainVirtualPath.starts_with("/EngineShaders/") &&
+                virtualPath.starts_with("/GameShaders/")) {
+                return std::unexpected(std::format(
+                    "引擎 Shader 不能 include /GameShaders/: {}", requestedPath));
+            }
             return std::unexpected(std::format(
                 "Shader include 虚拟根无效: {}", virtualPath));
         }
@@ -158,14 +209,19 @@ namespace DSM::ShaderCacheDetail {
             return std::unexpected(std::format(
                 "Shader include 文件不存在: {}", virtualPath));
         }
-        return *resolved;
+        return ShaderResolvedInclude{
+            .virtualPath = virtualPath,
+            .physicalPath = *resolved
+        };
     }
 
     RefPtr<IDxcIncludeHandler> CreateShaderIncludeHandler(
         IDxcUtils* utils,
-        const std::filesystem::path& mainFile)
+        std::string_view mainVirtualPath,
+        ShaderSourceSet* sources)
     {
-        auto* raw = new ShaderIncludeHandler(utils, mainFile);
+        auto* raw = new ShaderIncludeHandler(
+            utils, std::string{mainVirtualPath}, sources);
         RefPtr<IDxcIncludeHandler> result{ raw };
         raw->Release();
         return result;

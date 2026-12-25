@@ -23,7 +23,7 @@
 ## 工程活文档
 
 - [Windows 动态链接与运行库部署](DynamicLinking.md)：DLL 边界、MSVC 导入/导出、运行库与 PDB staging、默认/Capture 依赖差异。
-- [Shader Include 约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler 行为和静态检查入口。
+- [Shader Include 与缓存约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler、实际依赖清单、磁盘缓存和静态检查入口。
 - [RenderDoc 与 Streamline 截帧冲突](RenderDocCapture.md)：D3D12 帧捕获、GLFW 上下文和 Capture 构建排查。
 - [大型外部资产与仓库大文件](RepositoryHygiene.md)：本地大型资产忽略范围、GitHub 大文件阈值和检查入口。
 

@@ -9,6 +9,12 @@
 #include <string_view>
 
 namespace DSM {
+    struct ShaderCacheSettings
+    {
+        uint32_t engineBudgetMiB = 512;
+        uint32_t projectBudgetMiB = 256;
+        uint32_t maxEntryMiB = 64;
+    };
 
     // 分层运行配置（Base -> Default 覆盖）；只向其他模块暴露类型明确的读取接口。
     class EngineConfig
@@ -26,6 +32,7 @@ namespace DSM {
         DSM_CORE_API static uint32_t GetUInt32(
             std::string_view key,
             uint32_t defaultValue);
+        DSM_CORE_API static ShaderCacheSettings GetShaderCacheSettings();
     };
 }
 

@@ -1,84 +1,30 @@
 #include "Shader/ShaderCache.h"
 
 #include "ContentPaths.h"
-#include "Macro.h"
 #include "Device.h"
+#include "EngineConfig.h"
+#include "Macro.h"
 #include "Shader/Detail/ShaderCacheKey.h"
+#include "Shader/Detail/ShaderDependency.h"
 #include "Shader/Detail/ShaderDiskCache.h"
+#include "Shader/Detail/ShaderIncludeHandler.h"
 #include "Shader/ShaderCompiler.h"
 
 #include <algorithm>
-#include <filesystem>
+#include <array>
+#include <chrono>
 #include <format>
-#include <fstream>
-#include <future>
-#include <mutex>
+#include <limits>
+#include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <thread>
 #include <unordered_map>
-#include <vector>
+#include <utility>
 
 namespace DSM {
     namespace {
-        using CompileResult = std::expected<ShaderByteCode, ShaderCompileError>;
-
-        std::optional<ShaderCacheDetail::StableHash128>
-            HashSourceTree(const std::filesystem::path& root)
-        {
-            // 当前使用来源树整体 hash 优先保证依赖正确性；相对路径和文件内容共同参与计算。
-            if (root.empty() || !std::filesystem::is_directory(root)) {
-                return std::nullopt;
-            }
-
-            std::vector<std::filesystem::path> files{};
-            std::error_code error;
-            for (auto iterator = std::filesystem::recursive_directory_iterator(root, error);
-                 iterator != std::filesystem::recursive_directory_iterator();
-                 iterator.increment(error)) {
-                if (error) {
-                    return std::nullopt;
-                }
-                if (!iterator->is_regular_file()) {
-                    continue;
-                }
-                const auto extension = iterator->path().extension();
-                if (extension == ".hlsl" || extension == ".hlsli" || extension == ".h") {
-                    files.push_back(iterator->path());
-                }
-            }
-            std::sort(files.begin(), files.end());
-
-            ShaderCacheDetail::StableHasher128 hasher{};
-            for (const auto& file : files) {
-                const auto relativePath = file.lexically_relative(root).generic_string();
-                hasher.WriteString(relativePath);
-                std::ifstream input{ file, std::ios::binary };
-                if (!input) {
-                    return std::nullopt;
-                }
-                const std::string content{
-                    std::istreambuf_iterator<char>{ input },
-                    std::istreambuf_iterator<char>{}};
-                hasher.WriteUInt64(content.size());
-                hasher.WriteBytes(content.data(), content.size());
-            }
-            return hasher.Finish();
-        }
-
-        ShaderCacheDetail::StableHash128 CombineHashes(
-            const ShaderCacheDetail::StableHash128& engineHash,
-            const ShaderCacheDetail::StableHash128* projectHash)
-        {
-            ShaderCacheDetail::StableHasher128 hasher{};
-            hasher.WriteUInt64(engineHash.low);
-            hasher.WriteUInt64(engineHash.high);
-            if (projectHash != nullptr) {
-                hasher.WriteUInt64(projectHash->low);
-                hasher.WriteUInt64(projectHash->high);
-            }
-            return hasher.Finish();
-        }
-
         std::string ErrorMessage(const ShaderCompileError& error)
         {
             return std::format(
@@ -88,441 +34,577 @@ namespace DSM {
                 error.entryPoint,
                 error.diagnostic);
         }
+
+        uint64_t MebibytesToBytes(uint32_t value)
+        {
+            return static_cast<uint64_t>(value) *
+                ShaderCacheDetail::kBytesPerMiB;
+        }
     }
 
     class ShaderCache::Impl
     {
     public:
-        Impl(IDevice& device, const ShaderCacheDetail::ShaderDiskCacheConfig& diskConfig)
+        explicit Impl(IDevice& device)
             : m_Device(&device),
+              m_OwnerThread(std::this_thread::get_id()),
               m_Options(ShaderCompiler::GetDefaultOptions()),
-              m_CompilerVersion(m_Compiler.GetVersion()),
-              m_EngineHash(HashSourceTree(ContentPaths::GetEngineShaderRoot())),
-              m_Generation(ContentPaths::GetProjectGeneration()),
-              m_DiskCache(diskConfig)
+              m_CompilerVersion(m_Compiler.GetVersion())
         {
-            if (!m_EngineHash) {
-                DSM_CORE_WARN("引擎 Shader 源树无法完整读取，引擎/项目磁盘缓存将禁用");
-            }
+            RefreshContextIfNeeded();
         }
 
-        std::expected<ShaderHandle, ShaderCompileError> Get(const ShaderCompileDesc& desc)
+        std::expected<ShaderHandle, ShaderCompileError> Get(
+            const ShaderCompileDesc& desc)
         {
-            // 等待编译或创建设备对象期间项目可能切换；遇到 stale 时按新 generation 重试。
-            while (true) {
-                auto entryResult = AcquireEntry(desc);
-                if (!entryResult) {
-                    if (entryResult.error().code == ShaderErrorCode::StaleGeneration) {
-                        continue;
-                    }
-                    return std::unexpected(entryResult.error());
-                }
-
-                const auto& entry = *entryResult;
-                // 固定锁顺序为 shaderMutex -> m_Mutex，且只串行同一 CacheEntry 的设备对象创建。
-                std::lock_guard shaderLock{ entry->shaderMutex };
-                {
-                    std::lock_guard lock{ m_Mutex };
-                    if (entry->key.projectGeneration != m_Generation) {
-                        continue;
-                    }
-                    if (entry->shader != nullptr) {
-                        return entry->shader;
-                    }
-                }
-
-                const auto& compileDesc = entry->key.compile.desc;
-                auto shader = m_Device->CreateShader(
-                    ShaderDesc{}
-                        .SetShaderType(compileDesc.type)
-                        .SetEntryName(compileDesc.enterPoint)
-                        .SetDebugName(compileDesc.enterPoint),
-                    entry->byteCode.GetByteCode(),
-                    entry->byteCode.GetByteCodeSize());
-                if (shader == nullptr) {
-                    std::lock_guard lock{ m_Mutex };
-                    if (entry->key.projectGeneration != m_Generation) {
-                        continue;
-                    }
-                    ++m_Stats.failures;
-                    return std::unexpected(ShaderCompileError{
-                        .code = ShaderErrorCode::CreateShaderFailed,
-                        .virtualPath = compileDesc.fileName,
-                        .entryPoint = compileDesc.enterPoint,
-                        .diagnostic = "IDevice::CreateShader 返回空 handle"
-                    });
-                }
-
-                std::lock_guard lock{ m_Mutex };
-                if (entry->key.projectGeneration != m_Generation) {
-                    continue;
-                }
-                entry->shader = shader;
-                ++m_Stats.shaderCreations;
-                return entry->shader;
+            AssertOwnerThread();
+            auto acquired = AcquireEntry(desc);
+            if (!acquired) {
+                return std::unexpected(acquired.error());
             }
+
+            CacheEntry& entry = *acquired->entry;
+            if (entry.shader != nullptr) {
+                return entry.shader;
+            }
+
+            const ShaderCompileDesc& compileDesc = entry.key.desc;
+            ShaderHandle shader = m_Device->CreateShader(
+                ShaderDesc{}
+                    .SetShaderType(compileDesc.type)
+                    .SetEntryName(compileDesc.enterPoint)
+                    .SetDebugName(compileDesc.enterPoint),
+                entry.byteCode.GetByteCode(),
+                entry.byteCode.GetByteCodeSize());
+            if (shader == nullptr) {
+                ++m_Stats.failures;
+                return std::unexpected(ShaderCompileError{
+                    .code = ShaderErrorCode::CreateShaderFailed,
+                    .virtualPath = compileDesc.fileName,
+                    .entryPoint = compileDesc.enterPoint,
+                    .diagnostic = "IDevice::CreateShader 返回空 handle"
+                });
+            }
+
+            entry.shader = shader;
+            ++m_Stats.shaderCreations;
+            return entry.shader;
         }
 
-        std::expected<ShaderByteCode, ShaderCompileError> GetByteCode(const ShaderCompileDesc& desc)
+        std::expected<ShaderByteCode, ShaderCompileError> GetByteCode(
+            const ShaderCompileDesc& desc)
         {
-            while(true) {
-                auto entry = AcquireEntry(desc);
-                if (!entry) {
-                    if (entry.error().code == ShaderErrorCode::StaleGeneration) {
-                        continue;
-                    }
-                    return std::unexpected(entry.error());
-                }
-
-                std::lock_guard lock{ m_Mutex };
-                if ((*entry)->key.projectGeneration != m_Generation) {
-                    continue;
-                }
-                return (*entry)->byteCode;
+            AssertOwnerThread();
+            auto acquired = AcquireEntry(desc);
+            if (!acquired) {
+                return std::unexpected(acquired.error());
             }
+            return acquired->entry->byteCode;
         }
 
-        void OnProjectChanged(uint64_t generation)
+        void InvalidateSources()
         {
-            {
-                std::lock_guard lock{ m_Mutex };
-                if (m_Generation == generation) {
-                    return;
-                }
-
-                // project 更改后清理缓存
-                m_Generation = generation;
-                m_Entries.clear();
-                m_ProjectHash.reset();
-                m_ProjectHashGeneration = generation;
+            AssertOwnerThread();
+            ++m_SourceRevision;
+            ClearMemoryCache();
+            if (m_HasContext) {
+                m_Context.sourceRevision = m_SourceRevision;
             }
-
-            // 内存条目带有 generation，磁盘路径则跟随新的引擎 DDC 和项目 Intermediate 根。
-            ShaderCacheDetail::ShaderDiskCacheConfig config{};
-            const auto derivedRoot = ContentPaths::GetUserDerivedDataRoot();
-            if (!derivedRoot.empty()) {
-                config.engineCacheRoot = derivedRoot / "ShaderCache";
-            }
-            const auto& projectRoot = ContentPaths::GetProjectRoot();
-            if (!projectRoot.empty()) {
-                config.projectIntermediateRoot = projectRoot / "Intermediate";
-            }
-            m_DiskCache.SetConfig(std::move(config));
         }
 
         ShaderCacheStats GetStats() const noexcept
         {
-            std::lock_guard lock{ m_Mutex };
+            AssertOwnerThread();
             return m_Stats;
         }
 
         void ResetStats() noexcept
         {
-            std::lock_guard lock{ m_Mutex };
+            AssertOwnerThread();
             m_Stats = {};
         }
 
     private:
-        // 缓存的 shader
         struct CacheEntry
         {
-            ShaderCacheDetail::ShaderMemoryKey key{};
+            ShaderCacheDetail::ShaderCompileKey key{};
             ShaderByteCode byteCode;
             ShaderHandle shader{};
-            uint64_t lastAccessFrame = 0;
-            // 不同 shader key 仍可并行创建；这里仅阻止同一 key 重复调用 CreateShader。
-            mutable std::mutex shaderMutex{};
 
             CacheEntry(
-                const ShaderCacheDetail::ShaderMemoryKey& memoryKey,
+                ShaderCacheDetail::ShaderCompileKey compileKey,
                 ShaderByteCode&& value)
-                : key(memoryKey), byteCode(std::move(value)) {}
+                : key(std::move(compileKey)),
+                  byteCode(std::move(value)) {}
         };
 
-        struct InFlightCompile
+        struct ShaderCacheContext
         {
-            std::promise<CompileResult> promise{};
-            std::shared_future<CompileResult> future{};
+            uint64_t projectGeneration = 0;
+            uint64_t sourceRevision = 0;
+            std::filesystem::path engineCacheRoot{};
+            std::filesystem::path projectCacheRoot{};
+            uint64_t engineBudgetBytes = 0;
+            uint64_t projectBudgetBytes = 0;
+            uint64_t maxEntryBytes = 0;
         };
 
         struct PreparedRequest
         {
-            ShaderCacheDetail::ShaderMemoryKey memoryKey{};
-            bool diskCacheable = false;
+            ShaderCompileDesc desc{};
+            ShaderCacheDetail::ShaderRootRequestKey rootKey{};
+            ShaderCacheDetail::StableHash128 rootRequestHash{};
+            ShaderCacheDetail::ShaderDiskCacheTarget diskTarget{};
+            ShaderCacheDetail::ShaderSourceSet sources{};
+            std::optional<ShaderCacheDetail::ShaderCompileKey> compileKey{};
+            std::optional<ContentPaths::ShaderOrigin> origin{};
         };
 
-        ShaderCacheDetail::StableHash128 GetDependencyHash(
-            const ShaderCompileDesc& desc,
-            bool& diskCacheable)
+        struct Acquisition
         {
-            // 引擎 shader 不依赖项目树；项目 shader 可能 include 两侧，因此合并两份来源 hash。
-            const auto origin = ShaderCacheDetail::GetShaderOrigin(desc.fileName);
-            if (!origin || !m_EngineHash) {
-                diskCacheable = false;
-                return {};
-            }
+            CacheEntry* entry = nullptr;
+            bool memoryHit = false;
+        };
 
-            if (*origin == ContentPaths::ShaderOrigin::Engine) {
-                diskCacheable = true;
-                return *m_EngineHash;
-            }
+        struct MaintenanceState
+        {
+            std::chrono::steady_clock::time_point lastRun{};
+            uint64_t storesSinceRun = 0;
+            uint64_t estimatedBytes = 0;
+            bool hasEstimate = false;
+        };
 
-            const auto projectHash = GetProjectSourceHash();
-            if (!projectHash) {
-                diskCacheable = false;
-                return {};
-            }
-            diskCacheable = true;
-            return CombineHashes(*m_EngineHash, &*projectHash);
+        void AssertOwnerThread() const noexcept
+        {
+            DSM_CORE_ASSERT(
+                m_OwnerThread == std::this_thread::get_id(),
+                "ShaderCache 只允许在创建它的主线程调用");
         }
 
-        std::optional<ShaderCacheDetail::StableHash128> GetProjectSourceHash()
+        void ClearMemoryCache()
         {
-            {
-                std::lock_guard lock{ m_Mutex };
-                if (m_ProjectHashGeneration == m_Generation && m_ProjectHash) {
-                    return m_ProjectHash;
-                }
-            }
-
-            const auto generation = ContentPaths::GetProjectGeneration();
-            // 每个 generation 只扫描一次；当前不支持同一进程内的 shader 热重载检测。
-            auto hash = HashSourceTree(ContentPaths::GetProjectShaderRoot());
-            if (!hash) {
-                return std::nullopt;
-            }
-
-            std::lock_guard lock{ m_Mutex };
-            if (m_Generation == generation) {
-                m_ProjectHash = hash;
-                m_ProjectHashGeneration = generation;
-            }
-            return hash;
+            m_Entries.clear();
+            m_ResolvedRoots.clear();
         }
 
-        void SyncProjectGeneration()
+        ShaderCacheContext BuildContext(uint64_t projectGeneration) const
         {
-            const uint64_t generation = ContentPaths::GetProjectGeneration();
-            bool changed = false;
-            {
-                std::lock_guard lock{ m_Mutex };
-                changed = m_Generation != generation;
+            const ShaderCacheSettings settings =
+                EngineConfig::GetShaderCacheSettings();
+            ShaderCacheContext context{};
+            context.projectGeneration = projectGeneration;
+            context.sourceRevision = m_SourceRevision;
+            const auto derivedRoot = ContentPaths::GetUserDerivedDataRoot();
+            if (!derivedRoot.empty()) {
+                context.engineCacheRoot = derivedRoot / "ShaderCache";
             }
-            if (changed) {
-                OnProjectChanged(generation);
+            if (const auto& projectRoot = ContentPaths::GetProjectRoot();
+                !projectRoot.empty()) {
+                context.projectCacheRoot =
+                    projectRoot / "Intermediate" / "ShaderCache";
+            }
+            context.engineBudgetBytes = std::max(
+                MebibytesToBytes(settings.engineBudgetMiB),
+                ShaderCacheDetail::kBytesPerMiB);
+            context.projectBudgetBytes = std::max(
+                MebibytesToBytes(settings.projectBudgetMiB),
+                ShaderCacheDetail::kBytesPerMiB);
+            context.maxEntryBytes = std::max(
+                MebibytesToBytes(settings.maxEntryMiB),
+                ShaderCacheDetail::kBytesPerMiB);
+            return context;
+        }
+
+        void RefreshContextIfNeeded()
+        {
+            const uint64_t projectGeneration =
+                ContentPaths::GetProjectGeneration();
+            if (m_HasContext &&
+                m_Context.projectGeneration == projectGeneration &&
+                m_Context.sourceRevision == m_SourceRevision) {
+                return;
+            }
+            ClearMemoryCache();
+            if (!m_HasContext ||
+                m_Context.projectGeneration != projectGeneration) {
+                m_Maintenance = {};
+            }
+            m_Context = BuildContext(projectGeneration);
+            m_HasContext = true;
+        }
+
+        ShaderCacheDetail::ShaderDiskCacheTarget ResolveDiskTarget(
+            ContentPaths::ShaderOrigin origin) const
+        {
+            ShaderCacheDetail::ShaderDiskCacheTarget target{};
+            if (origin == ContentPaths::ShaderOrigin::Engine) {
+                target.cacheRoot = m_Context.engineCacheRoot;
+                target.budgetBytes = m_Context.engineBudgetBytes;
+            }
+            else {
+                target.cacheRoot = m_Context.projectCacheRoot;
+                target.budgetBytes = m_Context.projectBudgetBytes;
+            }
+            target.maxEntryBytes = std::min(
+                m_Context.maxEntryBytes, target.budgetBytes);
+            return target;
+        }
+
+        static size_t OriginIndex(ContentPaths::ShaderOrigin origin) noexcept
+        {
+            return origin == ContentPaths::ShaderOrigin::Engine ? 0 : 1;
+        }
+
+        void MaybeRunMaintenance(
+            const PreparedRequest& request,
+            bool force = false)
+        {
+            if (!request.origin || !request.diskTarget.IsValid()) {
+                return;
+            }
+            const size_t index = OriginIndex(*request.origin);
+            MaintenanceState& state = m_Maintenance[index];
+            const auto now = std::chrono::steady_clock::now();
+            constexpr auto kPeriod = std::chrono::minutes(10);
+            constexpr uint64_t kStoreThreshold = 64;
+            if (!force &&
+                state.lastRun.time_since_epoch().count() != 0 &&
+                state.storesSinceRun < kStoreThreshold &&
+                now - state.lastRun < kPeriod) {
+                return;
+            }
+            state.estimatedBytes =
+                m_DiskCache.Maintain(request.diskTarget);
+            state.hasEstimate = true;
+            state.lastRun = now;
+            state.storesSinceRun = 0;
+        }
+
+        void NotifyDiskWrite(
+            const PreparedRequest& request,
+            uint64_t writtenBytes)
+        {
+            if (!request.origin || !request.diskTarget.IsValid()) {
+                return;
+            }
+            MaintenanceState& state =
+                m_Maintenance[OriginIndex(*request.origin)];
+            state.estimatedBytes =
+                state.estimatedBytes >
+                    std::numeric_limits<uint64_t>::max() - writtenBytes
+                ? std::numeric_limits<uint64_t>::max()
+                : state.estimatedBytes + writtenBytes;
+            state.hasEstimate = true;
+            ++state.storesSinceRun;
+            const uint64_t highWatermark =
+                (request.diskTarget.budgetBytes / 100) * 90 +
+                ((request.diskTarget.budgetBytes % 100) * 90) / 100;
+            if (state.estimatedBytes > highWatermark) {
+                MaybeRunMaintenance(request, true);
+            }
+            else {
+                MaybeRunMaintenance(request);
             }
         }
 
         std::expected<PreparedRequest, ShaderCompileError>
         PrepareRequest(const ShaderCompileDesc& desc)
         {
-            SyncProjectGeneration();
-
-            auto keyResult = ShaderCacheDetail::BuildShaderCompileKey(
-                desc, m_Options, m_CompilerVersion, {});
-            if (!keyResult) {
-                return std::unexpected(keyResult.error());
+            auto canonicalDesc =
+                ShaderCacheDetail::CanonicalizeShaderCompileDesc(desc);
+            if (!canonicalDesc) {
+                return std::unexpected(canonicalDesc.error());
             }
 
-            bool diskCacheable = false;
-            keyResult->dependencyHash = GetDependencyHash(keyResult->desc, diskCacheable);
-            if (m_DiskCache.ResolvePath(*keyResult).empty()) {
-                diskCacheable = false;
+            auto mainFile =
+                ShaderCacheDetail::LoadShaderSourceFile(canonicalDesc->fileName);
+            if (!mainFile) {
+                return std::unexpected(ShaderCompileError{
+                    .code = ShaderErrorCode::SourceNotFound,
+                    .virtualPath = canonicalDesc->fileName,
+                    .entryPoint = canonicalDesc->enterPoint,
+                    .diagnostic = mainFile.error()
+                });
             }
+            const ShaderCacheDetail::StableHash128 mainHash =
+                mainFile->contentHash;
 
-            ShaderCacheDetail::ShaderMemoryKey memoryKey{};
-            {
-                std::lock_guard lock{ m_Mutex };
-                memoryKey.projectGeneration = m_Generation;
+            PreparedRequest request{};
+            request.desc = *canonicalDesc;
+            auto added = request.sources.AddFile(std::move(*mainFile));
+            if (!added) {
+                return std::unexpected(ShaderCompileError{
+                    .code = ShaderErrorCode::SourceNotFound,
+                    .virtualPath = canonicalDesc->fileName,
+                    .entryPoint = canonicalDesc->enterPoint,
+                    .diagnostic = added.error()
+                });
             }
-            memoryKey.compile = std::move(*keyResult);
-            return PreparedRequest{
-                .memoryKey = std::move(memoryKey),
-                .diskCacheable = diskCacheable
-            };
+            request.rootKey =
+                ShaderCacheDetail::BuildShaderRootRequestKey(
+                    request.desc,
+                    m_Options,
+                    m_CompilerVersion,
+                    mainHash);
+            request.rootRequestHash =
+                ShaderCacheDetail::ComputeShaderRootRequestKeyHash(
+                    request.rootKey);
+            request.origin =
+                ShaderCacheDetail::GetShaderOrigin(request.desc.fileName);
+            if (request.origin) {
+                request.diskTarget = ResolveDiskTarget(*request.origin);
+            }
+            return request;
         }
 
-        std::shared_ptr<CacheEntry> PublishEntry(
-            const ShaderCacheDetail::ShaderMemoryKey& memoryKey,
-            const ShaderByteCode& byteCode)
+        bool ValidateAndUseManifest(PreparedRequest& request)
         {
-            // 调用方必须持有 m_Mutex，保证条目表查询与发布处于同一临界区。
-            auto entry = std::make_shared<CacheEntry>(memoryKey, ShaderByteCode{ byteCode });
-            m_Entries[memoryKey] = entry;
-            return entry;
+            if (!request.diskTarget.IsValid()) {
+                return false;
+            }
+
+            if (const auto mapped = m_ResolvedRoots.find(request.rootKey);
+                mapped != m_ResolvedRoots.end()) {
+                request.compileKey = mapped->second;
+                return true;
+            }
+
+            auto loaded = m_DiskCache.LoadManifest(
+                request.diskTarget, request.rootRequestHash);
+            if (!loaded) {
+                DSM_CORE_WARN("Shader 依赖清单读取失败 {}: {}",
+                    loaded.error().path.string(),
+                    loaded.error().message);
+                return false;
+            }
+            if (!*loaded) {
+                return false;
+            }
+
+            const ShaderCacheDetail::ShaderDependencyManifest& manifest =
+                **loaded;
+            if (manifest.formatVersion !=
+                    ShaderCacheDetail::kShaderCacheFormatVersion ||
+                manifest.rootRequestHash != request.rootRequestHash ||
+                manifest.dependencies.empty()) {
+                return false;
+            }
+
+            bool mainFound = false;
+            for (const auto& dependency : manifest.dependencies) {
+                if (!ShaderCacheDetail::IsAllowedShaderDependency(
+                        dependency.virtualPath, request.desc.fileName)) {
+                    DSM_CORE_WARN(
+                        "Shader 依赖清单包含非法路径 {}: {}",
+                        request.desc.fileName,
+                        dependency.virtualPath);
+                    return false;
+                }
+                if (dependency.virtualPath == request.desc.fileName) {
+                    mainFound = true;
+                    const auto* main =
+                        request.sources.Find(dependency.virtualPath);
+                    if (main == nullptr ||
+                        dependency.byteSize != main->bytes.size() ||
+                        dependency.contentHash != main->contentHash) {
+                        return false;
+                    }
+                    continue;
+                }
+
+                auto file = ShaderCacheDetail::LoadShaderSourceFile(
+                    dependency.virtualPath);
+                if (!file ||
+                    dependency.byteSize != file->bytes.size() ||
+                    dependency.contentHash != file->contentHash) {
+                    return false;
+                }
+            }
+            if (!mainFound) {
+                return false;
+            }
+
+            const ShaderCacheDetail::StableHash128 dependencyHash =
+                ShaderCacheDetail::ComputeDependencyHash(
+                    manifest.dependencies);
+            auto compileKey = ShaderCacheDetail::BuildShaderCompileKey(
+                request.desc,
+                m_Options,
+                m_CompilerVersion,
+                dependencyHash);
+            if (!compileKey) {
+                return false;
+            }
+            if (ShaderCacheDetail::ComputeShaderCompileKeyHash(*compileKey) !=
+                manifest.compileKeyHash) {
+                return false;
+            }
+
+            m_ResolvedRoots.insert_or_assign(request.rootKey, *compileKey);
+            request.compileKey = std::move(*compileKey);
+            return true;
         }
 
-        std::expected<std::shared_ptr<CacheEntry>, ShaderCompileError>
-        AcquireEntry(const ShaderCompileDesc& desc)
+        CacheEntry* FindOrPublishEntry(
+            ShaderCacheDetail::ShaderCompileKey compileKey,
+            ShaderByteCode&& byteCode)
         {
+            auto iterator = m_Entries.find(compileKey);
+            if (iterator != m_Entries.end()) {
+                return iterator->second.get();
+            }
+            auto entry = std::make_unique<CacheEntry>(
+                compileKey, std::move(byteCode));
+            CacheEntry* pointer = entry.get();
+            m_Entries.emplace(std::move(compileKey), std::move(entry));
+            return pointer;
+        }
+
+        std::expected<Acquisition, ShaderCompileError> AcquireEntry(
+            const ShaderCompileDesc& desc)
+        {
+            RefreshContextIfNeeded();
             auto prepared = PrepareRequest(desc);
             if (!prepared) {
-                std::lock_guard lock{ m_Mutex };
                 ++m_Stats.failures;
                 return std::unexpected(prepared.error());
             }
+            PreparedRequest& request = *prepared;
+            MaybeRunMaintenance(request);
+            ValidateAndUseManifest(request);
 
-            std::shared_ptr<InFlightCompile> inFlight{};
-            std::shared_future<CompileResult> pending{};
-            bool leader = false;
-            // 短锁只维护内存表和 in-flight 状态，磁盘读取与 DXC 编译都在锁外执行。
-            {
-                std::lock_guard lock{ m_Mutex };
-                // 有缓存则直接返回
-                if (auto iterator = m_Entries.find(prepared->memoryKey);
+            if (request.compileKey) {
+                if (auto iterator = m_Entries.find(*request.compileKey);
                     iterator != m_Entries.end()) {
                     ++m_Stats.memoryHits;
-                    return iterator->second;
-                }
-
-                if (auto iterator = m_InFlight.find(prepared->memoryKey);
-                    iterator != m_InFlight.end()) {
-                    pending = iterator->second->future;
-                }
-                else {
-                    inFlight = std::make_shared<InFlightCompile>();
-                    inFlight->future = inFlight->promise.get_future().share();
-                    m_InFlight[prepared->memoryKey] = inFlight;
-                    leader = true;
-                }
-            }
-
-            // follower 线程等待共享 future 并将结果返回
-            if (!leader) {
-                auto result = pending.get();
-                if (!result) {
-                    return std::unexpected(result.error());
-                }
-
-                std::lock_guard lock{ m_Mutex };
-                if (auto iterator = m_Entries.find(prepared->memoryKey);
-                    iterator == m_Entries.end()) {
-                    // 将编译好的 shader 插入条目表中
-                    if (prepared->memoryKey.projectGeneration != m_Generation) {
-                        return std::unexpected(ShaderCompileError{
-                            .code = ShaderErrorCode::StaleGeneration,
-                            .virtualPath = desc.fileName,
-                            .entryPoint = desc.enterPoint,
-                            .diagnostic = "项目 generation 已变化"
-                        });
-                    }
-                    ++m_Stats.memoryHits;
-                    return PublishEntry(prepared->memoryKey, *result);
-                }
-                else{
-                    // 其他线程已经插入到条目表中，直接返回
-                    ++m_Stats.memoryHits;
-                    return iterator->second;
-                }
-            }
-
-            // leader 线程负责编译 shader 按“磁盘 -> DXC -> 磁盘发布”的顺序生成唯一结果
-            std::optional<ShaderByteCode> byteCode{};
-            std::optional<ShaderCompileError> compileError{};
-            // 若磁盘中已经有编译好的 shader 则优先读取以省去编译的时间
-            if (prepared->diskCacheable) {
-                auto diskResult = m_DiskCache.Load(prepared->memoryKey.compile);
-                if (!diskResult) {
-                    DSM_CORE_WARN("Shader 磁盘缓存读取失败 {}: {}",
-                        diskResult.error().path.string(), diskResult.error().message);
-                }
-                else if (*diskResult) {
-                    byteCode.emplace(std::move(**diskResult));
-                    std::lock_guard lock{ m_Mutex };
-                    ++m_Stats.diskHits;
-                }
-            }
-
-            // 没有从磁盘成功获取 shader 则执行 shader 的编译
-            if (!byteCode) {
-                {
-                    std::lock_guard lock{ m_Mutex };
-                    ++m_Stats.compilations;
-                }
-                auto compiled = m_Compiler.Compile(prepared->memoryKey.compile.desc, m_Options);
-                if (!compiled) {
-                    compileError = std::move(compiled.error());
-                }
-                else {
-                    if (prepared->diskCacheable) {
-                        auto storeResult = m_DiskCache.Store(
-                            prepared->memoryKey.compile,
-                            std::span<const uint8_t>{
-                                static_cast<const uint8_t*>(compiled->GetByteCode()),
-                                static_cast<size_t>(compiled->GetByteCodeSize())});
-                        if (!storeResult) {
-                            DSM_CORE_WARN("Shader 磁盘缓存写入失败 {}: {}",
-                                storeResult.error().path.string(), storeResult.error().message);
-                        }
-                    }
-                    byteCode.emplace(std::move(*compiled));
-                }
-            }
-
-            std::shared_ptr<CacheEntry> published{};
-            {
-                // generation 校验与 future 唤醒放在同一锁内，避免旧项目结果在切换后发布。
-                std::lock_guard lock{ m_Mutex };
-                if (prepared->memoryKey.projectGeneration != m_Generation) {
-                    byteCode.reset();
-                    compileError = ShaderCompileError{
-                        .code = ShaderErrorCode::StaleGeneration,
-                        .virtualPath = prepared->memoryKey.compile.desc.fileName,
-                        .entryPoint = prepared->memoryKey.compile.desc.enterPoint,
-                        .diagnostic = "Shader 编译完成时项目 generation 已变化"
+                    return Acquisition{
+                        .entry = iterator->second.get(),
+                        .memoryHit = true
                     };
                 }
-                if (byteCode) {
-                    published = PublishEntry(prepared->memoryKey, *byteCode);
-                }
-                else if (compileError->code != ShaderErrorCode::StaleGeneration) {
-                    ++m_Stats.failures;
-                }
-                if (auto iterator = m_InFlight.find(prepared->memoryKey);
-                    iterator != m_InFlight.end() && iterator->second == inFlight) {
-                    m_InFlight.erase(iterator);
-                }
-                if (byteCode) {
-                    inFlight->promise.set_value(CompileResult{ *byteCode });
-                }
-                else {
-                    inFlight->promise.set_value(std::unexpected(*compileError));
+
+                if (request.diskTarget.IsValid()) {
+                    auto diskResult = m_DiskCache.LoadArtifact(
+                        request.diskTarget, *request.compileKey);
+                    if (!diskResult) {
+                        DSM_CORE_WARN("Shader 磁盘缓存读取失败 {}: {}",
+                            diskResult.error().path.string(),
+                            diskResult.error().message);
+                    }
+                    else if (*diskResult) {
+                        ++m_Stats.diskHits;
+                        CacheEntry* entry = FindOrPublishEntry(
+                            *request.compileKey,
+                            std::move(**diskResult));
+                        return Acquisition{
+                            .entry = entry,
+                            .memoryHit = false
+                        };
+                    }
                 }
             }
 
-            if (compileError) {
-                return std::unexpected(*compileError);
+            ++m_Stats.compilations;
+            auto compiled = m_Compiler.CompileTracked(
+                request.desc,
+                m_Options,
+                request.desc.fileName,
+                request.sources);
+            if (!compiled) {
+                ++m_Stats.failures;
+                return std::unexpected(compiled.error());
             }
-            return published;
+
+            const ShaderCacheDetail::ShaderDependencyList dependencies =
+                std::move(compiled->dependencies);
+            const ShaderCacheDetail::StableHash128 dependencyHash =
+                ShaderCacheDetail::ComputeDependencyHash(dependencies);
+            auto compileKey = ShaderCacheDetail::BuildShaderCompileKey(
+                request.desc,
+                m_Options,
+                m_CompilerVersion,
+                dependencyHash);
+            if (!compileKey) {
+                ++m_Stats.failures;
+                return std::unexpected(compileKey.error());
+            }
+
+            if (request.diskTarget.IsValid()) {
+                const auto byteCodeView = std::span<const uint8_t>{
+                    static_cast<const uint8_t*>(
+                        compiled->byteCode.GetByteCode()),
+                    static_cast<size_t>(
+                        compiled->byteCode.GetByteCodeSize())
+                };
+                auto stored = m_DiskCache.StoreArtifact(
+                    request.diskTarget, *compileKey, byteCodeView);
+                if (!stored) {
+                    DSM_CORE_WARN("Shader 产物写入失败 {}: {}",
+                        stored.error().path.string(),
+                        stored.error().message);
+                }
+                else {
+                    ShaderCacheDetail::ShaderDependencyManifest manifest{
+                        .formatVersion =
+                            ShaderCacheDetail::kShaderCacheFormatVersion,
+                        .rootRequestHash = request.rootRequestHash,
+                        .compileKeyHash =
+                            ShaderCacheDetail::ComputeShaderCompileKeyHash(
+                                *compileKey),
+                        .dependencies = dependencies
+                    };
+                    auto manifestStored = m_DiskCache.StoreManifest(
+                        request.diskTarget, manifest);
+                    if (!manifestStored) {
+                        DSM_CORE_WARN("Shader 依赖清单写入失败 {}: {}",
+                            manifestStored.error().path.string(),
+                            manifestStored.error().message);
+                    }
+                    uint64_t manifestBytes = 80;
+                    for (const auto& dependency : dependencies) {
+                        manifestBytes += 28 + dependency.virtualPath.size();
+                    }
+                    NotifyDiskWrite(
+                        request,
+                        static_cast<uint64_t>(byteCodeView.size()) + 56 +
+                            (manifestStored ? manifestBytes : 0));
+                }
+            }
+
+            m_ResolvedRoots.insert_or_assign(request.rootKey, *compileKey);
+            CacheEntry* entry = FindOrPublishEntry(
+                *compileKey, std::move(compiled->byteCode));
+            return Acquisition{
+                .entry = entry,
+                .memoryHit = false
+            };
         }
 
         IDevice* const m_Device = nullptr;
+        const std::thread::id m_OwnerThread{};
         ShaderCompiler m_Compiler{};
         const ShaderCompilerOptions m_Options{};
         const std::string m_CompilerVersion{};
-        std::optional<ShaderCacheDetail::StableHash128> m_EngineHash{};
-        std::optional<ShaderCacheDetail::StableHash128> m_ProjectHash{};
-        uint64_t m_ProjectHashGeneration = 0;
-        uint64_t m_Generation = 0;
-        ShaderCacheDetail::ShaderDiskCache m_DiskCache;
+        ShaderCacheDetail::ShaderDiskCache m_DiskCache{};
 
-        // 保护 m_Entries、m_InFlight、m_Stats 和项目 generation/hash 对应的内存状态。
-        mutable std::mutex m_Mutex{};
+        ShaderCacheContext m_Context{};
+        bool m_HasContext = false;
+        uint64_t m_SourceRevision = 0;
+        std::array<MaintenanceState, 2> m_Maintenance{};
+
         std::unordered_map<
-            ShaderCacheDetail::ShaderMemoryKey,
-            std::shared_ptr<CacheEntry>,
-            ShaderCacheDetail::ShaderMemoryKeyHash> m_Entries{};
+            ShaderCacheDetail::ShaderCompileKey,
+            std::unique_ptr<CacheEntry>,
+            ShaderCacheDetail::ShaderCompileKeyHash> m_Entries{};
         std::unordered_map<
-            ShaderCacheDetail::ShaderMemoryKey,
-            std::shared_ptr<InFlightCompile>,
-            ShaderCacheDetail::ShaderMemoryKeyHash> m_InFlight{};
+            ShaderCacheDetail::ShaderRootRequestKey,
+            ShaderCacheDetail::ShaderCompileKey,
+            ShaderCacheDetail::ShaderRootRequestKeyHash> m_ResolvedRoots{};
         ShaderCacheStats m_Stats{};
     };
 
-    ShaderCache::ShaderCache(
-        IDevice& device,
-        const ShaderCacheDetail::ShaderDiskCacheConfig& diskConfig)
-        : m_Impl(std::make_shared<Impl>(device, diskConfig)) {}
+    ShaderCache::ShaderCache(IDevice& device)
+        : m_Impl(std::make_unique<Impl>(device)) {}
 
     ShaderCache::~ShaderCache() = default;
 
@@ -548,9 +630,9 @@ namespace DSM {
         return m_Impl->GetByteCode(desc);
     }
 
-    void ShaderCache::OnProjectChanged(uint64_t generation)
+    void ShaderCache::InvalidateSources()
     {
-        m_Impl->OnProjectChanged(generation);
+        m_Impl->InvalidateSources();
     }
 
     ShaderCacheStats ShaderCache::GetStats() const noexcept

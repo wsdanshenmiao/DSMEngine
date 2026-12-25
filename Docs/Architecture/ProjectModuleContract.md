@@ -41,7 +41,7 @@ Runtime Host 只读取公共身份和 `runtime`；EditorHost 额外读取 `edito
 
 ### `<Project>.runtime.json`
 
-由 CMake 构建目标或未来打包器生成，包含 `projectId`、目标平台/架构、Engine 兼容信息、模块逻辑 ID、
+由 CMake 构建目标生成，包含 `projectId`、目标平台/架构、Engine 兼容信息、模块逻辑 ID、
 相对 DLL 路径、模块 ABI 和构建 ID。不得包含项目设置、绝对路径或依赖当前工作目录的推断。
 当前所有构建目标都通过 `Engine/Tools/GenerateRuntimeManifest.ps1` 更新该文件；多个模块目标合并进同一份
 `<Project>.runtime.json`，模块路径相对 manifest 所在目录。
