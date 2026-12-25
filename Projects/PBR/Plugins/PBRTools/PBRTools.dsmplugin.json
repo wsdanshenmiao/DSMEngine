@@ -10,7 +10,7 @@
   "loadPhase": "editor",
   "engineApi": 1,
   "editorApi": 1,
-  "pluginAbi": 1,
+  "pluginAbi": 2,
   "requires": [],
   "provides": [],
   "capabilities": ["pbr.tools.panel"]

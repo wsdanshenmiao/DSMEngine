@@ -10,7 +10,6 @@ add_subdirectory(Source/Runtime/Scene)
 add_subdirectory(Source/Runtime/Render)
 add_subdirectory(Source/Runtime/Project)
 add_subdirectory(Source/Runtime/EngineRuntime)
-add_subdirectory(Source/Runtime/Facade)
 add_subdirectory(Source/Runtime/Launch)
 
 if(DSM_BUILD_EDITOR)

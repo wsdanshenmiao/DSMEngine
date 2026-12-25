@@ -6,7 +6,7 @@
 
 关联文档：
 
-- [UE 5.7.4 RenderGraph 实现分析](../Knowledge/UE57RenderGraphImplementationAnalysis.md)
+- [UE 5.7.4 RenderGraph 实现分析](../Knowledge/UE/UE57RenderGraphImplementationAnalysis.md)
 - [RenderGraph 性能与规范审查](../Reviews/2026-12-03-RenderGraphPerformanceAndComplianceReview.md)
 - [RenderGraph 标准结构与功能符合度审查](../Reviews/2026-12-06-RenderGraphStandardComplianceReview.md)
 - [RenderGraph V2 实施计划](../ExecPlans/Active/2026-11-13-RenderGraph.md)
@@ -816,55 +816,14 @@ graph.GetCulledPassNames()
 graph.GetLastCrossQueueWaitCount()
 ```
 
-## 16. 测试
+## 16. 验证
 
-编译/无 GPU 测试：
-
-```powershell
-cmake --build build/cmake/engine --config Debug --target RenderGraphCompilerTests
-.\build\verification\render-graph\Debug\RenderGraphCompilerTests.exe
-```
-
-覆盖：
-
-- 死 Pass 剔除。
-- RAW 依赖。
-- 覆盖写剔除。
-- Render Target 自动写。
-- `load=true` 保留生产者。
-- Imported Buffer 根。
-- 多只读状态合并。
-- Extraction/FinalOutput 根。
-- Builder 无资源 `NeverCull` 声明。
-- Builder `MarkExternalOutput` 剔除根。
-
-GPU 测试：
+RenderGraph、TAA 与真实管线改动通过项目构建、Host 验证和运行 smoke 检查：
 
 ```powershell
-cmake --build build/cmake/engine --config Debug --target RenderGraphTests
-.\build\verification\render-graph\Debug\RenderGraphTests.exe
-```
-
-覆盖：
-
-- 物理资源分配。
-- Framebuffer。
-- Barrier。
-- 图输出读回。
-- Graphics/Compute 跨队列等待。
-- Transient Buffer 池命中。
-- Debug Layer 零错误。
-
-TAA：
-
-```powershell
-cmake --build build/cmake/engine --config Debug --target TemporalAATests
-.\build\verification\temporal-aa\Debug\TemporalAATests.exe
-```
-
-真实管线：
-
-```powershell
+cmake --preset pbr
+cmake --build --preset pbr-debug
+.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj
 .\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 25 --debug-layer
 .\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --deferred --smoke-frames 25 --debug-layer
 .\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 300
@@ -928,4 +887,3 @@ cmake --build build/cmake/engine --config Debug --target TemporalAATests
 11. `RGResourcePool.h` / `RGResourcePoolTraits.h`
 12. `RenderPipelineBase.h`
 13. `ForwardRenderPipeline.h` / `DeferredRenderPipeline.h`
-14. `Engine/Tests/Unit/RenderGraph/`

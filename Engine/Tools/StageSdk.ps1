@@ -38,23 +38,42 @@ foreach ($path in @($dsmIncludeRoot, $schemaRoot, $sampleRoot, $importRoot)) {
 }
 
 $includeFiles = @(
-    "Engine/DSMEngineRuntimeApi.h",
-    "ProjectModuleApi/DSMProjectModuleApi.h",
-    "PluginApi/DSMPluginApi.h",
-    "Runtime/ProjectRuntimeApi.h"
+    "DSM/Engine/ModuleExport.h",
+    "DSM/Engine/DSMEngineRuntimeApi.h",
+    "DSM/ProjectModuleApi/DSMProjectModuleApi.h",
+    "DSM/PluginApi/DSMPluginApi.h"
 )
 foreach ($relativeFile in $includeFiles) {
-    $source = Join-Path $repoRoot "Engine/Source/Public/DSM/$relativeFile"
+    $source = Join-Path $repoRoot "Engine/Source/Contracts/$relativeFile"
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
         throw "SDK 公共头不存在: $source"
     }
-    $destination = Join-Path $dsmIncludeRoot $relativeFile
+    $destination = Join-Path $includeRoot $relativeFile
     $destinationDirectory = Split-Path -Parent $destination
     New-Item -ItemType Directory -Force -Path $destinationDirectory | Out-Null
     Copy-Item -LiteralPath $source -Destination $destination -Force
 }
 
-$schemaSourceRoot = Join-Path $repoRoot "Engine/Source/Public/DSM/Schema"
+$moduleHeaderGroups = @(
+    @{ Source = "Engine/Source/Runtime/Math/Public"; Destination = "Runtime/Math" },
+    @{ Source = "Engine/Source/Runtime/Core/Public"; Destination = "Runtime/Core" },
+    @{ Source = "Engine/Source/Runtime/Scene/Public"; Destination = "Runtime/Scene" },
+    @{ Source = "Engine/Source/Runtime/EngineRuntime/Public"; Destination = "Runtime/EngineRuntime" }
+)
+foreach ($group in $moduleHeaderGroups) {
+    $sourceRoot = Join-Path $repoRoot $group.Source
+    $destinationRoot = Join-Path $includeRoot $group.Destination
+    foreach ($header in @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -File |
+            Sort-Object FullName)) {
+        $relative = [System.IO.Path]::GetRelativePath($sourceRoot, $header.FullName)
+        $destination = Join-Path $destinationRoot $relative
+        $destinationDirectory = Split-Path -Parent $destination
+        New-Item -ItemType Directory -Force -Path $destinationDirectory | Out-Null
+        Copy-Item -LiteralPath $header.FullName -Destination $destination -Force
+    }
+}
+
+$schemaSourceRoot = Join-Path $repoRoot "Engine/Source/Contracts/DSM/Schema"
 foreach ($schemaFile in @(Get-ChildItem -LiteralPath $schemaSourceRoot -Filter "*.schema.json" -File |
         Sort-Object Name)) {
     Copy-Item -LiteralPath $schemaFile.FullName -Destination $schemaRoot -Force

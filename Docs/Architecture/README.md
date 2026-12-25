@@ -15,7 +15,7 @@
 - `Engine/Source/Runtime/Render/`：Renderer、具体管线、Pass 和 Upscaler。
 - `Engine/Source/Runtime/Project/`：项目描述、场景序列化和项目加载。
 - `Engine/Source/Runtime/EngineRuntime/`：引擎生命周期、插件管理和运行时编排。
-- `Engine/Source/Runtime/Facade/`：`DSMEngineRuntime.dll` 公共 Facade。
+- `Engine/Source/Runtime/EngineRuntime/`：Runtime 生命周期、项目/插件编排，以及 `DSMEngineRuntime.dll` 公共 Facade target 的 CMake 定义。
 - `Engine/Source/Runtime/Math/`：数学基础类型和空间查询。
 - `Engine/Source/Editor/`：编辑器基础设施、面板和工具服务。
 - `Engine/Source/Editor/ImGui/`：共享 ImGui/ImGuizmo 与 D3D12 overlay。

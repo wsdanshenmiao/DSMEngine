@@ -4,8 +4,11 @@ add_executable(DSMEngineHost
 target_compile_features(DSMEngineHost PRIVATE cxx_std_23)
 target_compile_options(DSMEngineHost PRIVATE /utf-8)
 target_include_directories(DSMEngineHost PRIVATE
-    "${CMAKE_SOURCE_DIR}/Engine/Source/Public")
-target_link_libraries(DSMEngineHost PRIVATE DSMEngineRuntime)
+    "${CMAKE_CURRENT_SOURCE_DIR}/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/RenderCore/Public")
+target_link_libraries(DSMEngineHost PRIVATE
+    DSMEngineProjectSdk
+    EngineJson)
 set_target_properties(DSMEngineHost PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${DSM_ENGINE_BINARIES_DIR}"
     PDB_OUTPUT_DIRECTORY "${DSM_ENGINE_BINARIES_DIR}")

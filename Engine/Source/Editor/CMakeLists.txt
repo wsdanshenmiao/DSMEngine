@@ -7,8 +7,22 @@ target_compile_features(DSMEditor PRIVATE cxx_std_23)
 target_compile_options(DSMEditor PRIVATE /utf-8)
 target_compile_definitions(DSMEditor PRIVATE DSMEDITOR_EXPORTS)
 target_include_directories(DSMEditor PUBLIC
-    "${CMAKE_SOURCE_DIR}/Engine/Source"
-    "${CMAKE_SOURCE_DIR}/Engine")
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Public"
+    PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/Private"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Private/Editor"
+    "${CMAKE_SOURCE_DIR}/Engine"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Math/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Core/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Platform/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Graphics/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/RenderCore/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Assets/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Scene/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Render/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Project/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public")
 target_link_libraries(DSMEditor PUBLIC
     DSMEngineRuntime
     DSMImGui

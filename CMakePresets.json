@@ -21,6 +21,13 @@
       }
     },
     {
+      "name": "project",
+      "inherits": "base",
+      "cacheVariables": {
+        "DSM_BUILD_PROJECTS": "ON"
+      }
+    },
+    {
       "name": "pbr",
       "inherits": "base",
       "cacheVariables": {
@@ -32,20 +39,6 @@
       "inherits": "pbr",
       "cacheVariables": {
         "DSM_ENABLE_STREAMLINE": "OFF"
-      }
-    },
-    {
-      "name": "raytracing",
-      "inherits": "base",
-      "cacheVariables": {
-        "DSM_PROJECT_FILE": "${sourceDir}/Projects/RayTracing/RayTracing.dsmproj"
-      }
-    },
-    {
-      "name": "gaussiansplatting",
-      "inherits": "base",
-      "cacheVariables": {
-        "DSM_PROJECT_FILE": "${sourceDir}/Projects/GaussianSplatting/GaussianSplatting.dsmproj"
       }
     }
   ],
@@ -69,56 +62,42 @@
       "configurePreset": "pbr",
       "configuration": "Debug",
       "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+      "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "pbr-release",
       "configurePreset": "pbr",
       "configuration": "Release",
       "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+      "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "pbr-capture-debug",
       "configurePreset": "pbr-capture",
       "configuration": "Debug",
       "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+      "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "pbr-capture-release",
       "configurePreset": "pbr-capture",
       "configuration": "Release",
       "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "PBRModule", "PBRTools"]
+      "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
-      "name": "raytracing-debug",
-      "configurePreset": "raytracing",
+      "name": "project-debug",
+      "configurePreset": "project",
       "configuration": "Debug",
       "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "RayTracingModule"]
+      "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
-      "name": "raytracing-release",
-      "configurePreset": "raytracing",
+      "name": "project-release",
+      "configurePreset": "project",
       "configuration": "Release",
       "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "RayTracingModule"]
-    },
-    {
-      "name": "gaussiansplatting-debug",
-      "configurePreset": "gaussiansplatting",
-      "configuration": "Debug",
-      "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "GaussianSplattingModule"]
-    },
-    {
-      "name": "gaussiansplatting-release",
-      "configurePreset": "gaussiansplatting",
-      "configuration": "Release",
-      "jobs": 8,
-      "targets": ["DSMEngineHost", "DSMEditorHost", "GaussianSplattingModule"]
+      "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     }
   ]
 }

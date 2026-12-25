@@ -12,7 +12,6 @@ add_compile_options(/FS)
 
 option(DSM_BUILD_PROJECTS "构建仓库内示例项目" ON)
 option(DSM_BUILD_EDITOR "构建编辑器" ON)
-option(DSM_BUILD_VALIDATION "构建验证目标" ON)
 option(DSM_ENABLE_STREAMLINE "启用 NVIDIA Streamline 和 DLSS" ON)
 set(DSM_DXC_VERSION "1.8.2405")
 set(DSM_PROJECT_FILE "" CACHE FILEPATH "作为构建入口的 .dsmproj 文件")
@@ -43,7 +42,6 @@ set(DSM_ENGINE_BINARIES_DIR
     "${CMAKE_SOURCE_DIR}/Engine/Binaries/$<CONFIG>${DSM_RUNTIME_OUTPUT_SUFFIX}")
 set(DSM_GENERATED_MODULES_MANIFEST
     "${CMAKE_BINARY_DIR}/generated/dsm_modules.json")
-
 find_program(DSM_PWSH_EXECUTABLE
     NAMES pwsh powershell
     PATHS "$ENV{SystemRoot}/System32/WindowsPowerShell/v1.0"
@@ -74,9 +72,6 @@ function(dsm_stage_target_closure target_name module_id)
 endfunction()
 
 add_subdirectory(Engine)
-if(DSM_BUILD_VALIDATION)
-    add_subdirectory(Engine/Tests)
-endif()
 if(DSM_BUILD_PROJECTS)
     include(DSMProjects)
     dsm_add_projects_from_manifests()

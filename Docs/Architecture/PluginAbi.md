@@ -8,8 +8,8 @@
 
 | Host | 允许阶段 | 扫描目录 |
 | --- | --- | --- |
-| `DSMEngine.exe` | `engine`、`project` | `Engine/Binaries/<Config>/Plugins/` |
-| `DSMEditorHost.exe` | `project`、`editor` | Engine 与项目 `EditorPlugins/` |
+| `DSMEngine.exe` | `engine`、`project` | Engine 与当前项目 `Binaries/<Config>/Plugins/` |
+| `DSMEditorHost.exe` | `project`、`editor` | Engine 与当前项目 `Binaries/<Config>/EditorPlugins/` |
 
 阶段顺序固定为 `engine -> project -> editor`。同一阶段先按依赖拓扑排序，再按插件 ID 排序。
 
@@ -28,28 +28,36 @@ manifest 保留上述身份字段，并把部署平台写入独立对象 `target
 `buildTarget`，不与部署 `target` 对象复用同名键。
 
 运行时面板只管理启停和业务设置，不得改写 manifest、ABI、入口或产物信息。
+当前 `engineApi=1`、`editorApi=1`、`pluginAbi=2`。
 
 `hosts`/`loadPhase` 约束：
 
 - `hosts: ["runtime"]`：只允许 `engine` 或 `project`。
 - `hosts: ["editor"]`：只允许 `project` 或 `editor`。
 - `hosts: ["runtime","editor"]`：只允许 `engine` 或 `project`，且同一 DLL 必须能处理两个 Host 传入的服务表。
+- 项目插件按其 Host 声明在 `.dsmproj` 的 `runtime.plugins`、`editor.plugins` 中登记；双 Host 插件必须同时登记在两处。
 - `hosts` 不允许空数组、重复值或未知值；非法组合在加载 DLL 前拒绝。
 
 ## ABI 与所有权
 
-- 插件 DLL 只导出固定 C 入口 `DSM_GetPluginApi`。
+- 插件 DLL 只导出固定 C 入口 `DSM_GetPluginApi`，返回 `DSMPluginApiV2`。
 - 所有结构包含 `structSize` 和版本；只使用固定宽度整数、POD、不透明句柄和宿主函数表。
 - 不跨 DLL 传递拥有所有权的 STL 容器、异常、第三方类型或匿名布局。
-- Editor UI 通过 `DSMEditorHostServicesV1` 和 `DSMUiContext*` 由宿主绘制。
+- Host 传入 `DSMPluginContextV2`，插件通过 `queryService(hostContext, serviceId, minimumVersion,
+  outService, outServiceSize)` 按需获取版本化服务，不再接收单个膨胀的 Host 服务大结构体。
+- 首批服务为 `dsm.log.v1`、`dsm.editor.ui.v1`、`dsm.editor.commands.v1` 和
+  `dsm.editor.capabilities.v1`；未知服务、版本不足和 Host 不匹配分别返回明确错误码。
+- Runtime Host 只提供 Runtime 服务，EditorHost 额外提供 Editor 服务。
+- Editor UI 通过 `DSMEditorUiContextV2` 与 `DSMEditorUiServiceV1` 由宿主绘制。
 - 插件不得链接 `DSMEditor.dll` 或 `DSMImGui.dll`。
 
 ## 事务生命周期
 
 1. 校验 manifest、Host、阶段、ABI、平台、依赖和能力；失败时不加载 DLL。
 2. 调用无副作用的 `DSM_GetPluginApi`，校验二进制描述与部署 manifest。
-3. 扫描只覆盖对应 Host 的生成加载根：RuntimeHost 看 `Plugins/`，EditorHost 看 Engine 与项目 `EditorPlugins/`。
-4. 按阶段、依赖拓扑和稳定 ID 排序；`Register` 注册面板、命令或能力并取得令牌。
+3. 扫描只覆盖对应 Host 的生成加载根：RuntimeHost 看 Engine 与项目 `Plugins/`，EditorHost 看 Engine 与项目 `EditorPlugins/`。
+4. 按阶段、依赖拓扑和稳定 ID 排序；`Register` 使用 `context->queryService` 获取所需服务，
+   再注册面板、命令或能力并取得 `DSMPluginTokenV2`。
 5. 全部注册成功后按同顺序执行 `Startup`。
 6. 正常退出逆序 `Shutdown`、验证令牌全部归还并释放 DLL。
 
@@ -66,6 +74,7 @@ manifest 保留上述身份字段，并把部署平台写入独立对象 `target
 Engine/Binaries/<Config>/Sdk/
   Include/DSM/PluginApi/DSMPluginApi.h
   Include/DSM/Engine/DSMEngineRuntimeApi.h
+  Include/Runtime/...
   Schema/
   Samples/SamplePlugin/
   sdk.json

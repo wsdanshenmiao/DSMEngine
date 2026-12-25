@@ -1,4 +1,5 @@
 #include "RuntimeHostSupport.h"
+#include "DSM/Engine/DSMEngineRuntimeApi.h"
 
 #include <nlohmann/json.hpp>
 
@@ -167,6 +168,34 @@ namespace DSM::HostSupport
             parsed.runtimeModuleIds.push_back(id);
         }
 
+        if (runtime.contains("plugins"))
+        {
+            const auto& plugins = runtime["plugins"];
+            if (!plugins.is_array())
+            {
+                error = "runtime.plugins 必须是数组";
+                return false;
+            }
+            std::unordered_set<std::string> pluginIds{};
+            for (const auto& plugin : plugins)
+            {
+                if (!plugin.is_object() || !plugin.contains("id") ||
+                    !plugin["id"].is_string() ||
+                    plugin.at("id").get<std::string>().empty())
+                {
+                    error = "runtime.plugins 条目缺少 id";
+                    return false;
+                }
+                const auto id = plugin.at("id").get<std::string>();
+                if (!pluginIds.emplace(id).second)
+                {
+                    error = "runtime.plugins 存在重复 ID: " + id;
+                    return false;
+                }
+                parsed.runtimePluginIds.push_back(id);
+            }
+        }
+
         if (root.contains("editor") && root["editor"].is_object() &&
             root["editor"].contains("plugins"))
         {
@@ -176,6 +205,7 @@ namespace DSM::HostSupport
                 error = "editor.plugins 必须是数组";
                 return false;
             }
+            std::unordered_set<std::string> pluginIds{};
             for (const auto& plugin : plugins)
             {
                 if (!plugin.is_object() || !plugin.contains("id") ||
@@ -185,7 +215,13 @@ namespace DSM::HostSupport
                     error = "editor.plugins 条目缺少 id";
                     return false;
                 }
-                parsed.editorPluginIds.push_back(plugin.at("id").get<std::string>());
+                const auto id = plugin.at("id").get<std::string>();
+                if (!pluginIds.emplace(id).second)
+                {
+                    error = "editor.plugins 存在重复 ID: " + id;
+                    return false;
+                }
+                parsed.editorPluginIds.push_back(id);
             }
         }
 
@@ -309,14 +345,14 @@ namespace DSM::HostSupport
                 FreeLoaded();
                 return false;
             }
-            using GetApiFn = const DSMProjectModuleApiV1* (*)(uint32_t);
+            using GetApiFn = const DSMProjectModuleApiV2* (*)(uint32_t);
             const auto getApi = reinterpret_cast<GetApiFn>(
                 GetProcAddress(loaded.handle, record.entry.c_str()));
             const uint32_t hostAbi =
                 (DSM_PROJECT_MODULE_ABI_MAJOR << 16u) | DSM_PROJECT_MODULE_ABI_MINOR;
             loaded.api = getApi != nullptr ? getApi(hostAbi) : nullptr;
             if (loaded.api == nullptr ||
-                loaded.api->structSize < sizeof(DSMProjectModuleApiV1) ||
+                loaded.api->structSize < sizeof(DSMProjectModuleApiV2) ||
                 loaded.api->abiMajor != DSM_PROJECT_MODULE_ABI_MAJOR ||
                 loaded.api->id == nullptr ||
                 record.id != loaded.api->id ||
@@ -359,7 +395,7 @@ namespace DSM::HostSupport
     }
 
     bool ProjectModuleSession::Start(
-        const DSMHostServiceTableV1& services,
+        const DSMHostServiceTableV2& services,
         std::string& error)
     {
         for (auto& module : m_Modules)
@@ -428,7 +464,8 @@ namespace DSM::HostSupport
                 const int32_t result = it->api->validateProject(it->state);
                 if (result != 0)
                 {
-                    error = "项目模块项目验证失败: " + it->id;
+                    error = "项目模块项目验证失败: " + it->id +
+                        " (result=" + std::to_string(result) + ")";
                     return false;
                 }
             }

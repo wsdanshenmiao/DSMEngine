@@ -20,26 +20,18 @@
 
 如果一篇知识记录变得过期或低价值，应删除，或改为引用对应的归档 Exec-Plan。
 
-## ReSTIR DI 资料
-
-- [RestirDI 实现地图（Markdown）](ReSTIRDISampleImplementation.md)：当前 `Projects/RayTracing/Source/RayTracing/RestirDI` 的数据流、数学合同、论文映射、参数和验证证据。
-- [RestirDI 实现地图（HTML）](ReSTIRDISampleImplementation.html)：可搜索、可打印的同内容版本。
-- [ReSTIR 原始论文中文精读与公式讲解](Bitterli2020ReSTIRChineseGuide.md)：面向个人学习的中文解读，不替代原论文。
-- [SIGGRAPH 2023 ReSTIR 课程中文学习指南（PDF）](AGentleIntroductionToReSTIRSIGGRAPH2023CourseNotesZH精翻版.pdf)：课程笔记的原创学习提纲与实现提示。
-
-原始论文请从 [NVIDIA Research 官方页面](https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct) 获取。中间翻译 PDF、页面图片、缓存和生成脚本不纳入仓库知识库；本地整理副本位于 `D:\Notes\ReSTIR\archive`。
-
-## Gaussian Splatting
-
-- [高斯溅射资料与学习入口](GaussianSplatting/README.md)：原始论文、官方实现文档、版本信息、许可证边界、阅读顺序和文件哈希。
-- [高斯溅射原理初步学习资料](GaussianSplatting/GaussianSplattingPrinciples.md)：从三维高斯表示、EWA 投影、瓦片排序、alpha 合成到 D3D12 实现边界的中文导读。
-
-## Shader
-
-- [Shader Include 约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler 行为和静态检查入口。
-- [UE 5.7.4 Shader 系统源码分析](UE57ShaderSystemAnalysis.md)：从 ShaderType、permutation、ShaderMap、DDC、Worker、参数绑定到 ShaderCodeLibrary 与 PSO cache 的源码级分析。
-
-## 构建与部署
+## 工程活文档
 
 - [Windows 动态链接与运行库部署](DynamicLinking.md)：DLL 边界、MSVC 导入/导出、运行库与 PDB staging、默认/Capture 依赖差异。
+- [Shader Include 约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler 行为和静态检查入口。
+- [RenderDoc 与 Streamline 截帧冲突](RenderDocCapture.md)：D3D12 帧捕获、GLFW 上下文和 Capture 构建排查。
 - [大型外部资产与仓库大文件](RepositoryHygiene.md)：本地大型资产忽略范围、GitHub 大文件阈值和检查入口。
+
+## 图形与渲染研究
+
+- [ReSTIR 资料与实现分析](ReSTIR/README.md)：ReSTIR DI/PT 论文、中文解读、课程资料、UE 对比和 DSMEngine 历史实现分析。
+
+## Unreal Engine 源码分析
+
+- [UE 5.7.4 Shader 系统源码分析](UE/UE57ShaderSystemAnalysis.md)：ShaderType、permutation、ShaderMap、DDC、Worker、参数绑定和 PSO cache。
+- [UE 5.7.4 RenderGraph 实现分析入口](UE/UE57RenderGraphImplementationAnalysis.md)：指向本机完整 RDG 分析文档的仓库内入口。

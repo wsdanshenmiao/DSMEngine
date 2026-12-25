@@ -47,94 +47,48 @@ function Resolve-ProjectPath([string]$Value) {
         Join-Path $repoRoot $Value
     }
     $full = [System.IO.Path]::GetFullPath($candidate)
-    $repoPrefix = [System.IO.Path]::GetFullPath($repoRoot).TrimEnd('\', '/') +
-        [System.IO.Path]::DirectorySeparatorChar
-    if (-not $full.StartsWith($repoPrefix, [StringComparison]::OrdinalIgnoreCase) -or
-        -not (Test-Path -LiteralPath $full -PathType Leaf)) {
-        throw "项目描述不存在或越出仓库: $Value"
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+        throw "项目描述不存在: $Value"
+    }
+    if (-not [string]::Equals(
+            [System.IO.Path]::GetExtension($full),
+            '.dsmproj',
+            [StringComparison]::OrdinalIgnoreCase)) {
+        throw "项目描述必须使用 .dsmproj 扩展名: $Value"
     }
     return $full
 }
 
-function Get-ProjectContext {
+function Get-ProjectPaths {
     $projectPath = Resolve-ProjectPath $ProjectFile
-    $descriptor = Get-Content -Raw -Encoding UTF8 -LiteralPath $projectPath | ConvertFrom-Json
-    if ($descriptor.schemaVersion -ne 1 -or
-        [string]::IsNullOrWhiteSpace([string]$descriptor.projectId) -or
-        -not $descriptor.runtime -or -not $descriptor.runtime.modules) {
-        throw "项目描述必须使用 schemaVersion=1 并提供 projectId/runtime.modules: $projectPath"
-    }
     $projectRoot = Split-Path -Parent $projectPath
     $projectBase = [System.IO.Path]::GetFileNameWithoutExtension($projectPath)
     $projectBinDirectory = Join-Path $projectRoot "Binaries/$configDirectory"
     $runtimeManifest = Join-Path $projectBinDirectory "$projectBase.runtime.json"
-    $moduleTargets = @(
-        $descriptor.runtime.modules | ForEach-Object { [string]$_.target }
-    )
-
-    $declaredPluginIds = @()
-    if ($descriptor.editor -and $descriptor.editor.plugins) {
-        $declaredPluginIds = @(
-            $descriptor.editor.plugins | ForEach-Object { [string]$_.id }
-        )
-    }
-    $pluginEntries = @()
-    $pluginSourceRoot = Join-Path $projectRoot "Plugins"
-    if (Test-Path -LiteralPath $pluginSourceRoot -PathType Container) {
-        foreach ($manifestFile in @(
-                Get-ChildItem -LiteralPath $pluginSourceRoot -Recurse -Filter "*.dsmplugin.json" -File |
-                    Sort-Object FullName)) {
-            $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestFile.FullName | ConvertFrom-Json
-            $id = [string]$manifest.id
-            if ($declaredPluginIds -contains $id) {
-                $pluginEntries += [pscustomobject]@{
-                    Id = $id
-                    Target = [string]$manifest.buildTarget
-                    Folder = $manifestFile.Directory.Name
-                    Directory = Join-Path $projectBinDirectory "EditorPlugins/$($manifestFile.Directory.Name)"
-                }
-            }
-        }
-    }
-    foreach ($declaredId in $declaredPluginIds) {
-        if (@($pluginEntries | Where-Object { $_.Id -eq $declaredId }).Count -eq 0) {
-            throw "项目声明的 Editor 插件没有源码 manifest: $declaredId"
-        }
-    }
 
     return [pscustomobject]@{
         Path = $projectPath
         Root = $projectRoot
-        Descriptor = $descriptor
         RuntimeManifest = $runtimeManifest
-        ModuleTargets = $moduleTargets
-        Plugins = $pluginEntries
         ProjectBinDirectory = $projectBinDirectory
     }
 }
 
-function Invoke-Check($Context) {
+function Invoke-Check($Context, [switch]$SkipRuntimeManifest) {
     $verifyScript = Join-Path $PSScriptRoot "VerifyModuleGraph.ps1"
-    & $verifyScript -ProjectFile $Context.Path
-    Assert-ExitCode $LASTEXITCODE "模块图检查失败"
+    $verifyArguments = @{
+        ProjectFile = $Context.Path
+        ConfigurationDirectory = $configDirectory
+        SkipRuntimeManifest = $SkipRuntimeManifest
+    }
+    $projectManifest = Join-Path $repoRoot "build/cmake/project/generated/dsm_modules.json"
+    if (Test-Path -LiteralPath $projectManifest -PathType Leaf) {
+        $verifyArguments.Manifest = $projectManifest
+    }
+    & $verifyScript @verifyArguments
+    if (-not $?) { throw "模块图检查失败" }
     & (Join-Path $PSScriptRoot "CheckShaderIncludes.ps1")
-    Assert-ExitCode $LASTEXITCODE "Shader include 检查失败"
-    $contentRoot = Join-Path $Context.Root ([string]$Context.Descriptor.runtime.contentRoot)
-    if (-not (Test-Path -LiteralPath $contentRoot -PathType Container)) {
-        throw "项目 Content 根不存在: $contentRoot"
-    }
-    $startupScene = [string]$Context.Descriptor.runtime.startupScene
-    if ($startupScene) {
-        if (-not $startupScene.StartsWith("/Game/", [StringComparison]::Ordinal) -or
-            -not $startupScene.EndsWith(".dsmscene", [StringComparison]::OrdinalIgnoreCase)) {
-            throw "startupScene 必须使用 /Game/ 下的 .dsmscene: $startupScene"
-        }
-        $scenePath = Join-Path $contentRoot (
-            ($startupScene.Substring(6) -replace '/', [System.IO.Path]::DirectorySeparatorChar))
-        if (-not (Test-Path -LiteralPath $scenePath -PathType Leaf)) {
-            throw "startupScene 不存在: $scenePath"
-        }
-    }
+    if (-not $?) { throw "Shader include 检查失败" }
     Write-Output "项目检查通过: $($Context.Path)"
 }
 
@@ -153,24 +107,30 @@ function Find-CMake {
     return $path
 }
 
-function Invoke-Build($Context) {
-    Invoke-Check $Context
-    $targets = @("DSMEngineHost", "DSMEditorHost") +
-        @($Context.ModuleTargets) + @($Context.Plugins | ForEach-Object { $_.Target })
-    $presetBase = $Context.Descriptor.displayName.ToLowerInvariant()
-    if ($Context.Root -like '*GaussianSplatting') { $presetBase = "gaussiansplatting" }
-    $preset = $presetBase + $(if ($Capture) { "-capture" } else { "" })
+function Invoke-Configure($Context) {
     $cmake = Find-CMake
-    & $cmake --preset $preset
-    Assert-ExitCode $LASTEXITCODE "CMake 配置失败: $preset"
-    $buildDirectory = Join-Path $repoRoot "build/cmake/$preset"
-    $buildArguments = @(
-        "--build", $buildDirectory,
-        "--config", $Configuration,
-        "--target"
-    ) + @($targets) + @("--parallel")
-    & $cmake @buildArguments
-    Assert-ExitCode $LASTEXITCODE "CMake 构建失败: $($targets -join ', ')"
+    $streamline = if ($Capture) { "OFF" } else { "ON" }
+    $configureArguments = @(
+        "--preset", "project",
+        "-DDSM_PROJECT_FILE=$($Context.Path)",
+        "-DDSM_ENABLE_STREAMLINE=$streamline"
+    )
+    & $cmake @configureArguments
+    Assert-ExitCode $LASTEXITCODE "CMake 配置失败: project"
+}
+
+function Invoke-Build($Context) {
+    Invoke-Configure $Context
+    Invoke-Check $Context -SkipRuntimeManifest
+    $buildPreset = if ($Configuration -eq "Debug") {
+        "project-debug"
+    } else {
+        "project-release"
+    }
+    $cmake = Find-CMake
+    & $cmake --build --preset $buildPreset
+    Assert-ExitCode $LASTEXITCODE "CMake 构建失败: $buildPreset"
+    Invoke-Check $Context
 }
 
 function Assert-RuntimeArtifacts($Context) {
@@ -211,7 +171,7 @@ function Invoke-EditorHost($Context, [bool]$ValidateOnly) {
     Assert-ExitCode $LASTEXITCODE "Editor Host 执行失败"
 }
 
-function Invoke-PluginValidation($Context) {
+function Invoke-PluginValidation {
     if ([string]::IsNullOrWhiteSpace($PluginId)) {
         throw "plugin 命令需要 -PluginId"
     }
@@ -219,11 +179,6 @@ function Invoke-PluginValidation($Context) {
         throw "DSMEditorHost.exe 不存在: $editorHost"
     }
     $root = $PluginRoot
-    if (-not $root -and $Context) {
-        $entry = $Context.Plugins | Where-Object { $_.Id -eq $PluginId } |
-            Select-Object -First 1
-        if ($entry) { $root = $entry.Directory }
-    }
     if (-not $root) {
         $root = Join-Path $engineBinDirectory "EditorPlugins"
     }
@@ -237,13 +192,14 @@ function Invoke-PluginValidation($Context) {
 }
 
 $context = $null
-if ($Command -ne "plugin" -or $ProjectFile) {
-    $context = Get-ProjectContext
+if ($Command -ne "plugin") {
+    $context = Get-ProjectPaths
 }
 
 switch ($Command) {
     "check" {
-        Invoke-Check $context
+        Invoke-Configure $context
+        Invoke-Check $context -SkipRuntimeManifest
     }
     "build" {
         Invoke-Build $context
@@ -255,17 +211,12 @@ switch ($Command) {
         Invoke-EditorHost $context $false
     }
     "validate" {
+        Invoke-Configure $context
         Invoke-Check $context
         Invoke-RuntimeHost $context $true
         Invoke-EditorHost $context $true
-        foreach ($plugin in $context.Plugins) {
-            $savedPluginId = $PluginId
-            $PluginId = $plugin.Id
-            Invoke-PluginValidation $context
-            $PluginId = $savedPluginId
-        }
     }
     "plugin" {
-        Invoke-PluginValidation $context
+        Invoke-PluginValidation
     }
 }

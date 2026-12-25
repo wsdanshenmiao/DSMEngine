@@ -6,93 +6,130 @@ namespace
 {
     struct PluginState
     {
-        DSMPluginHostServicesV1 services{};
-        DSMPluginTokenV1 panelToken{};
-        DSMPluginTokenV1 commandToken{};
-        DSMPluginTokenV1 capabilityToken{};
+        DSMPluginLogServiceV1 logService{};
+        DSMEditorUiServiceV1 uiService{};
+        DSMPluginEditorCommandsServiceV1 commandService{};
+        DSMPluginEditorCapabilitiesServiceV1 capabilityService{};
+        DSMPluginTokenV2 panelToken{};
+        DSMPluginTokenV2 commandToken{};
+        DSMPluginTokenV2 capabilityToken{};
         int32_t clicks = 0;
     };
 
     PluginState g_state{};
 
-    void DrawSamplePanel(void* userData, const DSMEditorUiContextV1* ui)
+    void DrawSamplePanel(void* userData, const DSMEditorUiServiceV1* ui)
     {
         auto* state = static_cast<PluginState*>(userData);
         if (state == nullptr || ui == nullptr || ui->text == nullptr)
         {
             return;
         }
-        ui->text(ui->hostContext, "Sample Plugin is active through the C ABI service table.");
-        if (ui->button != nullptr && ui->button(ui->hostContext, "Increment"))
+        ui->text(ui->serviceContext, "Sample Plugin is active through the C ABI service table.");
+        if (ui->button != nullptr && ui->button(ui->serviceContext, "Increment"))
         {
             ++state->clicks;
         }
         char message[96]{};
         std::snprintf(message, sizeof(message), "Button clicks: %d", state->clicks);
-        ui->text(ui->hostContext, message);
+        ui->text(ui->serviceContext, message);
     }
 
     void ExecuteSampleCommand(void* userData)
     {
         auto* state = static_cast<PluginState*>(userData);
-        if (state != nullptr && state->services.log != nullptr)
+        if (state != nullptr && state->logService.write != nullptr)
         {
-            state->services.log(state->services.hostContext, 1, "SamplePlugin command executed");
+            state->logService.write(
+                state->logService.serviceContext,
+                1,
+                "SamplePlugin command executed");
         }
     }
 
-    int32_t RegisterPlugin(const DSMPluginHostServicesV1* services, void** moduleState)
+    int32_t RegisterPlugin(const DSMPluginContextV2* context, void** moduleState)
     {
-        if (services == nullptr || moduleState == nullptr ||
-            services->structSize < sizeof(DSMPluginHostServicesV1) ||
-            services->registerPanel == nullptr ||
-            services->registerCommand == nullptr ||
-            services->registerCapability == nullptr)
+        if (context == nullptr || moduleState == nullptr ||
+            context->structSize < sizeof(DSMPluginContextV2) ||
+            context->abiMajor != DSM_PLUGIN_ABI_MAJOR ||
+            context->queryService == nullptr)
         {
             return 1;
         }
         g_state = {};
-        g_state.services = *services;
-        if (services->registerPanel(
-                services->hostContext,
+        if (context->queryService(
+                context->hostContext,
+                DSM_PLUGIN_SERVICE_LOG_V1,
+                DSM_PLUGIN_SERVICE_VERSION(1, 0),
+                &g_state.logService,
+                sizeof(g_state.logService)) != DSM_PLUGIN_OK ||
+            context->queryService(
+                context->hostContext,
+                DSM_PLUGIN_SERVICE_EDITOR_UI_V1,
+                DSM_PLUGIN_SERVICE_VERSION(1, 0),
+                &g_state.uiService,
+                sizeof(g_state.uiService)) != DSM_PLUGIN_OK ||
+            context->queryService(
+                context->hostContext,
+                DSM_PLUGIN_SERVICE_EDITOR_COMMANDS_V1,
+                DSM_PLUGIN_SERVICE_VERSION(1, 0),
+                &g_state.commandService,
+                sizeof(g_state.commandService)) != DSM_PLUGIN_OK ||
+            context->queryService(
+                context->hostContext,
+                DSM_PLUGIN_SERVICE_EDITOR_CAPABILITIES_V1,
+                DSM_PLUGIN_SERVICE_VERSION(1, 0),
+                &g_state.capabilityService,
+                sizeof(g_state.capabilityService)) != DSM_PLUGIN_OK)
+        {
+            return 2;
+        }
+        if (g_state.uiService.registerPanel(
+                g_state.uiService.serviceContext,
                 "sample.panel",
                 "Sample Plugin",
                 &DrawSamplePanel,
                 &g_state,
-                &g_state.panelToken) != 0)
+                &g_state.panelToken) != DSM_PLUGIN_OK)
         {
-            return 2;
+            return 3;
         }
-        if (services->registerCommand(
-                services->hostContext,
+        if (g_state.commandService.registerCommand(
+                g_state.commandService.serviceContext,
                 "sample.command",
                 "Sample Plugin Command",
                 &ExecuteSampleCommand,
                 &g_state,
-                &g_state.commandToken) != 0)
+                &g_state.commandToken) != DSM_PLUGIN_OK)
         {
-            (void)services->unregisterPanel(services->hostContext, g_state.panelToken);
-            g_state.panelToken = {};
-            return 3;
-        }
-        if (services->registerCapability(
-                services->hostContext,
-                "dsm.sample.panel",
-                &g_state.capabilityToken) != 0)
-        {
-            (void)services->unregisterCommand(services->hostContext, g_state.commandToken);
-            (void)services->unregisterPanel(services->hostContext, g_state.panelToken);
-            g_state.commandToken = {};
+            (void)g_state.uiService.unregisterPanel(
+                g_state.uiService.serviceContext,
+                g_state.panelToken);
             g_state.panelToken = {};
             return 4;
         }
+        if (g_state.capabilityService.registerCapability(
+                g_state.capabilityService.serviceContext,
+                "dsm.sample.panel",
+                &g_state.capabilityToken) != DSM_PLUGIN_OK)
+        {
+            (void)g_state.commandService.unregisterCommand(
+                g_state.commandService.serviceContext,
+                g_state.commandToken);
+            (void)g_state.uiService.unregisterPanel(
+                g_state.uiService.serviceContext,
+                g_state.panelToken);
+            g_state.commandToken = {};
+            g_state.panelToken = {};
+            return 5;
+        }
         *moduleState = &g_state;
-        return 0;
+        return DSM_PLUGIN_OK;
     }
 
     int32_t StartupPlugin(void*)
     {
-        return 0;
+        return DSM_PLUGIN_OK;
     }
 
     int32_t ShutdownPlugin(void* moduleState)
@@ -100,37 +137,34 @@ namespace
         auto* state = static_cast<PluginState*>(moduleState);
         if (state == nullptr)
         {
-            return 0;
+            return DSM_PLUGIN_OK;
         }
-        if (state->capabilityToken.value != 0 &&
-            state->services.unregisterCapability != nullptr)
+        if (state->capabilityToken.value != 0)
         {
-            (void)state->services.unregisterCapability(
-                state->services.hostContext,
+            (void)state->capabilityService.unregisterCapability(
+                state->capabilityService.serviceContext,
                 state->capabilityToken);
             state->capabilityToken = {};
         }
-        if (state->commandToken.value != 0 &&
-            state->services.unregisterCommand != nullptr)
+        if (state->commandToken.value != 0)
         {
-            (void)state->services.unregisterCommand(
-                state->services.hostContext,
+            (void)state->commandService.unregisterCommand(
+                state->commandService.serviceContext,
                 state->commandToken);
             state->commandToken = {};
         }
-        if (state->panelToken.value != 0 &&
-            state->services.unregisterPanel != nullptr)
+        if (state->panelToken.value != 0)
         {
-            (void)state->services.unregisterPanel(
-                state->services.hostContext,
+            (void)state->uiService.unregisterPanel(
+                state->uiService.serviceContext,
                 state->panelToken);
             state->panelToken = {};
         }
-        return 0;
+        return DSM_PLUGIN_OK;
     }
 
-    const DSMPluginApiV1 g_api{
-        sizeof(DSMPluginApiV1),
+    const DSMPluginApiV2 g_api{
+        sizeof(DSMPluginApiV2),
         DSM_PLUGIN_ABI_MAJOR,
         DSM_PLUGIN_ABI_MINOR,
         "dsm.sample-plugin",
@@ -143,7 +177,7 @@ namespace
     };
 }
 
-extern "C" DSM_PLUGIN_EXPORT const DSMPluginApiV1* DSM_GetPluginApi(uint32_t)
+extern "C" DSM_PLUGIN_EXPORT const DSMPluginApiV2* DSM_GetPluginApi(uint32_t)
 {
     return &g_api;
 }

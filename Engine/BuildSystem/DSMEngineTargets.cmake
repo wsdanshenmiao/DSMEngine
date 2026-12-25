@@ -50,16 +50,20 @@ function(dsm_add_engine_module)
     endif()
 
     set(objects_target "${ARG_ID}Objects")
+    set(module_public_include "${CMAKE_CURRENT_SOURCE_DIR}/Public")
+    set(module_private_include "${CMAKE_CURRENT_SOURCE_DIR}/Private")
     add_library(${objects_target} OBJECT ${ARG_SOURCES})
     target_compile_features(${objects_target} PUBLIC cxx_std_23)
     target_compile_options(${objects_target} PRIVATE /utf-8)
     target_include_directories(${objects_target}
         PUBLIC
-            "${CMAKE_SOURCE_DIR}/Engine/Source"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Public"
-            "${CMAKE_SOURCE_DIR}/Engine"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
+            "${module_public_include}"
             ${ARG_PUBLIC_INCLUDES}
-        PRIVATE ${ARG_PRIVATE_INCLUDES})
+        PRIVATE
+            "${module_private_include}"
+            "${CMAKE_SOURCE_DIR}/Engine"
+            ${ARG_PRIVATE_INCLUDES})
     target_compile_definitions(${objects_target} PRIVATE
         DSMENGINE_EXPORTS
         DSM_RUNTIME_BUILD
@@ -68,12 +72,12 @@ function(dsm_add_engine_module)
     target_link_libraries(${objects_target}
         PUBLIC
             ${ARG_PUBLIC_DEPS}
+        PRIVATE
             EngineEnTT
             EngineJson
             EngineSpdlog
             EngineStbImage
             EngineDDSTextureLoader
-        PRIVATE
             ${ARG_PRIVATE_DEPS}
             ${ARG_PRIVATE_LIBRARIES})
 
@@ -81,20 +85,22 @@ function(dsm_add_engine_module)
     target_compile_features(${ARG_ID} PUBLIC cxx_std_23)
     target_include_directories(${ARG_ID}
         PUBLIC
-            "${CMAKE_SOURCE_DIR}/Engine/Source"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Public"
-            "${CMAKE_SOURCE_DIR}/Engine"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
+            "${module_public_include}"
             ${ARG_PUBLIC_INCLUDES}
-        PRIVATE ${ARG_PRIVATE_INCLUDES})
+        PRIVATE
+            "${module_private_include}"
+            "${CMAKE_SOURCE_DIR}/Engine"
+            ${ARG_PRIVATE_INCLUDES})
     target_link_libraries(${ARG_ID}
         PUBLIC
             ${ARG_PUBLIC_DEPS}
+        PRIVATE
             EngineEnTT
             EngineJson
             EngineSpdlog
             EngineStbImage
             EngineDDSTextureLoader
-        PRIVATE
             ${ARG_PRIVATE_DEPS}
             ${ARG_PRIVATE_LIBRARIES})
     set_target_properties(${ARG_ID} PROPERTIES
@@ -110,8 +116,8 @@ function(dsm_add_engine_module)
         PRIVATE_DEPS ${ARG_PRIVATE_DEPS}
         EXTERNAL_SYSTEMS ${ARG_EXTERNAL_SYSTEMS}
         FEATURES ${ARG_FEATURES}
-        PUBLIC_INCLUDES ${ARG_PUBLIC_INCLUDES}
-        PRIVATE_INCLUDES ${ARG_PRIVATE_INCLUDES})
+        PUBLIC_INCLUDES "${module_public_include}" ${ARG_PUBLIC_INCLUDES}
+        PRIVATE_INCLUDES "${module_private_include}" ${ARG_PRIVATE_INCLUDES})
 
     set_property(GLOBAL APPEND PROPERTY DSM_RUNTIME_STATIC_MODULES ${ARG_ID})
     set_property(GLOBAL APPEND PROPERTY DSM_RUNTIME_OBJECT_TARGETS ${objects_target})
@@ -123,7 +129,7 @@ function(dsm_add_engine_module)
     endforeach()
 endfunction()
 
-function(dsm_add_runtime_facade target source_file)
+function(dsm_add_runtime_facade target)
     cmake_parse_arguments(ARG "" "" "PRIVATE_LIBRARIES;EXTERNAL_SYSTEMS;FEATURES" ${ARGN})
     if(TARGET ${target})
         message(FATAL_ERROR "Runtime Facade target 重复: ${target}")
@@ -133,7 +139,7 @@ function(dsm_add_runtime_facade target source_file)
     get_property(extra_objects GLOBAL PROPERTY DSM_RUNTIME_EXTRA_OBJECT_TARGETS)
     get_property(static_modules GLOBAL PROPERTY DSM_RUNTIME_STATIC_MODULES)
 
-    add_library(${target} SHARED "${source_file}")
+    add_library(${target} SHARED)
     foreach(object_target IN LISTS runtime_objects extra_objects)
         target_sources(${target} PRIVATE $<TARGET_OBJECTS:${object_target}>)
     endforeach()
@@ -142,11 +148,12 @@ function(dsm_add_runtime_facade target source_file)
     target_compile_definitions(${target} PRIVATE DSMENGINE_EXPORTS DSM_RUNTIME_BUILD)
     target_include_directories(${target}
         PUBLIC
-            "${CMAKE_SOURCE_DIR}/Engine/Source"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Public"
-            "${CMAKE_SOURCE_DIR}/Engine")
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public"
+        PRIVATE
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Private")
     target_link_libraries(${target}
-        PUBLIC
+        PRIVATE
             EngineEnTT
             EngineJson
             EngineSpdlog
@@ -171,6 +178,18 @@ function(dsm_add_runtime_facade target source_file)
         PRIVATE_DEPS ${static_modules}
         EXTERNAL_SYSTEMS ${ARG_EXTERNAL_SYSTEMS}
         FEATURES ${ARG_FEATURES})
+
+    if(NOT TARGET DSMEngineProjectSdk)
+        add_library(DSMEngineProjectSdk INTERFACE)
+        target_include_directories(DSMEngineProjectSdk INTERFACE
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Math/Public"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Core/Public"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Scene/Public"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public")
+        target_link_libraries(DSMEngineProjectSdk INTERFACE ${target})
+    endif()
+
 endfunction()
 
 function(dsm_json_array out_var)
@@ -221,7 +240,7 @@ function(dsm_finalize_engine_module_graph)
             if(type STREQUAL "shared" AND role STREQUAL "runtime" AND id STREQUAL "DSMEngineRuntime")
                 continue()
             endif()
-            if(NOT type STREQUAL "static" AND NOT role STREQUAL "test" AND dep_type STREQUAL "static")
+            if(NOT type STREQUAL "static" AND dep_type STREQUAL "static")
                 message(FATAL_ERROR "产品目标 ${id} 不得直接依赖内部静态模块 ${dep_id}")
             endif()
         endforeach()

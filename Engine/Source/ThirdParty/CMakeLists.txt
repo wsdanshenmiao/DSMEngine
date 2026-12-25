@@ -19,7 +19,7 @@ set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "" FORCE)
 set(DSM_PUGIXML_OVERRIDE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Private/ThirdParty/PugixmlConfigOverride.h")
+    "${DSM_THIRD_PARTY_DIR}/Overrides/PugixmlConfigOverride.h")
 add_library(EnginePugiXml STATIC
     "${DSM_THIRD_PARTY_DIR}/assimp/contrib/pugixml/src/pugixml.cpp")
 target_include_directories(EnginePugiXml PUBLIC

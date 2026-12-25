@@ -2,7 +2,7 @@
 
 DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项目。仓库统一使用 CMake 构建。
 
-仓库包含 Runtime、Editor、PBR 示例、RayTracing/ReSTIR DI 示例和 GaussianSplatting 示例。
+仓库包含 Runtime、Editor 和 PBR 示例项目；项目也可以位于仓库外并通过 `.dsmproj` 显式接入。
 
 ## 项目特点
 
@@ -15,11 +15,13 @@ DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项�
 
 ## 当前状态
 
-Runtime 由十个内部静态逻辑模块组成，只由 `DSMEngineRuntime.dll` 私有吸收并通过显式 `DSM_RUNTIME_API` 导出。`DSMImGui.dll` 单独承载共享 ImGui context/allocator，`DSMEditor.dll` 只暴露显式 Editor API。引擎提供唯一的 `DSMEngine.exe`（目标 `DSMEngineHost`）和 `DSMEditorHost.exe`；项目不再提供 `main()`，只交付 `*Module.dll`、可选 Editor 工具插件和 `.dsmproj`。
+Runtime 由十个内部静态逻辑模块组成，只由 `DSMEngineRuntime.dll` 私有吸收。各模块通过自己的 `Public/` 暴露稳定接口、通过 `Private/` 保存实现和第三方细节；项目模块使用的白名单接口由 `DSMEngineProjectSdk` 汇总。`DSMImGui.dll` 单独承载共享 ImGui context/allocator，并使用显式导出清单；`DSMEditor.dll` 只暴露显式 Editor API。引擎提供唯一的 `DSMEngine.exe`（目标 `DSMEngineHost`）和 `DSMEditorHost.exe`；项目不提供 `main()`，只交付 `*Module.dll`、可选 Runtime/Editor 插件和 `.dsmproj`。
+
+模块目录不机械重复模块名：公共头直接放在 `Public/` 或真实领域子目录中，私有实现保留有语义的边界，例如 `Graphics/Private/D3D12/`、`Scene/Private/Component/` 和 `Scene/Private/Object/`。
 
 每个 Engine 模块在自己的源码目录提供 `CMakeLists.txt`；CMake 直接读取这些文件、`.dsmproj` 和源码插件 manifest 生成目标，并在构建目录生成供 staging 使用的模块图。
 
-PBR、RayTracing、GaussianSplatting 都以项目模块形式由同一个 `DSMEngine.exe` 按 `--project` 与 `--runtime-manifest` 启动；EditorHost 加载同一项目 Runtime 模块和项目声明的 Editor 工具插件。
+PBR 以及仓库外项目都以项目模块形式由同一个 `DSMEngine.exe` 按 `--project` 与 `--runtime-manifest` 启动；RuntimeHost 加载项目声明的 Runtime 插件，EditorHost 加载同一项目 Runtime 模块和项目声明的 Editor 插件。项目模块 ABI 为 `DSMProjectModuleApiV2`，外部插件 ABI 为纯 C ABI 2，通过 `queryService` 按需获取版本化服务。
 
 ## 目录结构
 
@@ -30,21 +32,19 @@ DSMEngine/
 │  ├─ BuildSystem/           # CMake 公共构建规则与目标辅助函数
 │  ├─ Plugins/               # Engine 通用插件
 │  ├─ Source/
-│  │  ├─ Public/DSM/         # 外部契约、C ABI、schema
+│  │  ├─ Contracts/DSM/      # 项目模块/插件契约、C ABI、schema
 │  │  ├─ Runtime/
+│  │  │  └─ <Module>/Public|Private/
 │  │  ├─ Editor/
 │  │  └─ ThirdParty/
 │  ├─ Shaders/
 │  ├─ Content/
-│  ├─ Tools/
-│  └─ Tests/
+│  └─ Tools/
 ├─ Projects/
 │  ├─ PBR/
 │  │  ├─ Source/             # PBRModule.dll 源码根
 │  │  ├─ Plugins/PBRTools/
 │  │  └─ PBR.dsmproj
-│  ├─ RayTracing/
-│  └─ GaussianSplatting/
 ├─ Docs/
 ├─ CMakeLists.txt
 └─ CMakePresets.json
@@ -61,7 +61,7 @@ DSMEngine/
 | `/GameShaders/` | `Projects/<Name>/Shaders/` | 可写 |
 | `/EngineShaders/` | `Engine/Shaders/` | 只读 |
 
-项目使用 `Projects/<Name>/<Name>.dsmproj` 描述公共身份、Runtime 模块、Editor 插件和可选项目 Tools/Tests；二进制目标和 DLL 路径由构建系统生成到 `Projects/<Name>/Binaries/<Config>/`。
+项目使用 `<Project>/<Project>.dsmproj` 描述公共身份、Runtime 模块、Runtime/Editor 插件和可选项目 Tools；二进制目标和 DLL 路径由构建系统生成到项目自己的 `Binaries/<Config>/`。仓库内默认项目为 `Projects/PBR/`，仓库外项目不需要复制或注册到 `Projects/`。
 
 ## 大型外部资产
 
@@ -82,11 +82,11 @@ OSM2World、Project PLATEAU 及对应的大型 `Stress_*.dsmscene` 只保存在�
 - Visual Studio 2022，安装 MSVC v143 14.44 或更新工具集
 - Windows SDK，包含 D3D12 和 DXGI
 - Git，并初始化仓库子模块
-- CMake 3.22 或更新版本
+- CMake 3.25 或更新版本
 - 默认 preset 使用 `Visual Studio 17 2022` generator 与 MSVC 14.44 工具集
 - 固定版本 DXC 1.8.2405，由 `Engine/Tools/InstallDxc.ps1` 下载到 `build/dependencies/`
 - 支持 DirectX 12 的 GPU
-- RayTracing 示例需要支持 DXR 的 GPU
+- 使用 DXR 的项目需要支持 DXR 的 GPU
 - DLSS 需要兼容的 NVIDIA GPU 和驱动
 
 仓库默认 preset 使用 `Visual Studio 17 2022` generator，直接运行 PATH 中的 `cmake` 即可。需要使用其他 Visual Studio 版本或 Ninja 时，请显式指定对应 generator，并在切换 generator 前清理原构建目录。

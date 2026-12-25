@@ -23,8 +23,7 @@ Runtime 内部静态/对象模块为：
 `DSMRender`、`DSMProject`、`DSMRuntime`。
 
 它们只由 `DSMEngineRuntime.dll` 私有链接。项目模块、Editor、插件和其他产品目标不得直接链接
-这些静态模块，否则单例、分配器和 GPU 缓存会在多个 PE 中出现副本。唯一例外是 `role=test` 且
-在 `testedModules` 中声明被测模块的不部署测试目标。
+这些静态模块，否则单例、分配器和 GPU 缓存会在多个 PE 中出现副本。
 
 ```text
 DSMMath <- DSMCore <- DSMPlatform / DSMGraphics
@@ -44,8 +43,9 @@ DSMEditorHost.exe --service table-------------> <ProjectEditorPlugin>.dll
 | 依赖 | 归属 |
 | --- | --- |
 | GLFW | 以对象/私有源码形式进入 `DSMPlatform`，公共头不暴露 GLFW |
-| Assimp、DDSTextureLoader、stb_image | 私有进入 `DSMAssets`，最终只存在于 `DSMEngineRuntime.dll` 内部 |
-| pugixml | 随 Assimp 私有编译；CMake 注入 `Engine/Source/Private/ThirdParty/PugixmlConfigOverride.h`，禁止其 `dllexport` 泄漏 |
+| DDSTextureLoader | 私有进入 `DSMGraphics`，通过公开 DDS 加载函数供 `DSMAssets` 调用 |
+| Assimp、stb_image | 私有进入 `DSMAssets`，最终只存在于 `DSMEngineRuntime.dll` 内部 |
+| pugixml | 随 Assimp 私有编译；CMake 注入 `Engine/Source/ThirdParty/Overrides/PugixmlConfigOverride.h`，禁止其 `dllexport` 泄漏 |
 | entt、nlohmann/json、spdlog | header-only/interface，不生成独立 DLL |
 | DXC | 固定版本 `directxshadercompiler 1.8.2405`，由 `Engine/Tools/InstallDxc.ps1` 安装，部署 `dxcompiler.dll`/`dxil.dll` |
 | Streamline | 默认配置链接并部署最小 6 个 DLL；Capture 配置不链接、不部署 |
@@ -56,10 +56,10 @@ DSMEditorHost.exe --service table-------------> <ProjectEditorPlugin>.dll
 
 ## 导出规则
 
-- `DSMEngineRuntime.dll` 关闭自动导出全部符号，只导出 `DSM_RUNTIME_API` 标注的 Runtime 公共接口及必要的显式 C++ 类接口；不使用 `/WHOLEARCHIVE`、不扫描静态库生成 `.def`。
-- `DSMEditor.dll` 关闭自动导出全部符号，只导出 `DSMEditor` 的显式 `DSMEDITOR_API` 接口；插件宿主契约位于 `Engine/Source/Public/DSM/PluginApi/`。
-- 项目模块只导出 `DSM_ProjectModule_GetApi`，插件只导出 `DSM_GetPluginApi`；两者都通过纯 C ABI 表交换回调。
-- `DSMImGui.dll` 是 Editor UI 共享实现，当前仍使用显式导出规则允许 ImGui/ImGuizmo 符号被 Editor 使用；它不属于 Runtime 公共 SDK。
+- `DSMEngineRuntime.dll` 关闭自动导出全部符号，只导出各 Runtime 模块显式标注的 Public API、Host 接口和必要 Editor 桥接函数；不使用 `/WHOLEARCHIVE`、不扫描静态库生成 `.def`。内部模块 `Private/`、RenderGraph、ShaderCache、SceneImpl、EnTT、Assimp、spdlog 均不导出。
+- `DSMEditor.dll` 关闭自动导出全部符号，只导出 `DSMEditor` 的显式 `DSM_EDITOR_API` 接口；外部插件契约位于 `Engine/Source/Contracts/DSM/PluginApi/`。
+- 项目模块只导出 `DSM_ProjectModule_GetApi`，使用 `DSMProjectModuleApiV2`；插件只导出 `DSM_GetPluginApi`，使用纯 C ABI 2 和 `queryService` 版本化服务表。
+- `DSMImGui.dll` 关闭自动导出和 `WINDOWS_EXPORT_ALL_SYMBOLS`，通过 `Engine/Source/Editor/ImGui/DSMImGui.def` 只导出 `DSMImGui_*` 和 Editor 当前实际导入的 ImGui/ImGuizmo 符号；它不属于 Runtime 公共 SDK。
 - 任何 Runtime 导出或依赖中都不应出现 Assimp、pugixml、stb 等私有第三方符号。
 
 跨 DLL 接口不得拥有或传递跨分配器的 STL 容器、异常、第三方类型或匿名布局。仓库内同构建的
@@ -126,6 +126,7 @@ dumpbin /dependents Engine\Binaries\Debug\DSMEngine.exe
 dumpbin /dependents Engine\Binaries\Debug\DSMEngineRuntime.dll
 dumpbin /dependents Engine\Binaries\Debug-Capture\DSMEngineRuntime.dll
 dumpbin /exports Engine\Binaries\Debug\DSMEngineRuntime.dll
+dumpbin /exports Engine\Binaries\Debug\DSMImGui.dll
 dumpbin /exports Engine\Binaries\Debug\DSMEditor.dll
 dumpbin /exports Projects\PBR\Binaries\Debug\PBRModule.dll
 ```

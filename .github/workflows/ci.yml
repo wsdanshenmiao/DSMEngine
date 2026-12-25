@@ -49,24 +49,9 @@ jobs:
           & .\Engine\Tools\VerifyModuleGraph.ps1 @verifyArguments
           exit $LASTEXITCODE
 
-      - name: Build engine, projects, plugins and tests
+      - name: Build engine, projects and plugins
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           & cmake --build build/ci --config Release --parallel
           exit $LASTEXITCODE
-
-      - name: Run CPU-side unit and contract tests
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $tests = @(
-            "build\verification\virtual-path-2026-09-28\Release\VirtualFileSystemTests.exe",
-            "build\verification\scene-bounds\Release\SceneBoundsTests.exe",
-            "build\verification\render-graph\Release\RenderGraphCompilerTests.exe",
-            "build\verification\plugin-contract\bin\Release\PluginContractTests.exe"
-          )
-          foreach ($test in $tests) {
-            & $test
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }

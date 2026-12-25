@@ -5,7 +5,7 @@ dsm_add_engine_module(
     ID DSMRenderCore
     ROLE runtime
     SOURCES ${DSM_RENDER_CORE_SOURCES}
-    PUBLIC_DEPS DSMCore DSMGraphics
+    PUBLIC_DEPS DSMCore DSMPlatform DSMGraphics
     PRIVATE_LIBRARIES EngineDXC
     EXTERNAL_SYSTEMS DXC
     FEATURES streamline)

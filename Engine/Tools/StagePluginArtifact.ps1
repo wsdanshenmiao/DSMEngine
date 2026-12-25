@@ -20,12 +20,60 @@ if (-not (Test-Path -LiteralPath $SourceManifest -PathType Leaf)) {
 
 $module = Get-Item -LiteralPath $ModulePath
 $pdbPath = [System.IO.Path]::ChangeExtension($module.FullName, ".pdb")
-$generator = Join-Path $PSScriptRoot "GeneratePluginManifest.ps1"
-if (-not (Test-Path -LiteralPath $generator -PathType Leaf)) {
-    throw "缺少插件 manifest 生成器: $generator"
+
+function Write-PluginManifest(
+    [string]$ManifestSource,
+    [string]$StagedModulePath,
+    [string]$ManifestOutputPath,
+    [string]$ManifestBuildId
+) {
+    $sourceText = Get-Content -Raw -Encoding UTF8 -LiteralPath $ManifestSource
+    $manifest = $sourceText | ConvertFrom-Json
+    $propertyNames = @($manifest.PSObject.Properties.Name)
+    foreach ($required in @("schemaVersion", "id", "version", "hosts", "loadPhase", "entry", "pluginAbi")) {
+        if ($propertyNames -notcontains $required) {
+            throw "插件源码 manifest 缺少字段 ${required}: $ManifestSource"
+        }
+    }
+
+    $stagedModule = Get-Item -LiteralPath $StagedModulePath
+    $manifest | Add-Member -NotePropertyName module -NotePropertyValue $stagedModule.Name -Force
+    $manifest | Add-Member -NotePropertyName engineBuildId -NotePropertyValue $ManifestBuildId -Force
+    $manifest | Add-Member -NotePropertyName target -Force -NotePropertyValue ([pscustomobject][ordered]@{
+        os = "windows"
+        architecture = "x64"
+    })
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    $moduleStream = [System.IO.File]::OpenRead($stagedModule.FullName)
+    try {
+        $hashBytes = $sha256.ComputeHash($moduleStream)
+    } finally {
+        $moduleStream.Dispose()
+        $sha256.Dispose()
+    }
+    $hashText = ($hashBytes | ForEach-Object { $_.ToString("x2") }) -join ""
+    $manifest | Add-Member -NotePropertyName sha256 -NotePropertyValue $hashText -Force
+
+    $manifestParent = Split-Path -Parent $ManifestOutputPath
+    if ($manifestParent) {
+        [void](New-Item -ItemType Directory -Force -Path $manifestParent)
+    }
+    [System.IO.File]::WriteAllText(
+        $ManifestOutputPath,
+        (($manifest | ConvertTo-Json -Depth 10) + "`n"),
+        [System.Text.UTF8Encoding]::new($false))
 }
 
-foreach ($directory in $OutputDirectories) {
+$outputDirectoryValues = @()
+foreach ($entry in $OutputDirectories) {
+    foreach ($part in ($entry -split ';')) {
+        if (-not [string]::IsNullOrWhiteSpace($part)) {
+            $outputDirectoryValues += $part
+        }
+    }
+}
+
+foreach ($directory in $outputDirectoryValues) {
     if ([string]::IsNullOrWhiteSpace($directory)) {
         throw "插件输出目录不能为空: $Target"
     }
@@ -49,13 +97,7 @@ foreach ($directory in $OutputDirectories) {
         }
     }
     $manifestOutput = Join-Path $outputDirectory "$Target.dsmplugin.json"
-    $generatorArguments = @{
-        SourceManifest = $SourceManifest
-        ModulePath = $stagedModule
-        OutputPath = $manifestOutput
-        BuildId = $BuildId
-    }
-    & $generator @generatorArguments
+    Write-PluginManifest $SourceManifest $stagedModule $manifestOutput $BuildId
 
     foreach ($sidecarName in @(
             "$Target.lib",

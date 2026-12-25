@@ -1,5 +1,5 @@
 add_library(DSMImGui SHARED
-    "${CMAKE_CURRENT_SOURCE_DIR}/DSMImGui.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Private/DSMImGui.cpp"
     "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/imgui/imgui.cpp"
     "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/imgui/imgui_draw.cpp"
     "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/imgui/imgui_tables.cpp"
@@ -10,16 +10,18 @@ add_library(DSMImGui SHARED
     "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/ImGuizmo/ImCurveEdit.cpp"
     "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/ImGuizmo/ImGradient.cpp"
     "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/ImGuizmo/ImSequencer.cpp"
-    "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/ImGuizmo/GraphEditor.cpp")
+    "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/ImGuizmo/GraphEditor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DSMImGui.def")
 target_compile_features(DSMImGui PRIVATE cxx_std_23)
 target_compile_options(DSMImGui PRIVATE
     /utf-8
     "/FI${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/DsmImguiConfig.h")
 target_compile_definitions(DSMImGui PRIVATE
-    DSM_IMGUI_BUILD
-    ENGINETHIRDPARTY_EXPORTS)
+    DSM_IMGUI_BUILD)
 target_include_directories(DSMImGui PUBLIC
-    "${CMAKE_SOURCE_DIR}/Engine/Source/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Render/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/imgui")
 target_link_libraries(DSMImGui
     PUBLIC
@@ -29,7 +31,7 @@ target_link_libraries(DSMImGui
         d3d12
         dxgi)
 set_target_properties(DSMImGui PROPERTIES
-    WINDOWS_EXPORT_ALL_SYMBOLS TRUE
+    WINDOWS_EXPORT_ALL_SYMBOLS FALSE
     RUNTIME_OUTPUT_DIRECTORY "${DSM_ENGINE_BINARIES_DIR}"
     ARCHIVE_OUTPUT_DIRECTORY "${DSM_ENGINE_BINARIES_DIR}"
     PDB_OUTPUT_DIRECTORY "${DSM_ENGINE_BINARIES_DIR}")

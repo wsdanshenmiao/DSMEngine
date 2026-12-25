@@ -2,7 +2,7 @@
 
 本文定义仓库级验证协议：如何找到稳定验证入口、验证产物应如何组织、失败时按什么路线排查。
 
-具体测试用例、fixture、场景、阈值和命令参数不在本文维护；这些内容放在 `Docs/Guides/VerificationWorkflows.md`、对应 workflow 文档或未来的 `tests/*/README.md` 中。
+具体构建目标、场景、阈值和命令参数放在 `Docs/Guides/VerificationWorkflows.md` 或对应 workflow 文档中。
 
 ## 稳定入口
 
@@ -13,11 +13,11 @@
 - 渲染、着色器、资源生命周期、场景或编辑器行为改动：运行 `.\Engine\Tools\dsm.ps1 build Projects\<名>\<名>.dsmproj`，再启动 `Engine/Binaries/<Config>/DSMEngine.exe` 或 `DSMEditorHost.exe` 做人工观察。
 - 运行配置或项目加载改动：运行 `DSMEngine.exe --validate-runtime --project <dsmproj> --runtime-manifest <runtime.json>`；该入口不注入 UI 输入，只断言模块加载、项目对象与场景加载及模块验证摘要。ImGui 布局落点由 `DSMEditorHost.exe --headless --validate-project` 验证。
 - Shader include 或 shader 路径约定改动：运行 `.\Engine\Tools\CheckShaderIncludes.ps1`；该 gate 要求引擎 shader 只使用 `/EngineShaders/...`，项目 shader 使用 `/GameShaders/...` 或 `/EngineShaders/...`，并检查目标文件存在且不越出挂载根。
-- Shader 编译或缓存改动：先构建 `ShaderCacheTests`，再运行 `build/verification/shader-cache/<Config>/ShaderCacheTests.exe`；覆盖缓存 key、磁盘格式、损坏回退、并发合并和项目切换。
+- Shader 编译或缓存改动：执行 Engine/PBR 构建，再运行项目 `dsm.ps1 validate` 与对应 Shader 运行入口验证。
 - 构建图、目标或工程生成规则变化：先运行 `.\Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\PBR\PBR.dsmproj`，再运行 `cmake --preset engine`；Visual Studio generator 会在配置阶段直接生成工程文件。
 - CMake 构建入口或第三方接入变化：运行 `cmake --preset pbr` 与 `cmake --build --preset pbr-debug`；Capture 对应 `pbr-capture` 与 `pbr-capture-debug`。
 - 项目锚点或资源路径变化：运行 `.\Engine\Tools\dsm.ps1 check Projects\<名>\<名>.dsmproj`，并确认 runtime manifest 与项目描述一致。
-- 项目、插件或 Host 生命周期变化：运行 `.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj`，再按需运行 `PluginContractTests` 与 `.\Engine\Tools\VerifySdkSample.ps1`。
+- 项目、插件或 Host 生命周期变化：运行 `.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj`，再按需运行 `.\Engine\Tools\VerifySdkSample.ps1`。
 - release、性能、优化或配置敏感变更：运行 `cmake --preset engine` 与 `cmake --build --preset engine-release`；项目使用 `pbr`/`pbr-release` 或 `pbr-capture-debug`。
 - 多阶段、跨模块或需要多条验证路径的任务：在 `Docs/ExecPlans/Active/` 的 ExecPlan 中写明验证矩阵。
 
@@ -77,7 +77,7 @@
 - 不要因为构建耗时就声称已运行；未运行必须说明原因。
 - 不要清理与当前任务无关的 `bin/`、`build/`、`Engine/Binaries/` 或用户输出。
 - 不要覆盖 `Projects/` 中的场景或资源，除非任务明确要求。
-- 构建、测试或脚本输出较大时，优先使用 `Engine\Tools\Verify.ps1`；直接执行时也应将完整 stdout/stderr 写入任务专属临时目录，工具返回或最终记录只保留退出码、关键诊断和完整日志路径。
+- 构建或脚本输出较大时，优先使用 `Engine\Tools\Verify.ps1`；直接执行时也应将完整 stdout/stderr 写入任务专属临时目录，工具返回或最终记录只保留退出码、关键诊断和完整日志路径。
 - 直接启动 `DSMEngine.exe` 或 `DSMEditorHost.exe` 属于人工观察入口，必须记录项目、场景、视角、操作路径和观察结果。
 - 涉及 RenderDoc、截图、录像回放或其他外部工具时，记录工具版本、输入文件、输出目录和检查结论。
 

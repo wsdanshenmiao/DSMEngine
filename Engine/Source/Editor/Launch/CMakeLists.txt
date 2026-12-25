@@ -4,11 +4,18 @@ add_executable(DSMEditorHost
 target_compile_features(DSMEditorHost PRIVATE cxx_std_23)
 target_compile_options(DSMEditorHost PRIVATE /utf-8)
 target_include_directories(DSMEditorHost PRIVATE
-    "${CMAKE_SOURCE_DIR}/Engine/Source/Public")
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Editor/Public"
+    "${CMAKE_SOURCE_DIR}/Engine"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Launch/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Core/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Render/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/RenderCore/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public")
 target_link_libraries(DSMEditorHost PRIVATE
     DSMEditor
     DSMImGui
-    DSMEngineRuntime)
+    DSMEngineRuntime
+    EngineJson)
 set_target_properties(DSMEditorHost PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${DSM_ENGINE_BINARIES_DIR}"
     PDB_OUTPUT_DIRECTORY "${DSM_ENGINE_BINARIES_DIR}")

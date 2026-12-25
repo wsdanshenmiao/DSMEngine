@@ -1,10 +1,10 @@
 #include "DSM/Engine/DSMEngineRuntimeApi.h"
 #include "DSM/ProjectModuleApi/DSMProjectModuleApi.h"
-#include "DSM/PluginApi/DSMPluginManager.h"
-#include "Editor/DSMEditor.h"
-#include "Runtime/Core/ContentPaths.h"
-#include "Runtime/EngineRuntime/DSMEngine.h"
-#include "Runtime/Launch/RuntimeHostSupport.h"
+#include "DSMPluginManager.h"
+#include "DSMEditor.h"
+#include "ContentPaths.h"
+#include "DSMEngine.h"
+#include "RuntimeHostSupport.h"
 
 #include <filesystem>
 #include <iostream>
@@ -13,14 +13,6 @@
 
 namespace
 {
-    void HostLog(void*, uint32_t, const char* message)
-    {
-        if (message != nullptr)
-        {
-            std::cout << message << '\n';
-        }
-    }
-
     std::filesystem::path ExecutableDirectory()
     {
         wchar_t buffer[MAX_PATH]{};
@@ -32,7 +24,29 @@ namespace
 
     void PluginUiText(void*, const char*) {}
     int32_t PluginUiButton(void*, const char*) { return 0; }
-    int32_t PluginUiCheckbox(void*, const char*, int32_t*) { return 0; }
+
+    bool ValidateLoadedPlugins(DSM::DSMPluginManager& manager)
+    {
+        DSMEditorUiContextV2 ui{};
+        ui.structSize = sizeof(ui);
+        ui.text = &PluginUiText;
+        ui.button = &PluginUiButton;
+        for (uint32_t index = 0; index < manager.GetPanelCount(); ++index)
+        {
+            if (!manager.InvokePanel(index, &ui))
+            {
+                return false;
+            }
+        }
+        for (uint32_t index = 0; index < manager.GetCommandCount(); ++index)
+        {
+            if (!manager.InvokeCommand(index))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     int ValidatePlugin(const std::string& pluginName, const std::filesystem::path& requestedRoot)
     {
@@ -53,18 +67,10 @@ namespace
             return 21;
         }
 
-        DSMEditorUiContextV1 ui{};
-        ui.structSize = sizeof(ui);
-        ui.text = &PluginUiText;
-        ui.button = &PluginUiButton;
-        ui.checkbox = &PluginUiCheckbox;
-        for (uint32_t index = 0; index < manager.GetPanelCount(); ++index)
+        if (!ValidateLoadedPlugins(manager))
         {
-            manager.InvokePanel(index, &ui);
-        }
-        for (uint32_t index = 0; index < manager.GetCommandCount(); ++index)
-        {
-            manager.InvokeCommand(index);
+            std::cerr << "插件回调验证失败: " << pluginName << '\n';
+            return 22;
         }
 
         const char* pluginId = manager.GetPluginId(0);
@@ -147,11 +153,6 @@ int main(int argc, char** argv)
 
     DSM::ContentPaths::Initialize(projectFile);
     DSM::ContentPaths::SetProjectRoot(project.projectRoot);
-    if (!DSM_InitializeRuntimeModules())
-    {
-        std::cerr << "Engine Runtime 模块初始化失败\n";
-        return 4;
-    }
 
     DSM::DSMEngine engine{};
     DSM::EngineParameters parameters{};
@@ -163,18 +164,13 @@ int main(int argc, char** argv)
     }
 
     const std::string projectFileText = std::filesystem::absolute(projectFile).lexically_normal().string();
-    const std::string runtimeManifestText = std::filesystem::absolute(runtimeManifest).lexically_normal().string();
-    DSMHostServiceTableV1 services{};
+    DSMHostServiceTableV2 services{};
     services.structSize = sizeof(services);
     services.abiMajor = DSM_PROJECT_MODULE_ABI_MAJOR;
     services.abiMinor = DSM_PROJECT_MODULE_ABI_MINOR;
-    services.engine = &engine;
     services.projectFile = projectFileText.c_str();
-    services.runtimeManifest = runtimeManifestText.c_str();
     services.argc = argc;
     services.argv = argv;
-    services.validationFlags = validateProject ? DSM_PROJECT_VALIDATE_PROJECT : 0u;
-    services.log = &HostLog;
 
     DSM::HostSupport::ProjectModuleSession session{};
     if (!session.Load(modules, error) || !session.Start(services, error))
@@ -252,6 +248,11 @@ int main(int argc, char** argv)
         {
             std::cerr << error << '\n';
             exitCode = 8;
+        }
+        if (exitCode == 0 && !ValidateLoadedPlugins(pluginManager))
+        {
+            std::cerr << "Editor 插件回调验证失败\n";
+            exitCode = 12;
         }
         if (exitCode == 0)
         {

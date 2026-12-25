@@ -7,23 +7,22 @@
 DSMEngine 是基于 CMake、MSVC、C++23 和 Direct3D 12 的 Windows 引擎。
 
 - Engine 代码：`Engine/Source/`
-- Engine 外部契约：`Engine/Source/Public/DSM/`
+- Engine 外部契约与 Schema：`Engine/Source/Contracts/DSM/`
 - Runtime：`Engine/Source/Runtime/`
 - Editor：`Engine/Source/Editor/`
 - Engine Shader：`Engine/Shaders/`
 - Engine Content：`Engine/Content/`
 - Engine CMake 公共构建规则：`Engine/BuildSystem/`
 - Engine 构建与验证工具：`Engine/Tools/`
-- Engine 自动化测试：`Engine/Tests/`
 - Engine 插件：`Engine/Plugins/`
 - Engine 第三方依赖：`Engine/Source/ThirdParty/`
-- 项目：`Projects/PBR/`、`Projects/RayTracing/`、`Projects/GaussianSplatting/`
+- 项目：`Projects/PBR/`；项目也可以位于仓库外并通过显式 `.dsmproj` 路径构建
 - 项目描述：`Projects/*/*.dsmproj`
 - 生成产物：`build/`、`Engine/Binaries/`、`Projects/*/Binaries/`、`Projects/*/Intermediate/`
 
-Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene`、`DSMRender`、`DSMProject` 和 `DSMRuntime`，源码分别位于 `Engine/Source/Runtime/` 下不带 `DSM` 前缀的本地模块目录，并在各自目录的 `CMakeLists.txt` 中声明。它们以静态/对象闭包只由 `DSMEngineRuntime.dll` 私有吸收，产品和测试规则不得绕过该边界；只有声明 `testedModules` 的不部署测试可链接被测内部静态模块。
+Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene`、`DSMRender`、`DSMProject` 和 `DSMRuntime`，源码分别位于 `Engine/Source/Runtime/` 下不带 `DSM` 前缀的本地模块目录，并在各自目录的 `CMakeLists.txt` 中声明。每个模块只使用 `Public/` 与 `Private/`，公共头直接放在 `Public/` 根下并由模块 target 向依赖者传播。它们以静态/对象闭包只由 `DSMEngineRuntime.dll` 私有吸收，任何非静态产品 target 不得绕过该边界。
 
-当前物理动态边界为 `DSMEngineRuntime.dll`、`DSMImGui.dll`、`DSMEditor.dll`、项目 `*Module.dll` 和插件 DLL。`DSMEngineHost` 输出唯一 Runtime 入口 `DSMEngine.exe`，`DSMEditorHost` 输出唯一 Editor 入口；项目不提供 `main/WinMain`。CMake 直接消费 `Projects/*/*.dsmproj`、源码插件 manifest 和各模块本地 `CMakeLists.txt`，并在 `build/cmake/<preset>/generated/dsm_modules.json` 生成供 staging 使用的模块图；该文件不是源码清单。`Engine/Tools/StageRuntimeClosure.ps1` 按生成的模块图部署开发期运行闭包。
+当前物理动态边界为 `DSMEngineRuntime.dll`、`DSMImGui.dll`、`DSMEditor.dll`、项目 `*Module.dll` 和插件 DLL。`DSMEngineHost` 输出唯一 Runtime 入口 `DSMEngine.exe`，`DSMEditorHost` 输出唯一 Editor 入口；项目不提供 `main/WinMain`，只通过版本化 `DSMProjectModuleApiV2` 和 `DSMEngineProjectSdk` 接入。外部插件使用纯 C ABI 2、`queryService` 和版本化服务表；项目插件按 manifest 的 `hosts` 在 `.dsmproj` 的 `runtime.plugins` / `editor.plugins` 中声明，分别由 RuntimeHost 与 EditorHost 加载。CMake 直接消费 `.dsmproj`、源码插件 manifest 和各模块本地 `CMakeLists.txt`，并在 `build/cmake/<preset>/generated/dsm_modules.json` 生成供 staging 使用的模块图；该文件不是源码清单。`Engine/Tools/StageRuntimeClosure.ps1` 按生成的模块图部署开发期运行闭包。
 
 ## 文档地图
 
@@ -37,7 +36,6 @@ Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphi
 - `Docs/Reviews/`：Review 记录和验证证据。
 - `.agents/skills/`：项目本地 Skill 说明。
 - `Engine/Tools/`：Engine 构建、部署、SDK 和项目 CLI 包装。
-- `Engine/Tests/`：Engine 单元、契约和集成测试；项目测试放在各自 `Projects/<Name>/Tests/`。
 - `.tmp/`：临时日志、清单和验证输出。
 
 `Docs/` 下的分类目录和说明性文档使用 PascalCase；`README.md`、`.gitkeep` 和日期前缀中的连字符保留约定格式。
@@ -83,7 +81,6 @@ cmake --build --preset pbr-capture-debug
 cmake --build build/cmake/pbr --config Debug --target PBRModule
 cmake --build build/cmake/pbr --config Debug --target PBRTools
 cmake --build build/cmake/pbr --config Debug --target DSMSamplePlugin
-cmake --build build/cmake/pbr --config Debug --target VirtualFileSystemTests
 
 .\Engine\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
 .\Engine\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj
@@ -99,6 +96,14 @@ cmake --build build/cmake/pbr --config Debug --target VirtualFileSystemTests
 cmake --preset pbr
 cmake --build --preset pbr-release
 ```
+
+## 构建与验证成本
+
+- 迭代时使用单 target 构建；同一批 CMake/BuildSystem 修改只配置一次。BuildSystem 变化可能触发 Assimp、Runtime 等深层依赖重编译。
+- 同一配置的不同 preset 共享 `Engine/Binaries/<Config>`，不要无目的来回切换。`engine` 用于验证 `DSM_BUILD_PROJECTS=OFF`，`pbr` 用于常规项目，`pbr-capture` 用于 Capture 变体。
+- 跨模块、ABI、导出、staging 或发布改动默认在收尾运行一次 Debug/Release 完整矩阵；失败重试只重建失败目标。LTO 等额外实验需明确要求。
+- 构建验证优先使用 `Engine\Tools\Verify.ps1`；直接执行耗时命令时将完整日志写入 `.tmp/verification/`，只保留摘要和路径。
+- 失败时先读已有 `status.raw.json` 和日志；没有新增证据不重复配置或构建。文档和纯评审改动不触发完整构建。
 
 ## 任务流
 

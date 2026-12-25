@@ -64,7 +64,7 @@ $sourceFull = [System.IO.Path]::GetFullPath($SourceDirectory)
 $engineBinFull = Join-Path $repoRoot "Engine/Binaries/$ConfigDirectory"
 [void](New-Item -ItemType Directory -Force -Path $destinationFull)
 
-$searchDirectories = @($sourceFull, $engineBinFull, $destinationFull) |
+$searchDirectories = @($engineBinFull, $sourceFull) |
     Where-Object { Test-Path -LiteralPath $_ -PathType Container } |
     Select-Object -Unique
 

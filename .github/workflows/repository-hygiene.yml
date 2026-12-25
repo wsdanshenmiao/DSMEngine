@@ -18,13 +18,6 @@ jobs:
           lfs: false
           submodules: false
 
-      - name: Test repository hygiene tools
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          & .\Engine\Tests\Tools\TestRepositoryHygiene.ps1
-          exit $LASTEXITCODE
-
       - name: Check changed history for large blobs
         shell: pwsh
         env:

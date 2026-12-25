@@ -10,7 +10,7 @@
 ```
 
 日期：2026-11-13 初版，2026-12-02 拆分为两部分
-关联分析：[UE 5.7.4 RenderGraph（RDG）实现分析](../../Knowledge/UE57RenderGraphImplementationAnalysis.md)
+关联分析：[UE 5.7.4 RenderGraph（RDG）实现分析](../../Knowledge/UE/UE57RenderGraphImplementationAnalysis.md)
 
 > 2026-12-06 更新：Pass 注册已统一为 `RenderGraph::AddPass(name, queue, flags, setup, execute)`
 > 回调 API，`IRenderGraphPass` 和 `IRenderPass` 已删除。下文出现这两个历史接口的段落是
@@ -852,7 +852,7 @@ E:\Code\DSMEngine
 
 ```powershell
 git diff --check
-Test-Path Docs\Knowledge\UE57RenderGraphImplementationAnalysis.md
+Test-Path Docs\Knowledge\UE\UE57RenderGraphImplementationAnalysis.md
 Test-Path Docs\ExecPlans\Active\2026-11-13-RenderGraph.md
 ```
 

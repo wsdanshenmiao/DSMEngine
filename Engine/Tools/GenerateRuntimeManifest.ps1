@@ -67,7 +67,7 @@ $currentModule = [ordered]@{
     id = $ModuleId
     path = $relativeModulePath
     entry = "DSM_ProjectModule_GetApi"
-    abiMajor = 1
+    abiMajor = 2
     abiMinor = 0
 }
 $mergedModules = @($existingModules) + @($currentModule)

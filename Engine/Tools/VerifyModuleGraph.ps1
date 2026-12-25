@@ -3,6 +3,8 @@ param(
     [string]$Manifest = '',
     [string]$ProjectFile = '',
     [string]$RuntimeManifest = '',
+    [string]$ConfigurationDirectory = '',
+    [switch]$SkipRuntimeManifest,
     [switch]$Json
 )
 
@@ -87,7 +89,7 @@ if ($hasManifest) {
                 continue
             }
             $isRuntimeFacade = $module.id -eq 'DSMEngineRuntime'
-            if ($module.role -ne 'test' -and -not $isRuntimeFacade -and
+            if (-not $isRuntimeFacade -and
                 $byId[$dep].type -eq 'static' -and $module.type -ne 'static') {
                 Add-Error "产品目标 $($module.id) 不得直接依赖内部静态模块 $dep"
             }
@@ -189,6 +191,9 @@ function Read-SourcePluginManifest([System.IO.FileInfo]$File, [string]$Category)
     if ($manifest.schemaVersion -ne 1) {
         Add-Error "插件源码 manifest schemaVersion 必须为 1: $($File.FullName)"
     }
+    if ([int]$manifest.pluginAbi -ne 2) {
+        Add-Error "插件源码 manifest pluginAbi 必须为 2: $($File.FullName)"
+    }
     if ($manifest.buildTarget -isnot [string] -or
         [string]::IsNullOrWhiteSpace([string]$manifest.buildTarget)) {
         Add-Error "插件源码 manifest buildTarget 必须是构建目标名字符串: $($File.FullName)"
@@ -287,14 +292,13 @@ function Test-RuntimeManifestFile([string]$ManifestPath, $ProjectDescriptor, [st
         if (-not $modulePath -or -not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
             Add-Error "Runtime manifest 模块路径无效或不存在: $id -> $($entry.path)"
         }
-        if ($entry.abiMajor -ne 1 -or $entry.abiMinor -gt 0) {
+        if ($entry.abiMajor -ne 2 -or $entry.abiMinor -gt 0) {
             Add-Error "Runtime manifest 模块 ABI 不匹配: $id"
         }
     }
 }
 
 $projectCount = 0
-$selectedProjectFound = $false
 $selectedProjectFull = if ($ProjectFile) {
     if ([System.IO.Path]::IsPathRooted($ProjectFile)) {
         [System.IO.Path]::GetFullPath($ProjectFile)
@@ -306,9 +310,28 @@ if ($selectedProjectFull -and -not (Test-Path -LiteralPath $selectedProjectFull 
     Add-Error "项目描述不存在: $selectedProjectFull"
 }
 
-$projectRootPath = Join-Path $repoRoot 'Projects'
-if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
-    foreach ($projectDirectory in @(Get-ChildItem -LiteralPath $projectRootPath -Directory | Sort-Object Name)) {
+$projectDirectories = @()
+if ($selectedProjectFull) {
+    if (Test-Path -LiteralPath $selectedProjectFull -PathType Leaf) {
+        if ([string]::Equals(
+                [System.IO.Path]::GetExtension($selectedProjectFull),
+                '.dsmproj',
+                [StringComparison]::OrdinalIgnoreCase)) {
+            $projectDirectories = @(Get-Item -LiteralPath (Split-Path -Parent $selectedProjectFull))
+        } else {
+            Add-Error "ProjectFile 必须使用 .dsmproj 扩展名: $selectedProjectFull"
+        }
+    }
+} else {
+    $projectRootPath = Join-Path $repoRoot 'Projects'
+    if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
+        $projectDirectories = @(
+            Get-ChildItem -LiteralPath $projectRootPath -Directory | Sort-Object Name)
+    }
+}
+
+if ($projectDirectories.Count -gt 0) {
+    foreach ($projectDirectory in $projectDirectories) {
         $projectFiles = @(Get-ChildItem -LiteralPath $projectDirectory.FullName -Filter '*.dsmproj' -File)
         if ($projectFiles.Count -eq 0) { continue }
         if ($projectFiles.Count -gt 1) {
@@ -316,10 +339,6 @@ if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
             continue
         }
         $descriptorFile = $projectFiles[0]
-        if ($selectedProjectFull -and
-            [string]::Equals($descriptorFile.FullName, $selectedProjectFull, [StringComparison]::OrdinalIgnoreCase)) {
-            $selectedProjectFound = $true
-        }
         $projectCount++
         try {
             $descriptor = Get-Content -Raw -Encoding UTF8 -LiteralPath $descriptorFile.FullName | ConvertFrom-Json
@@ -332,7 +351,7 @@ if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
             [string]::IsNullOrWhiteSpace([string]$descriptor.displayName)) {
             Add-Error "项目描述必须使用 schemaVersion=1 并提供 projectId/displayName: $($descriptorFile.FullName)"
         }
-        foreach ($forbiddenTopLevel in @('modules', 'plugins', 'tools', 'tests')) {
+        foreach ($forbiddenTopLevel in @('modules', 'plugins', 'tools')) {
             if ($descriptor.PSObject.Properties.Name -contains $forbiddenTopLevel) {
                 Add-Error "项目描述顶层不得出现 $forbiddenTopLevel，请放入 runtime/editor/build 命名空间: $($descriptorFile.FullName)"
             }
@@ -373,6 +392,18 @@ if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
                 $contentRoot = Get-ContainedPath $projectDirectory.FullName ([string]$descriptor.runtime.contentRoot)
                 if (-not $contentRoot -or -not (Test-Path -LiteralPath $contentRoot -PathType Container)) {
                     Add-Error "项目 runtime.contentRoot 无效: $($descriptorFile.FullName)"
+                } elseif ($descriptor.runtime.startupScene) {
+                    $startupScene = [string]$descriptor.runtime.startupScene
+                    if (-not $startupScene.StartsWith('/Game/', [StringComparison]::Ordinal) -or
+                        -not $startupScene.EndsWith('.dsmscene', [StringComparison]::OrdinalIgnoreCase)) {
+                        Add-Error "runtime.startupScene 必须使用 /Game/ 下的 .dsmscene: $startupScene"
+                    } else {
+                        $relativeScene = $startupScene.Substring(6) -replace '/', [System.IO.Path]::DirectorySeparatorChar
+                        $scenePath = Get-ContainedPath $contentRoot $relativeScene
+                        if (-not $scenePath -or -not (Test-Path -LiteralPath $scenePath -PathType Leaf)) {
+                            Add-Error "runtime.startupScene 不存在或越界: $startupScene"
+                        }
+                    }
                 }
             }
         }
@@ -390,13 +421,32 @@ if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
                     } else {
                         $sourcePlugins[$plugin.Id] = $plugin
                     }
-                    if ($plugin.Hosts -notcontains 'editor') {
-                        Add-Error "项目插件必须声明 editor host: $($plugin.Id)"
-                    }
                 }
             }
         }
-        $declaredPlugins = @{}
+
+        $declaredRuntimePlugins = @{}
+        if ($descriptor.runtime -and $descriptor.runtime.plugins) {
+            foreach ($declared in @($descriptor.runtime.plugins)) {
+                $id = [string]$declared.id
+                if ([string]::IsNullOrWhiteSpace($id)) {
+                    Add-Error "runtime.plugins 条目缺少 id: $($descriptorFile.FullName)"
+                    continue
+                }
+                if ($declaredRuntimePlugins.ContainsKey($id)) {
+                    Add-Error "runtime.plugins 声明重复: $id"
+                } else {
+                    $declaredRuntimePlugins[$id] = $true
+                }
+                if (-not $sourcePlugins.ContainsKey($id)) {
+                    Add-Error "runtime.plugins 声明的插件没有源码 manifest: $id"
+                } elseif ($sourcePlugins[$id].Hosts -notcontains 'runtime') {
+                    Add-Error "runtime.plugins 声明的插件未提供 runtime host: $id"
+                }
+            }
+        }
+
+        $declaredEditorPlugins = @{}
         if ($descriptor.editor -and $descriptor.editor.plugins) {
             foreach ($declared in @($descriptor.editor.plugins)) {
                 $id = [string]$declared.id
@@ -404,24 +454,37 @@ if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
                     Add-Error "editor.plugins 条目缺少 id: $($descriptorFile.FullName)"
                     continue
                 }
-                if ($declaredPlugins.ContainsKey($id)) {
+                if ($declaredEditorPlugins.ContainsKey($id)) {
                     Add-Error "editor.plugins 声明重复: $id"
                 } else {
-                    $declaredPlugins[$id] = $true
+                    $declaredEditorPlugins[$id] = $true
                 }
                 if (-not $sourcePlugins.ContainsKey($id)) {
                     Add-Error "editor.plugins 声明的插件没有源码 manifest: $id"
+                } elseif ($sourcePlugins[$id].Hosts -notcontains 'editor') {
+                    Add-Error "editor.plugins 声明的插件未提供 editor host: $id"
                 }
             }
         }
+
         foreach ($id in $sourcePlugins.Keys) {
-            if (-not $declaredPlugins.ContainsKey($id)) {
-                Add-Error "项目存在未在 editor.plugins 声明的插件: $id"
+            $plugin = $sourcePlugins[$id]
+            if (-not $declaredRuntimePlugins.ContainsKey($id) -and
+                -not $declaredEditorPlugins.ContainsKey($id)) {
+                Add-Error "项目存在未在 runtime.plugins 或 editor.plugins 声明的插件: $id"
+            }
+            if ($plugin.Hosts -contains 'runtime' -and
+                -not $declaredRuntimePlugins.ContainsKey($id)) {
+                Add-Error "项目 Runtime 插件未在 runtime.plugins 声明: $id"
+            }
+            if ($plugin.Hosts -contains 'editor' -and
+                -not $declaredEditorPlugins.ContainsKey($id)) {
+                Add-Error "项目 Editor 插件未在 editor.plugins 声明: $id"
             }
         }
 
         if ($descriptor.build) {
-            foreach ($group in @('tools', 'tests')) {
+            foreach ($group in @('tools')) {
                 $groupIds = @{}
                 foreach ($entry in @($descriptor.build.$group)) {
                     if ($null -eq $entry) { continue }
@@ -448,39 +511,27 @@ if (Test-Path -LiteralPath $projectRootPath -PathType Container) {
                     if (-not $sourcePath -or -not (Test-Path -LiteralPath $sourcePath -PathType Container)) {
                         Add-Error "项目目标源码目录不存在或越界: $source"
                     }
-                    $tested = @($entry.testedModules)
-                    if ($group -eq 'tools' -and $tested.Count -gt 0) {
-                        Add-Error "工具目标不得声明 testedModules: $id"
-                    }
-                    if ($group -eq 'tests') {
-                        foreach ($testedId in $tested) {
-                            if (-not $hasManifest) {
-                                continue
-                            }
-                            if (-not $byId.ContainsKey([string]$testedId) -or
-                                $byId[[string]$testedId].type -ne 'static') {
-                                Add-Error "项目测试 testedModules 只能引用内部静态模块: $id -> $testedId"
-                            }
-                        }
-                    }
                 }
             }
         }
 
-        $runtimeManifestFiles = @(
-            Get-ChildItem -LiteralPath $projectDirectory.FullName -Recurse -Filter '*.runtime.json' -File |
-                Where-Object { $_.FullName -notmatch '[\\/]Intermediate[\\/]' })
-        foreach ($generatedManifest in $runtimeManifestFiles) {
-            Test-RuntimeManifestFile $generatedManifest.FullName $descriptor $projectDirectory.FullName
+        if (-not $SkipRuntimeManifest) {
+            $runtimeManifestFiles = @(
+                Get-ChildItem -LiteralPath $projectDirectory.FullName -Recurse -Filter '*.runtime.json' -File |
+                    Where-Object { $_.FullName -notmatch '[\\/]Intermediate[\\/]' })
+            if (-not [string]::IsNullOrWhiteSpace($ConfigurationDirectory)) {
+                $runtimeManifestFiles = @(
+                    $runtimeManifestFiles |
+                        Where-Object { $_.Directory.Name -eq $ConfigurationDirectory })
+            }
+            foreach ($generatedManifest in $runtimeManifestFiles) {
+                Test-RuntimeManifestFile $generatedManifest.FullName $descriptor $projectDirectory.FullName
+            }
         }
     }
 }
 
-if ($selectedProjectFull -and -not $selectedProjectFound -and
-    (Test-Path -LiteralPath $selectedProjectFull -PathType Leaf)) {
-    Add-Error "ProjectFile 不在 Projects/<Name>/*.dsmproj 约定下: $selectedProjectFull"
-}
-if ($RuntimeManifest) {
+if ($RuntimeManifest -and -not $SkipRuntimeManifest) {
     $runtimeManifestFull = if ([System.IO.Path]::IsPathRooted($RuntimeManifest)) {
         [System.IO.Path]::GetFullPath($RuntimeManifest)
     } else {
