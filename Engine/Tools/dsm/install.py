@@ -3,8 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import shutil
-import tempfile
 import urllib.request
 import uuid
 import zipfile
@@ -37,6 +37,27 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _dxc_architecture() -> str:
+    machine = platform.machine().lower()
+    if machine in {"amd64", "x86_64"}:
+        return "x64"
+    if machine in {"arm64", "aarch64"}:
+        return "arm64"
+    if machine in {"x86", "i386", "i686"}:
+        return "x86"
+    raise DsmError(f"不支持的 DXC 主机架构: {platform.machine()}")
+
+
+def _copy_directory_contents(source: Path, destination: Path) -> None:
+    destination.mkdir(parents=True, exist_ok=True)
+    for child in source.iterdir():
+        target = destination / child.name
+        if child.is_dir():
+            shutil.copytree(child, target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(child, target)
 
 
 def install_dxc(
@@ -91,28 +112,44 @@ def install_dxc(
                 if not member_path.is_relative_to(extract_root_resolved):
                     raise DsmError(f"DXC 压缩包包含越界路径: {member.filename}")
             bundle.extractall(extract_root)
-        compiler = next(
-            (
-                candidate
-                for candidate in extract_root.rglob("dxcompiler.dll")
-                if candidate.is_file() and candidate.parent.name.lower() == "bin"
-            ),
-            None,
+        architecture = _dxc_architecture()
+        bin_root = extract_root / "bin" / architecture
+        include_root = extract_root / "inc"
+        lib_root = extract_root / "lib" / architecture
+        source_files = (
+            bin_root / "dxcompiler.dll",
+            bin_root / "dxil.dll",
+            include_root / "dxcapi.h",
+            lib_root / "dxcompiler.lib",
         )
-        if compiler is None:
-            raise DsmError("DXC 压缩包中没有 bin/dxcompiler.dll")
-        kit_root = compiler.parent.parent
+        missing_sources = [
+            path.relative_to(extract_root).as_posix()
+            for path in source_files
+            if not path.is_file()
+        ]
+        if missing_sources:
+            raise DsmError(
+                f"DXC 压缩包缺少 {architecture} 工具链文件: "
+                + ", ".join(missing_sources)
+            )
         if destination.exists():
             if not destination.resolve().is_relative_to(dependency_root.resolve()):
                 raise DsmError(f"拒绝覆盖 build/dependencies 之外的 DXC 目录: {destination}")
             safe_remove_tree(dependency_root, destination)
         destination.mkdir(parents=True, exist_ok=True)
-        for child in kit_root.iterdir():
-            target = destination / child.name
-            if child.is_dir():
-                shutil.copytree(child, target, dirs_exist_ok=True)
-            else:
-                shutil.copy2(child, target)
+        _copy_directory_contents(bin_root, destination / "bin")
+        _copy_directory_contents(include_root, destination / "include")
+        _copy_directory_contents(lib_root, destination / "lib")
+        missing_destination = [
+            relative.as_posix()
+            for relative in REQUIRED_DXC_FILES
+            if not (destination / relative).is_file()
+        ]
+        if missing_destination:
+            raise DsmError(
+                "DXC 安装结果不完整: "
+                + ", ".join(missing_destination)
+            )
         metadata = {
             "version": version,
             "sha256": release["sha256"],

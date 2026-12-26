@@ -60,17 +60,21 @@ class CliSurfaceTests(unittest.TestCase):
 
 class DxcInstallTests(unittest.TestCase):
     def _fake_archive(self) -> bytes:
+        architecture = dxc_install._dxc_architecture()
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as bundle:
-            bundle.writestr("dxc/bin/dxcompiler.dll", b"compiler")
-            bundle.writestr("dxc/bin/dxil.dll", b"dxil")
-            bundle.writestr("dxc/include/dxcapi.h", b"header")
-            bundle.writestr("dxc/lib/dxcompiler.lib", b"lib")
-            bundle.writestr("dxc/readme.txt", b"kit")
+            bundle.writestr(f"bin/{architecture}/dxc.exe", b"dxc")
+            bundle.writestr(f"bin/{architecture}/dxcompiler.dll", b"compiler")
+            bundle.writestr(f"bin/{architecture}/dxil.dll", b"dxil")
+            bundle.writestr("inc/dxcapi.h", b"header")
+            bundle.writestr("inc/d3d12shader.h", b"header")
+            bundle.writestr(f"lib/{architecture}/dxcompiler.lib", b"lib")
+            bundle.writestr("readme.txt", b"kit")
         return buffer.getvalue()
 
     def test_install_from_cached_archive_and_idempotence(self) -> None:
         archive_bytes = self._fake_archive()
+        architecture = dxc_install._dxc_architecture()
         release = {
             "url": "https://example.invalid/dxc.zip",
             "sha256": hashlib.sha256(archive_bytes).hexdigest(),
@@ -93,6 +97,14 @@ class DxcInstallTests(unittest.TestCase):
                 self.assertEqual(metadata["version"], "1.8.2405")
                 self.assertEqual(metadata["sha256"], release["sha256"])
                 self.assertTrue((destination / "bin" / "dxcompiler.dll").is_file())
+                self.assertTrue((destination / "bin" / "dxil.dll").is_file())
+                self.assertTrue((destination / "bin" / "dxc.exe").is_file())
+                self.assertTrue((destination / "include" / "dxcapi.h").is_file())
+                self.assertTrue(
+                    (destination / "include" / "d3d12shader.h").is_file()
+                )
+                self.assertTrue((destination / "lib" / "dxcompiler.lib").is_file())
+                self.assertFalse((destination / "bin" / architecture).exists())
                 with mock.patch.object(
                     dxc_install.urllib.request,
                     "urlopen",
