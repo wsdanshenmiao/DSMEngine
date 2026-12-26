@@ -47,7 +47,7 @@ DSMEditorHost.exe --service table-------------> <ProjectEditorPlugin>.dll
 | Assimp、stb_image | 私有进入 `DSMAssets`，最终只存在于 `DSMEngineRuntime.dll` 内部 |
 | pugixml | 随 Assimp 私有编译；CMake 注入 `Engine/Source/ThirdParty/Overrides/PugixmlConfigOverride.h`，禁止其 `dllexport` 泄漏 |
 | entt、nlohmann/json、spdlog | header-only/interface，不生成独立 DLL |
-| DXC | 固定版本 `directxshadercompiler 1.8.2405`，由 `Engine/Tools/InstallDxc.ps1` 安装，部署 `dxcompiler.dll`/`dxil.dll` |
+| DXC | 固定版本 `directxshadercompiler 1.8.2405`，由 `python Engine/Tools/dsm.py install-dxc` 安装，部署 `dxcompiler.dll`/`dxil.dll` |
 | Streamline | 默认配置链接并部署最小 6 个 DLL；Capture 配置不链接、不部署 |
 | ImGui | 只进入 `DSMImGui.dll`，由 EditorHost 加载 |
 | ImGuizmo | 编入 `DSMImGui.dll`。它的模板/全局访问直接依赖 ImGui 的 `GImGui`，与 ImGui core 放在同一 DLL 才能保证跨 Editor 调用时访问同一个 context；Runtime Host 不加载该 DLL |
@@ -68,8 +68,8 @@ C++ 接口要求同工具链、同标准库和同构建配置，不承诺跨编�
 ## 构建与部署闭包
 
 各 Engine 模块目录的 `CMakeLists.txt` 声明目标、依赖、外部系统和 include 边界；CMake 在配置期
-生成 `build/cmake/<preset>/generated/dsm_modules.json` 供 staging 与校验脚本使用。CMake 目标图
-是唯一事实来源，`Engine/Tools/StageRuntimeClosure.ps1` 不再手写 DLL 列表。
+生成 `build/cmake/<preset>/generated/dsm_modules.json` 供 staging 与校验使用。CMake 目标图
+是唯一事实来源，原生 `DSMTool stage-runtime` 不再手写 DLL 列表。
 
 闭包脚本按目标依赖图计算：
 
@@ -142,8 +142,8 @@ dumpbin /exports Projects\PBR\Binaries\Debug\PBRModule.dll
 SDK 独立样例编译与加载：
 
 ```powershell
-.\Engine\Tools\StageSdk.ps1 -Configuration Debug
-.\Engine\Tools\VerifySdkSample.ps1 -Configuration Debug
+python Engine\Tools\dsm.py stage-sdk --configuration Debug
+python Engine\Tools\dsm.py verify-sdk-sample --configuration Debug
 ```
 
 ## 剩余限制

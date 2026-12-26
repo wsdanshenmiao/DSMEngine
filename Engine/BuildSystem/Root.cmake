@@ -42,29 +42,65 @@ set(DSM_ENGINE_BINARIES_DIR
     "${CMAKE_SOURCE_DIR}/Engine/Binaries/$<CONFIG>${DSM_RUNTIME_OUTPUT_SUFFIX}")
 set(DSM_GENERATED_MODULES_MANIFEST
     "${CMAKE_BINARY_DIR}/generated/dsm_modules.json")
-find_program(DSM_PWSH_EXECUTABLE
-    NAMES pwsh powershell
-    PATHS "$ENV{SystemRoot}/System32/WindowsPowerShell/v1.0"
-    REQUIRED)
+
+option(DSM_BUILD_HOST_TOOLS
+    "构建原生 DSM Host 工具；交叉编译目标架构时必须关闭并提供 DSM_HOST_TOOL"
+    ON)
+set(DSM_HOST_TOOL "" CACHE FILEPATH
+    "显式指定原生 DSMTool 可执行文件；交叉编译时必须提供，不能使用目标架构工具")
+
+if(CMAKE_CROSSCOMPILING AND DSM_BUILD_HOST_TOOLS)
+    message(FATAL_ERROR
+        "交叉编译时不能构建并执行目标架构 DSMTool。"
+        "请设置 -DDSM_BUILD_HOST_TOOLS=OFF，并通过 "
+        "-DDSM_HOST_TOOL=<原生 DSMTool 可执行文件> 指定 Host 工具。")
+endif()
+if(NOT DSM_BUILD_HOST_TOOLS AND NOT DSM_HOST_TOOL)
+    message(FATAL_ERROR
+        "DSM_BUILD_HOST_TOOLS=OFF 时必须通过 DSM_HOST_TOOL 指定原生 DSMTool。")
+endif()
+if(DSM_HOST_TOOL)
+    get_filename_component(dsm_host_tool_absolute "${DSM_HOST_TOOL}" ABSOLUTE
+        BASE_DIR "${CMAKE_BINARY_DIR}")
+    if(NOT EXISTS "${dsm_host_tool_absolute}" OR IS_DIRECTORY "${dsm_host_tool_absolute}")
+        message(FATAL_ERROR "DSM_HOST_TOOL 不存在或不是文件: ${dsm_host_tool_absolute}")
+    endif()
+    set(DSM_HOST_TOOL "${dsm_host_tool_absolute}" CACHE FILEPATH "" FORCE)
+endif()
+
+function(dsm_resolve_host_tool out_var)
+    if(DSM_HOST_TOOL)
+        set(${out_var} "${DSM_HOST_TOOL}" PARENT_SCOPE)
+    elseif(TARGET DSMTool)
+        set(${out_var} "$<TARGET_FILE:DSMTool>" PARENT_SCOPE)
+    else()
+        message(FATAL_ERROR "未配置 DSM_HOST_TOOL，且当前构建未提供 DSMTool target")
+    endif()
+endfunction()
+
+if(DSM_BUILD_HOST_TOOLS)
+    add_subdirectory(Engine/Tools/DSMTools)
+endif()
 
 function(dsm_stage_target_closure target_name module_id)
+    dsm_resolve_host_tool(dsm_host_tool)
     set(stage_command
-        "${DSM_PWSH_EXECUTABLE}"
-        -NoLogo
-        -NoProfile
-        -NonInteractive
-        -File
-        "${CMAKE_SOURCE_DIR}/Engine/Tools/StageRuntimeClosure.ps1"
-        -Target "${module_id}"
-        -SourceDirectory "$<TARGET_FILE_DIR:${target_name}>"
-        -Destination "$<TARGET_FILE_DIR:${target_name}>"
-        -ConfigDirectory "$<CONFIG>${DSM_RUNTIME_OUTPUT_SUFFIX}"
-        -Manifest "${DSM_GENERATED_MODULES_MANIFEST}"
-        -Streamline "${DSM_STREAMLINE_STAGE_ARGUMENT}")
+        "${dsm_host_tool}"
+        stage-runtime
+        --target "${module_id}"
+        --source-directory "$<TARGET_FILE_DIR:${target_name}>"
+        --destination "$<TARGET_FILE_DIR:${target_name}>"
+        --config-directory "$<CONFIG>${DSM_RUNTIME_OUTPUT_SUFFIX}"
+        --manifest "${DSM_GENERATED_MODULES_MANIFEST}"
+        --streamline "${DSM_STREAMLINE_STAGE_ARGUMENT}"
+        --root "${CMAKE_SOURCE_DIR}")
     if(DSM_DXC_RUNTIME_DIR)
-        list(APPEND stage_command -DxcRuntimeDirectory "${DSM_DXC_RUNTIME_DIR}")
+        list(APPEND stage_command --dxc-runtime-directory "${DSM_DXC_RUNTIME_DIR}")
     elseif(DEFINED DSM_DXC_KIT_DIR AND DSM_DXC_KIT_DIR)
-        list(APPEND stage_command -DxcRuntimeDirectory "${DSM_DXC_KIT_DIR}/bin")
+        list(APPEND stage_command --dxc-runtime-directory "${DSM_DXC_KIT_DIR}/bin")
+    endif()
+    if(TARGET DSMTool)
+        add_dependencies(${target_name} DSMTool)
     endif()
     add_custom_command(TARGET ${target_name} POST_BUILD
         COMMAND ${stage_command}

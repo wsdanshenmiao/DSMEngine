@@ -21,7 +21,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          & .\Engine\Tools\InstallDxc.ps1
+          & python .\Engine\Tools\dsm.py install-dxc
           exit $LASTEXITCODE
 
       - name: Configure CMake
@@ -42,11 +42,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $verifyArguments = @{
-            Manifest = "build/ci/generated/dsm_modules.json"
-            ProjectFile = "Projects\PBR\PBR.dsmproj"
-          }
-          & .\Engine\Tools\VerifyModuleGraph.ps1 @verifyArguments
+          $verifyArguments = @(
+            "Engine/Tools/dsm.py",
+            "verify-module-graph",
+            "--manifest", "build/ci/generated/dsm_modules.json",
+            "--project-file", "Projects/PBR/PBR.dsmproj",
+            "--configuration", "Release"
+          )
+          & python @verifyArguments
           exit $LASTEXITCODE
 
       - name: Build engine, projects and plugins

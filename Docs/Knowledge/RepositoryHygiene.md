@@ -24,7 +24,7 @@ City 和普通构建不受影响。
 
 ## 仓库大文件门禁
 
-`Engine/Tools/CheckRepositoryHygiene.ps1` 按 GitHub 的门槛检查普通 Git blob：
+`python Engine/Tools/dsm.py check-repository` 按 GitHub 的门槛检查普通 Git blob：
 
 - 超过 50 MiB：提醒，不阻断。
 - 超过 100 MiB：阻断，退出码为 1。
@@ -33,23 +33,23 @@ City 和普通构建不受影响。
 检查暂存内容：
 
 ```powershell
-.\Engine\Tools\CheckRepositoryHygiene.ps1 -Staged
+python Engine\Tools\dsm.py check-repository --staged
 ```
 
 检查一段提交历史：
 
 ```powershell
-.\Engine\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
+python Engine\Tools\dsm.py check-repository --range origin/main..HEAD
 ```
 
 可选安装本地 hook：
 
 ```powershell
-.\Engine\Tools\InstallGitHooks.ps1
+python Engine\Tools\dsm.py install-git-hooks
 ```
 
 `.github/workflows/repository-hygiene.yml` 会在 PR 和 push 时执行相同门禁及对应
-PowerShell 测试。
+Python 标准库测试。
 
 ## Streamline 运行库例外
 

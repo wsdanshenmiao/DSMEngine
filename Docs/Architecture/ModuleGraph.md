@@ -63,7 +63,7 @@ Editor 当前实际导入的 ImGui/ImGuizmo 符号。
 - CMake 在配置期扫描内部 `Projects/*/*.dsmproj`，或读取 `DSM_PROJECT_FILE` 指定的仓库外项目描述，并直接扫描对应插件 manifest；staging 所需的模块图写入 `build/cmake/<preset>/generated/dsm_modules.json`，该生成文件不是源码真源。
 - `.dsmproj` 的 `runtime.plugins` 与 `editor.plugins` 分别匹配项目插件的 `hosts`；同一 manifest 可同时服务两个 Host，但只生成一个目标并部署到对应两个加载目录。
 - CMake 自动把项目 Runtime 模块、插件和 Tools 归入 `DSMProjectTargets`；构建预设不需要硬编码项目目标名。
-- `VerifyModuleGraph.ps1` 校验项目/插件 schema、运行 manifest；传入生成的模块图时同时检查重复目标、非法静态依赖和循环依赖。
+- `DSMTool validate-module-graph`（由 `python Engine/Tools/dsm.py verify-module-graph` 调用）校验项目/插件 schema、运行 manifest；传入生成的模块图时同时检查重复目标、非法静态依赖和循环依赖。
 - `Engine/Binaries/<Config>/` 保存 Engine 最终产物；`build/` 保存构建中间物和验证记录。
 - 项目根目录可以是仓库内 `Projects/<Project>/`，也可以是仓库外任意目录；其 `Binaries/<Config>/` 保存项目模块、runtime manifest 和项目插件输出。
 - 项目只有一个 Runtime 模块时，源码根为 `Projects/<Project>/Source/`，只编译该目录顶层 `*.cpp`；多个 Runtime 模块使用 `Source/<Target>/` 子目录，避免多目标重复编译。
@@ -72,7 +72,7 @@ Editor 当前实际导入的 ImGui/ImGuizmo 符号。
 
 ## 开发期运行闭包
 
-- CMake 构建目标后调用 `Engine/Tools/StageRuntimeClosure.ps1`，从生成的模块图和 `externalDeployments` 计算共享 DLL/PDB、DXC 与 Streamline 运行文件。
+- CMake 构建目标后调用 `DSMTool stage-runtime`，从生成的模块图和 `externalDeployments` 计算共享 DLL/PDB、DXC 与 Streamline 运行文件。
 - Host 输出目录为 `Engine/Binaries/<Config>[-Capture]/`，其中包含 `DSMEngine.exe`、`DSMEditorHost.exe`、Engine DLL/PDB、运行库和 `dsm.<Target>.closure.json`。
 - 项目输出目录只包含项目模块 DLL/PDB、`*.runtime.json` 与可选插件加载目录，不复制 Host 或 Engine 运行库。
 - SDK 输出为 `Engine/Binaries/<Config>/Sdk/`（Include、Schema、Samples）和独立 `ImportLibs/`；插件输入不包含 Editor/ImGui 导入库。

@@ -4,6 +4,52 @@
         {
             "components": {
                 "dsm.scene.mesh-renderer": {
+                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
+                    "castShadow": true,
+                    "enabled": true,
+                    "localBounds": {
+                        "max": [
+                            0.5,
+                            0.5,
+                            0.5
+                        ],
+                        "min": [
+                            -0.5,
+                            -0.5,
+                            -0.5
+                        ]
+                    },
+                    "meshKey": "/0",
+                    "receiveShadow": true,
+                    "renderLayer": 0
+                },
+                "dsm.scene.transform": {
+                    "position": [
+                        0.6000000238418579,
+                        0.550000011920929,
+                        4.199999809265137
+                    ],
+                    "rotation": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ],
+                    "scale": [
+                        0.2800000011920929,
+                        2.0999999046325684,
+                        0.25
+                    ]
+                }
+            },
+            "enabled": true,
+            "name": "ValidationBar_4",
+            "parent": -1,
+            "tag": "Validation"
+        },
+        {
+            "components": {
+                "dsm.scene.mesh-renderer": {
                     "assetPath": "/Game/Models/DlssValidation/BaseCube.obj",
                     "castShadow": false,
                     "enabled": true,
@@ -49,47 +95,49 @@
         },
         {
             "components": {
-                "dsm.scene.mesh-renderer": {
-                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "localBounds": {
-                        "max": [
-                            0.5,
-                            0.5,
-                            0.5
-                        ],
-                        "min": [
-                            -0.5,
-                            -0.5,
-                            -0.5
-                        ]
-                    },
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+                "dsm.scene.light": {
+                    "color": [
+                        1.149999976158142,
+                        1.100000023841858,
+                        1.0,
+                        1.0
+                    ],
+                    "direction": [
+                        -0.39950108528137207,
+                        -0.7990016937255859,
+                        0.44943884015083313
+                    ],
+                    "innerAngle": 0.0,
+                    "outerAngle": 0.0,
+                    "position": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "range": 0.0,
+                    "type": 0
                 },
                 "dsm.scene.transform": {
                     "position": [
-                        -0.6000000238418579,
-                        0.550000011920929,
-                        4.199999809265137
+                        0.0,
+                        0.0,
+                        0.0
                     ],
                     "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
+                        0.41732534766197205,
+                        -0.3179939091205597,
+                        0.15866675972938538,
+                        0.8363876938819885
                     ],
                     "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
+                        1.0,
+                        1.0,
+                        1.0
                     ]
                 }
             },
             "enabled": true,
-            "name": "ValidationBar_2",
+            "name": "ValidationDirectionalLight",
             "parent": -1,
             "tag": "Validation"
         },
@@ -163,6 +211,52 @@
                 },
                 "dsm.scene.transform": {
                     "position": [
+                        -0.6000000238418579,
+                        0.550000011920929,
+                        4.199999809265137
+                    ],
+                    "rotation": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ],
+                    "scale": [
+                        0.2800000011920929,
+                        2.0999999046325684,
+                        0.25
+                    ]
+                }
+            },
+            "enabled": true,
+            "name": "ValidationBar_2",
+            "parent": -1,
+            "tag": "Validation"
+        },
+        {
+            "components": {
+                "dsm.scene.mesh-renderer": {
+                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
+                    "castShadow": true,
+                    "enabled": true,
+                    "localBounds": {
+                        "max": [
+                            0.5,
+                            0.5,
+                            0.5
+                        ],
+                        "min": [
+                            -0.5,
+                            -0.5,
+                            -0.5
+                        ]
+                    },
+                    "meshKey": "/0",
+                    "receiveShadow": true,
+                    "renderLayer": 0
+                },
+                "dsm.scene.transform": {
+                    "position": [
                         -1.7999999523162842,
                         0.550000011920929,
                         4.199999809265137
@@ -182,54 +276,6 @@
             },
             "enabled": true,
             "name": "ValidationBar_0",
-            "parent": -1,
-            "tag": "Validation"
-        },
-        {
-            "components": {
-                "dsm.scene.light": {
-                    "color": [
-                        1.149999976158142,
-                        1.100000023841858,
-                        1.0,
-                        1.0
-                    ],
-                    "direction": [
-                        -0.3995010554790497,
-                        -0.7990016937255859,
-                        0.4494388699531555
-                    ],
-                    "innerAngle": 0.0,
-                    "outerAngle": 0.0,
-                    "position": [
-                        0.0,
-                        0.0,
-                        0.0
-                    ],
-                    "range": 0.0,
-                    "type": 0
-                },
-                "dsm.scene.transform": {
-                    "position": [
-                        0.0,
-                        0.0,
-                        0.0
-                    ],
-                    "rotation": [
-                        0.41732534766197205,
-                        -0.3179938793182373,
-                        0.158666729927063,
-                        0.8363876938819885
-                    ],
-                    "scale": [
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
-                }
-            },
-            "enabled": true,
-            "name": "ValidationDirectionalLight",
             "parent": -1,
             "tag": "Validation"
         },
@@ -328,52 +374,6 @@
         {
             "components": {
                 "dsm.scene.mesh-renderer": {
-                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "localBounds": {
-                        "max": [
-                            0.5,
-                            0.5,
-                            0.5
-                        ],
-                        "min": [
-                            -0.5,
-                            -0.5,
-                            -0.5
-                        ]
-                    },
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
-                },
-                "dsm.scene.transform": {
-                    "position": [
-                        0.6000000238418579,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
-                }
-            },
-            "enabled": true,
-            "name": "ValidationBar_4",
-            "parent": -1,
-            "tag": "Validation"
-        },
-        {
-            "components": {
-                "dsm.scene.mesh-renderer": {
                     "assetPath": "/Game/Models/DlssValidation/GlassPanel.obj",
                     "castShadow": false,
                     "enabled": true,
@@ -399,7 +399,7 @@
                 },
                 "dsm.scene.transform": {
                     "position": [
-                        0.22463175654411316,
+                        0.0427214652299881,
                         0.550000011920929,
                         3.0
                     ],
@@ -541,8 +541,8 @@
                 },
                 "dsm.scene.transform": {
                     "position": [
-                        -1.5151132345199585,
-                        0.5486768484115601,
+                        -0.07558035850524902,
+                        0.40542298555374146,
                         3.549999952316284
                     ],
                     "rotation": [

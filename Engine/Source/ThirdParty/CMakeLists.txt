@@ -83,7 +83,8 @@ if(NOT DSM_DXC_KIT_DIR)
 endif()
 if(NOT DSM_DXC_KIT_DIR)
     message(FATAL_ERROR
-        "未找到 DXC ${DSM_DXC_VERSION} kit。运行 Engine/Tools/InstallDxc.ps1，"
+        "未找到 DXC ${DSM_DXC_VERSION} kit。运行 "
+        "python Engine/Tools/dsm.py install-dxc，"
         "或传入 -DDSM_DXC_KIT_DIR=<包含 include/lib/bin 的目录>")
 endif()
 set(DSM_DXC_KIT_DIR "${DSM_DXC_KIT_DIR}" CACHE PATH "" FORCE)

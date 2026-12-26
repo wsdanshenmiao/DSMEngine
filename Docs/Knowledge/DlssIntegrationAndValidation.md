@@ -157,7 +157,7 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 
 ### 自动证据
 
-- `ValidateDlss.ps1` 覆盖 Forward/Deferred × TAA/四个 DLSS SR/DLAA；
+- `python Engine/Tools/dsm.py validate-dlss` 覆盖 Forward/Deferred × TAA/四个 DLSS SR/DLAA；
 - 逐帧记录模式、渲染/输出尺寸、帧时间、DLSS 估算显存、DXGI Local usage/budget、工作集/私有字节、Debug Layer 错误、Evaluate/失败/Options/VRAM 告警；
 - 生命周期场景覆盖 resize/restore、相机 teleport/restore、FOV change/restore、六档切换和场景重载；
 - Nsight Graphics 2026.4.1 捕获验证每帧一次 `NVSDK_NGX_D3D12_EvaluateFeature`，确认资源对象与 DLSS 后处理顺序；
@@ -234,19 +234,19 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 
 ```powershell
 # 1000 帧验证场景矩阵与连续截图
-.\Engine\Tools\ValidateDlss.ps1 -Configuration Release -Frames 1000 -Warmup 60 -Screenshots -ScreenshotFrames 6 -OutputDirectory .tmp/verification/dlss-validation/final-fixture-1000-synced
+python Engine\Tools\dsm.py validate-dlss --configuration Release --frames 1000 --warmup 60 --screenshots --screenshot-frames 6 --output-directory .tmp/verification/dlss-validation/final-fixture-1000-synced
 
 # 复杂 PBR 场景
-.\Engine\Tools\ValidateDlss.ps1 -Configuration Release -Scene /Game/Scenes/Sponza100Lights.dsmscene -Frames 300 -Warmup 60 -OutputDirectory .tmp/verification/dlss-validation/final-sponza-300-synced
+python Engine\Tools\dsm.py validate-dlss --configuration Release --scene /Game/Scenes/Sponza100Lights.dsmscene --frames 300 --warmup 60 --output-directory .tmp/verification/dlss-validation/final-sponza-300-synced
 
 # 4K 压力
-.\Engine\Tools\ValidateDlss.ps1 -Configuration Release -Resolution 3840x2160 -Frames 300 -Warmup 60 -OutputDirectory .tmp/verification/dlss-validation/final-4k-300-synced
+python Engine\Tools\dsm.py validate-dlss --configuration Release --resolution 3840x2160 --frames 300 --warmup 60 --output-directory .tmp/verification/dlss-validation/final-4k-300-synced
 
 # GPU capture
-.\Engine\Tools\ValidateDlss.ps1 -Configuration Release -Frames 30 -Warmup 10 -Screenshots -NsightCapture -OutputDirectory .tmp/verification/dlss-validation/final-capture
+python Engine\Tools\dsm.py validate-dlss --configuration Release --frames 30 --warmup 10 --screenshots --nsight-capture --output-directory .tmp/verification/dlss-validation/final-capture
 
 # 生命周期事件与 Debug Layer
-.\Engine\Tools\ValidateDlss.ps1 -Configuration Debug -Scenario events -Pipelines forward -Modes taa -Frames 240 -DebugLayer -OutputDirectory .tmp/verification/dlss-validation/final-events-forward-debug-layer
+python Engine\Tools\dsm.py validate-dlss --configuration Debug --scenario events --pipeline forward --mode taa --frames 240 --debug-layer --output-directory .tmp/verification/dlss-validation/final-events-forward-debug-layer
 ```
 
 原始证据保存在 `.tmp/verification/dlss-validation/`。这些是忽略的临时产物，文档只保存路径和摘要；需要长期归档时，应把精简摘要或截图复制到明确的评审资产位置，而不是提交大型 capture。

@@ -36,14 +36,14 @@ Runtime Host 只读取公共身份和 `runtime`；EditorHost 额外读取 `edito
 - 项目下的每个插件 manifest 都必须至少在一个声明列表中出现，且不能存在未声明 Host 的插件产物。
 - `build.tools` 的 `source` 必须是项目根内相对目录。
 - 源码真源是 `.dsmproj` 与插件 manifest；CMake 在配置阶段直接扫描它们生成项目模块、插件和工具目标，不再维护中间项目构建描述。
-- 所有项目可部署目标自动汇总到 `DSMProjectTargets`；`dsm.ps1` 和 preset 只调用聚合目标，不解读 `.dsmproj`。
-- 项目根目录不要求位于 Engine 仓库内；仓库外项目通过 CMake 的 `DSM_PROJECT_FILE` 或 `dsm.ps1` 的显式项目路径构建，Host 运行时同样接收显式 `.dsmproj` 和 runtime manifest 路径。
+- 所有项目可部署目标自动汇总到 `DSMProjectTargets`；Python CLI 和 preset 只调用聚合目标，不解读 `.dsmproj`。
+- 项目根目录不要求位于 Engine 仓库内；仓库外项目通过 CMake 的 `DSM_PROJECT_FILE` 或 `python Engine/Tools/dsm.py` 的显式项目路径构建，Host 运行时同样接收显式 `.dsmproj` 和 runtime manifest 路径。
 
 ### `<Project>.runtime.json`
 
 由 CMake 构建目标生成，包含 `projectId`、目标平台/架构、Engine 兼容信息、模块逻辑 ID、
 相对 DLL 路径、模块 ABI 和构建 ID。不得包含项目设置、绝对路径或依赖当前工作目录的推断。
-当前所有构建目标都通过 `Engine/Tools/GenerateRuntimeManifest.ps1` 更新该文件；多个模块目标合并进同一份
+当前所有构建目标都通过 `DSMTool generate-runtime-manifest` 更新该文件；多个模块目标合并进同一份
 `<Project>.runtime.json`，模块路径相对 manifest 所在目录。
 
 ## 导出 ABI

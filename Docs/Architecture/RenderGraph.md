@@ -776,7 +776,7 @@ PostEffect。
 
 ### 15.1 图 Dump
 
-PowerShell：
+命令：
 
 ```powershell
 $env:DSM_RG_DUMP='1'
@@ -823,7 +823,7 @@ RenderGraph、TAA 与真实管线改动通过项目构建、Host 验证和运行
 ```powershell
 cmake --preset pbr
 cmake --build --preset pbr-debug
-.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 .\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 25 --debug-layer
 .\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --deferred --smoke-frames 25 --debug-layer
 .\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 300

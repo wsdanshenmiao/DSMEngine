@@ -71,17 +71,23 @@ function(dsm_add_manifest_plugin manifest_file output_base)
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugin-import-libs/${plugin_target}"
         PDB_OUTPUT_DIRECTORY "${primary_output_dir}")
 
+    dsm_resolve_host_tool(dsm_host_tool)
+    set(stage_plugin_command
+        "${dsm_host_tool}"
+        stage-plugin
+        --target "${plugin_target}"
+        --module-path "$<TARGET_FILE:${plugin_target}>"
+        --source-manifest "${manifest_file}"
+        --build-id development)
+    foreach(plugin_output_dir IN LISTS plugin_output_dirs)
+        list(APPEND stage_plugin_command
+            --output-directory "${plugin_output_dir}")
+    endforeach()
+    if(TARGET DSMTool)
+        add_dependencies(${plugin_target} DSMTool)
+    endif()
     add_custom_command(TARGET ${plugin_target} POST_BUILD
-        COMMAND "${DSM_PWSH_EXECUTABLE}"
-            -NoLogo
-            -NoProfile
-            -NonInteractive
-            -File "${CMAKE_SOURCE_DIR}/Engine/Tools/StagePluginArtifact.ps1"
-            -Target "${plugin_target}"
-            -ModulePath "$<TARGET_FILE:${plugin_target}>"
-            -SourceManifest "${manifest_file}"
-            -OutputDirectories "${plugin_output_dirs}"
-            -BuildId development
+        COMMAND ${stage_plugin_command}
         VERBATIM)
 
     if(plugin_for_runtime AND TARGET DSMEngineHost)
@@ -166,17 +172,18 @@ function(dsm_add_project_from_file project_file)
         if(TARGET DSMEditorHost)
             add_dependencies(DSMEditorHost ${module_target})
         endif()
+        dsm_resolve_host_tool(dsm_host_tool)
+        if(TARGET DSMTool)
+            add_dependencies(${module_target} DSMTool)
+        endif()
         add_custom_command(TARGET ${module_target} POST_BUILD
-            COMMAND "${DSM_PWSH_EXECUTABLE}"
-                -NoLogo
-                -NoProfile
-                -NonInteractive
-                -File "${CMAKE_SOURCE_DIR}/Engine/Tools/GenerateRuntimeManifest.ps1"
-                -ProjectFile "${project_file}"
-                -ModulePath "$<TARGET_FILE:${module_target}>"
-                -ModuleId "${module_id}"
-                -OutputPath "${project_binary_dir}/${project_base}.runtime.json"
-                -BuildId development
+            COMMAND "${dsm_host_tool}"
+                generate-runtime-manifest
+                --project-file "${project_file}"
+                --module-path "$<TARGET_FILE:${module_target}>"
+                --module-id "${module_id}"
+                --output-path "${project_binary_dir}/${project_base}.runtime.json"
+                --build-id development
             VERBATIM)
     endforeach()
 

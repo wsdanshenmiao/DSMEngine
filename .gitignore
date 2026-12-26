@@ -44,6 +44,10 @@ tmp/
 *.cache
 .workbuddy/
 
+# Python
+__pycache__/
+*.py[cod]
+
 # Local-only external assets
 Projects/*/Content/External/Bistro/
 Projects/*/Content/External/EmeraldSquare/

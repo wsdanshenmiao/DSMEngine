@@ -43,7 +43,7 @@
 首次配置前安装固定版本 DXC：
 
 ```powershell
-.\Engine\Tools\InstallDxc.ps1
+python Engine\Tools\dsm.py install-dxc
 ```
 
 构建 Engine 与 Editor：
@@ -89,7 +89,7 @@ cmake --build build/cmake/pbr --config Debug --target PBRModule
 ```powershell
 cmake --preset pbr
 cmake --build --preset pbr-debug
-.\Engine\Tools\dsm.ps1 run Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj
 ```
 
 记录内容：
@@ -121,9 +121,9 @@ cmake --build --preset pbr-debug
 
 ```powershell
 cmake --preset pbr
-.\Engine\Tools\VerifyModuleGraph.ps1 `
-  -Manifest build\cmake\pbr\generated\dsm_modules.json `
-  -ProjectFile Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py verify-module-graph `
+  --manifest build\cmake\pbr\generated\dsm_modules.json `
+  --project-file Projects\PBR\PBR.dsmproj
 cmake --build --preset pbr-debug
 ```
 

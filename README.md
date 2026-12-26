@@ -73,7 +73,7 @@ OSM2World、Project PLATEAU 及对应的大型 `Stress_*.dsmscene` 只保存在�
 仓库大文件门禁与 GitHub 阈值一致：超过 50 MiB 提醒，超过 100 MiB 阻断。
 
 ```powershell
-.\Engine\Tools\CheckRepositoryHygiene.ps1 -Range origin/main..HEAD
+python Engine\Tools\dsm.py check-repository --range origin/main..HEAD
 ```
 
 ## 环境要求
@@ -84,7 +84,8 @@ OSM2World、Project PLATEAU 及对应的大型 `Stress_*.dsmscene` 只保存在�
 - Git，并初始化仓库子模块
 - CMake 3.25 或更新版本
 - 默认 preset 使用 `Visual Studio 17 2022` generator 与 MSVC 14.44 工具集
-- 固定版本 DXC 1.8.2405，由 `Engine/Tools/InstallDxc.ps1` 下载到 `build/dependencies/`
+- Python 3（仅使用标准库）运行开发者 CLI
+- 固定版本 DXC 1.8.2405，由 Python `install-dxc` 命令下载到 `build/dependencies/`
 - 支持 DirectX 12 的 GPU
 - 使用 DXR 的项目需要支持 DXR 的 GPU
 - DLSS 需要兼容的 NVIDIA GPU 和驱动
@@ -102,7 +103,7 @@ git submodule update --init --recursive
 首次配置前安装固定版本 DXC：
 
 ```powershell
-.\Engine\Tools\InstallDxc.ps1
+python Engine\Tools\dsm.py install-dxc
 ```
 
 构建 Engine 与 Host：
@@ -173,15 +174,15 @@ Streamline；无 NVIDIA 环境可使用 TAA 或 `--no-streamline`。`pbr-capture
 .\Engine\Binaries\Debug\DSMEditorHost.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
 ```
 
-统一项目入口（需要 PowerShell 7 的 `pwsh`）：
+统一项目入口：
 
 ```powershell
-.\Engine\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-.\Engine\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj
-.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py check Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py build Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 ```
 
-`Engine/Tools/dsm.ps1` 提供 `check`、`build`、`run`、`editor`、`validate` 和 `plugin` 命令。
+`Engine/Tools/dsm.py` 提供 `configure`、`check`、`build`、`run`、`editor`、`validate`、`plugin`、`stage-sdk`、`install-dxc`、`verify` 等命令；从 `Engine/Tools/` 也可运行 `python -m dsm`。CMake 构建后置动作调用原生 C++ `DSMTool`，不依赖 PowerShell。
 
 ## 更多文档
 

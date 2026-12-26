@@ -85,6 +85,6 @@ Engine/Binaries/<Config>/ImportLibs/
   DSMImGui.lib
 ```
 
-插件只使用 `Sdk/`；示例在 `Engine/Tools/VerifySdkSample.ps1` 中通过显式 `/DDSM_PLUGIN_BUILD`
+插件只使用 `Sdk/`；示例由 `python Engine/Tools/dsm.py verify-sdk-sample` 通过显式 `DSM_PLUGIN_BUILD`
 独立编译并验证不导入 Editor/ImGui/Runtime 库。`ImportLibs/` 仅供 Host、Engine 内部工具和同构建宿主组件使用。
 
