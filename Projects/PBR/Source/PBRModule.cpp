@@ -1,4 +1,5 @@
 #include "DSM/ProjectModuleApi/DSMProjectModuleApi.h"
+#include "PbrDlssValidationScripts.h"
 #include "ProjectRuntime.h"
 
 #include <cstdio>
@@ -53,6 +54,11 @@ namespace
         }
         g_state = {};
         g_state.services = *services;
+        if (!DSM::PbrValidation::RegisterDlssValidationScripts())
+        {
+            g_state = {};
+            return 2;
+        }
         *moduleState = &g_state;
         return 0;
     }
@@ -81,7 +87,11 @@ namespace
         return 0;
     }
 
-    int32_t ShutdownModule(void*) { return 0; }
+    int32_t ShutdownModule(void*)
+    {
+        DSM::PbrValidation::UnregisterDlssValidationScripts();
+        return 0;
+    }
 
     int32_t ValidateProject(void*)
     {

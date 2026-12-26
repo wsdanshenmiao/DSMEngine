@@ -39,12 +39,20 @@ namespace DSM
         {
             ImGui::Separator();
             ImGui::Text("Script");
-            ImGui::TextDisabled(
-                "Type: %s",
-                object.HasComponent<NativeScriptComponent>() &&
-                    object.GetComponent<NativeScriptComponent>().IsBound()
-                    ? "Bound"
-                    : "None");
+            if (object.HasComponent<NativeScriptComponent>()) {
+                const NativeScriptComponent component =
+                    object.GetComponent<NativeScriptComponent>();
+                const std::string scriptType = component.GetScriptType();
+                const std::string displayType = scriptType.empty()
+                    ? std::string{"None"}
+                    : (component.IsBound()
+                        ? scriptType
+                        : scriptType + " (未绑定)");
+                ImGui::TextDisabled("Type: %s", displayType.c_str());
+            }
+            else {
+                ImGui::TextDisabled("Type: None");
+            }
         }
 
         void AddComponent(const GameObject& object) override

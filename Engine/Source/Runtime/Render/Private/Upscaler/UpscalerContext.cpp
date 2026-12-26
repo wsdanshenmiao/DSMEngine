@@ -17,9 +17,14 @@
 #include <cctype>
 #include <format>
 #include <string_view>
+#include <utility>
 
 namespace DSM {
     namespace {
+        // NGX 在极小输出下仍可能通过最优尺寸查询，却在首帧 Evaluate 失败。
+        constexpr uint32_t kMinimumDlssOutputWidth = 64;
+        constexpr uint32_t kMinimumDlssOutputHeight = 36;
+
         sl::DLSSMode ToStreamlineMode(UpscalerMode mode)
         {
             switch (mode) {
@@ -37,6 +42,26 @@ namespace DSM {
             default:
                 return sl::DLSSMode::eOff;
             }
+        }
+
+        sl::DLSSOptions BuildDlssOptions(
+            UpscalerMode mode,
+            uint32_t outputWidth,
+            uint32_t outputHeight)
+        {
+            sl::DLSSOptions options{};
+            options.mode = ToStreamlineMode(mode);
+            options.outputWidth = outputWidth;
+            options.outputHeight = outputHeight;
+            options.colorBuffersHDR = sl::Boolean::eTrue;
+            options.alphaUpscalingEnabled = sl::Boolean::eFalse;
+            // 与 Streamline 2.14.16 头文件推荐值一致，仅在有 A/B 证据时调整。
+            options.qualityPreset = sl::DLSSPreset::ePresetK;
+            options.balancedPreset = sl::DLSSPreset::ePresetK;
+            options.performancePreset = sl::DLSSPreset::ePresetM;
+            options.ultraPerformancePreset = sl::DLSSPreset::ePresetL;
+            options.dlaaPreset = sl::DLSSPreset::ePresetK;
+            return options;
         }
 
         sl::float4x4 ToStreamlineMatrix(const Math::Matrix4& value)
@@ -100,6 +125,19 @@ namespace DSM {
             }
         }
 
+        struct StreamlineStateGuard
+        {
+            ICommandList* commandList = nullptr;
+            bool armed = false;
+
+            ~StreamlineStateGuard()
+            {
+                if (armed && commandList != nullptr) {
+                    commandList->ClearState();
+                }
+            }
+        };
+
     }
 
     struct UpscalerContext::Impl
@@ -117,6 +155,22 @@ namespace DSM {
         bool dlssSupported = false;
         bool resetHistory = true;
         bool outOfVramWarned = false;
+        bool hasOptions = false;
+        UpscalerMode optionsMode = UpscalerMode::Taa;
+        uint32_t optionsOutputWidth = 0;
+        uint32_t optionsOutputHeight = 0;
+        bool estimatedVramValid = false;
+        uint64_t estimatedVramBytes = 0;
+        uint64_t evaluationCount = 0;
+        uint64_t evaluationFailureCount = 0;
+        uint64_t optionsSetCount = 0;
+        uint64_t vramWarnCount = 0;
+        uint32_t firstVramWarnFrame = UINT32_MAX;
+        uint32_t lastVramWarnFrame = UINT32_MAX;
+        uint64_t stateQueryFailureCount = 0;
+        int32_t lastEvaluateResult = 0;
+        int32_t lastOptionsResult = 0;
+        int32_t lastStateResult = 0;
         UpscalerMode loggedMode = UpscalerMode::Taa;
         RenderExtent loggedRenderExtent{};
         RenderExtent loggedOutputExtent{};
@@ -180,7 +234,11 @@ namespace DSM {
         preferences.logMessageCallback = &LogStreamlineMessage;
         preferences.logLevel = enableDebugLog
             ? sl::LogLevel::eDefault : sl::LogLevel::eOff;
-        preferences.flags = sl::PreferenceFlags::eUseFrameBasedResourceTagging;
+        // 注入式图形调试/覆盖层（如 RenderDoc）下不能原地改 DXGI vtable，
+        // 使用 Streamline 的 Factory 代理可与其共存。
+        preferences.flags =
+            sl::PreferenceFlags::eUseFrameBasedResourceTagging |
+            sl::PreferenceFlags::eUseDXGIFactoryProxy;
 
         const sl::Result result = slInit(preferences);
         if (result != sl::Result::eOk) {
@@ -191,6 +249,22 @@ namespace DSM {
 
         m_Impl->initialized = true;
         m_Impl->lastError.clear();
+        m_Impl->hasOptions = false;
+        m_Impl->resetHistory = true;
+        m_Impl->outOfVramWarned = false;
+        m_Impl->hasEvaluationLog = false;
+        m_Impl->estimatedVramValid = false;
+        m_Impl->estimatedVramBytes = 0;
+        m_Impl->evaluationCount = 0;
+        m_Impl->evaluationFailureCount = 0;
+        m_Impl->optionsSetCount = 0;
+        m_Impl->vramWarnCount = 0;
+        m_Impl->firstVramWarnFrame = UINT32_MAX;
+        m_Impl->lastVramWarnFrame = UINT32_MAX;
+        m_Impl->stateQueryFailureCount = 0;
+        m_Impl->lastEvaluateResult = int32_t(sl::Result::eOk);
+        m_Impl->lastOptionsResult = int32_t(sl::Result::eOk);
+        m_Impl->lastStateResult = int32_t(sl::Result::eOk);
         DSM_CORE_INFO(
             "Streamline SDK {}.{}.{} 初始化成功，applicationId={}，"
             "engine=Custom，engineVersion={}，projectId={}",
@@ -216,6 +290,10 @@ namespace DSM {
         m_Impl->dlssSupported = false;
         m_Impl->frameToken = nullptr;
         m_Impl->frameIndex = UINT32_MAX;
+        m_Impl->hasOptions = false;
+        m_Impl->estimatedVramValid = false;
+        m_Impl->hasEvaluationLog = false;
+        m_Impl->resetHistory = true;
     }
 
     bool UpscalerContext::BeginFrame(uint32_t frameIndex)
@@ -251,16 +329,10 @@ namespace DSM {
         m_Impl->deviceSet = true;
 
         auto* device = static_cast<ID3D12Device*>(d3dDevice);
-        IDXGIDevice* dxgiDevice = nullptr;
-        IDXGIAdapter* adapter = nullptr;
-        DXGI_ADAPTER_DESC adapterDesc{};
+        LUID adapterLuid = device->GetAdapterLuid();
         sl::AdapterInfo adapterInfo{};
-        if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgiDevice))) &&
-            SUCCEEDED(dxgiDevice->GetAdapter(&adapter)) &&
-            SUCCEEDED(adapter->GetDesc(&adapterDesc))) {
-            adapterInfo.deviceLUID = reinterpret_cast<uint8_t*>(&adapterDesc.AdapterLuid);
-            adapterInfo.deviceLUIDSizeInBytes = sizeof(LUID);
-        }
+        adapterInfo.deviceLUID = reinterpret_cast<uint8_t*>(&adapterLuid);
+        adapterInfo.deviceLUIDSizeInBytes = sizeof(LUID);
 
         bool featureLoaded = false;
         const sl::Result supportResult = slIsFeatureSupported(sl::kFeatureDLSS, adapterInfo);
@@ -269,13 +341,6 @@ namespace DSM {
             supportResult == sl::Result::eOk &&
             loadedResult == sl::Result::eOk &&
             featureLoaded;
-
-        if (adapter != nullptr) {
-            adapter->Release();
-        }
-        if (dxgiDevice != nullptr) {
-            dxgiDevice->Release();
-        }
 
         if (!m_Impl->dlssSupported) {
             m_Impl->lastError = std::format(
@@ -317,56 +382,126 @@ namespace DSM {
         UpscalerMode mode,
         uint32_t outputWidth,
         uint32_t outputHeight,
-        RenderExtent& extent)
+        RenderExtent& extent,
+        UpscalerExtentInfo* info)
     {
         outputWidth = std::max(outputWidth, 1u);
         outputHeight = std::max(outputHeight, 1u);
         extent = {outputWidth, outputHeight};
+        UpscalerExtentInfo resultInfo{};
+        resultInfo.outputWidth = outputWidth;
+        resultInfo.outputHeight = outputHeight;
         if (mode == UpscalerMode::Taa) {
+            resultInfo.valid = true;
+            resultInfo.optimalExtent = extent;
+            resultInfo.minimumExtent = extent;
+            resultInfo.maximumExtent = extent;
+            if (info != nullptr) {
+                *info = resultInfo;
+            }
             return true;
         }
         if (!IsDlssSupported()) {
+            resultInfo.result = -1;
+            if (info != nullptr) {
+                *info = resultInfo;
+            }
+            if (m_Impl->lastError.empty()) {
+                m_Impl->lastError = "DLSS 当前不可用";
+            }
+            return false;
+        }
+        if (outputWidth < kMinimumDlssOutputWidth ||
+            outputHeight < kMinimumDlssOutputHeight) {
+            resultInfo.result = int32_t(sl::Result::eErrorInvalidParameter);
+            if (info != nullptr) {
+                *info = resultInfo;
+            }
+            m_Impl->lastError = std::format(
+                "DLSS 输出分辨率过低，要求至少 {}x{}，当前 {}x{}",
+                kMinimumDlssOutputWidth,
+                kMinimumDlssOutputHeight,
+                outputWidth,
+                outputHeight);
             return false;
         }
 
-        sl::DLSSOptions options{};
-        options.mode = ToStreamlineMode(mode);
-        options.outputWidth = outputWidth;
-        options.outputHeight = outputHeight;
-        options.colorBuffersHDR = sl::Boolean::eTrue;
-        options.alphaUpscalingEnabled = sl::Boolean::eFalse;
-        options.qualityPreset = sl::DLSSPreset::ePresetK;
-        options.balancedPreset = sl::DLSSPreset::ePresetK;
-        options.performancePreset = sl::DLSSPreset::ePresetM;
-        options.ultraPerformancePreset = sl::DLSSPreset::ePresetL;
-        options.dlaaPreset = sl::DLSSPreset::ePresetK;
-
+        const sl::DLSSOptions options =
+            BuildDlssOptions(mode, outputWidth, outputHeight);
         sl::DLSSOptimalSettings settings{};
         const sl::Result result = slDLSSGetOptimalSettings(options, settings);
-        if (result != sl::Result::eOk ||
-            settings.optimalRenderWidth == 0 ||
-            settings.optimalRenderHeight == 0) {
+        resultInfo.result = int32_t(result);
+        resultInfo.optimalExtent = {
+            settings.optimalRenderWidth, settings.optimalRenderHeight};
+        resultInfo.minimumExtent = {
+            settings.renderWidthMin, settings.renderHeightMin};
+        resultInfo.maximumExtent = {
+            settings.renderWidthMax, settings.renderHeightMax};
+        resultInfo.optimalSharpness = settings.optimalSharpness;
+
+        const auto withinPositive = [](uint32_t value, uint32_t low, uint32_t high) {
+            return low == 0 || value >= low
+                ? (high == 0 || value <= high)
+                : false;
+        };
+        const bool valid = result == sl::Result::eOk &&
+            settings.optimalRenderWidth > 0 &&
+            settings.optimalRenderHeight > 0 &&
+            settings.optimalRenderWidth <= outputWidth &&
+            settings.optimalRenderHeight <= outputHeight &&
+            withinPositive(
+                settings.optimalRenderWidth,
+                settings.renderWidthMin,
+                settings.renderWidthMax) &&
+            withinPositive(
+                settings.optimalRenderHeight,
+                settings.renderHeightMin,
+                settings.renderHeightMax);
+        resultInfo.valid = valid;
+        if (info != nullptr) {
+            *info = resultInfo;
+        }
+        if (!valid) {
             m_Impl->lastError = std::format(
-                "slDLSSGetOptimalSettings 失败，错误码 {}", int32_t(result));
+                "slDLSSGetOptimalSettings 无效，错误码 {}，输出 {}x{}，optimal={}x{}，min={}x{}，max={}x{}",
+                int32_t(result),
+                outputWidth,
+                outputHeight,
+                settings.optimalRenderWidth,
+                settings.optimalRenderHeight,
+                settings.renderWidthMin,
+                settings.renderHeightMin,
+                settings.renderWidthMax,
+                settings.renderHeightMax);
             return false;
         }
-        extent = {settings.optimalRenderWidth, settings.optimalRenderHeight};
+        extent = resultInfo.optimalExtent;
+        m_Impl->lastError.clear();
         return true;
     }
 
     bool UpscalerContext::Evaluate(const UpscalerEvaluateDesc& desc)
     {
+        auto fail = [&](std::string message, bool countFailure = true) {
+            m_Impl->lastError = std::move(message);
+            if (countFailure) {
+                ++m_Impl->evaluationFailureCount;
+            }
+            DSM_CORE_WARN("{}", m_Impl->lastError);
+            return false;
+        };
+
         if (!IsDlssSupported() || m_Impl->frameToken == nullptr ||
             desc.commandList == nullptr || desc.color == nullptr ||
             desc.depth == nullptr || desc.motionVectors == nullptr ||
             desc.output == nullptr) {
-            return false;
+            return fail("DLSS Evaluate 参数或运行状态无效", false);
         }
 
         auto* nativeList = static_cast<ID3D12GraphicsCommandList*>(
             desc.commandList->GetNativeObject(ObjectTypes::D3D12_GraphicsCommandList));
         if (nativeList == nullptr) {
-            return false;
+            return fail("DLSS Evaluate 无法获取 D3D12 命令列表");
         }
 
         auto native = [](ITexture* texture) {
@@ -379,7 +514,7 @@ namespace DSM {
         const auto* outputResource = native(desc.output);
         if (colorResource == nullptr || depthResource == nullptr ||
             motionResource == nullptr || outputResource == nullptr) {
-            return false;
+            return fail("DLSS Evaluate 无法获取输入或输出原生资源");
         }
 
         constexpr D3D12_RESOURCE_STATES shaderResourceState =
@@ -412,12 +547,12 @@ namespace DSM {
             {&depth, sl::kBufferTypeDepth, sl::ResourceLifecycle::eValidUntilEvaluate, &renderExtent},
             {&motion, sl::kBufferTypeMotionVectors, sl::ResourceLifecycle::eValidUntilEvaluate, &renderExtent}};
         auto* commandBuffer = reinterpret_cast<sl::CommandBuffer*>(nativeList);
+        StreamlineStateGuard stateGuard{desc.commandList, true};
         sl::Result result = slSetTagForFrame(
             *m_Impl->frameToken, m_Impl->viewport, tags, uint32_t(std::size(tags)), commandBuffer);
         if (result != sl::Result::eOk) {
-            m_Impl->lastError = std::format(
-                "slSetTagForFrame 失败，错误码 {}", int32_t(result));
-            return false;
+            return fail(std::format(
+                "slSetTagForFrame 失败，错误码 {}", int32_t(result)));
         }
 
         sl::Constants constants{};
@@ -456,57 +591,79 @@ namespace DSM {
         constants.motionVectors3D = sl::Boolean::eFalse;
         constants.reset = (m_Impl->resetHistory || desc.resetHistory)
             ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+        constants.motionVectorsDilated = sl::Boolean::eFalse;
         constants.motionVectorsJittered = sl::Boolean::eFalse;
 
         result = slSetConstants(constants, *m_Impl->frameToken, m_Impl->viewport);
         if (result != sl::Result::eOk) {
-            m_Impl->lastError = std::format(
-                "slSetConstants 失败，错误码 {}", int32_t(result));
-            return false;
+            return fail(std::format(
+                "slSetConstants 失败，错误码 {}", int32_t(result)));
         }
 
-        sl::DLSSOptions options{};
-        options.mode = ToStreamlineMode(desc.mode);
-        options.outputWidth = desc.outputExtent.width;
-        options.outputHeight = desc.outputExtent.height;
-        options.colorBuffersHDR = sl::Boolean::eTrue;
-        options.alphaUpscalingEnabled = sl::Boolean::eFalse;
-        options.qualityPreset = sl::DLSSPreset::ePresetK;
-        options.balancedPreset = sl::DLSSPreset::ePresetK;
-        options.performancePreset = sl::DLSSPreset::ePresetM;
-        options.ultraPerformancePreset = sl::DLSSPreset::ePresetL;
-        options.dlaaPreset = sl::DLSSPreset::ePresetK;
-        result = slDLSSSetOptions(m_Impl->viewport, options);
-        if (result != sl::Result::eOk) {
-            m_Impl->lastError = std::format(
-                "slDLSSSetOptions 失败，错误码 {}", int32_t(result));
-            return false;
+        const bool optionsDirty =
+            !m_Impl->hasOptions ||
+            m_Impl->optionsMode != desc.mode ||
+            m_Impl->optionsOutputWidth != desc.outputExtent.width ||
+            m_Impl->optionsOutputHeight != desc.outputExtent.height;
+        if (optionsDirty) {
+            const sl::DLSSOptions options = BuildDlssOptions(
+                desc.mode, desc.outputExtent.width, desc.outputExtent.height);
+            result = slDLSSSetOptions(m_Impl->viewport, options);
+            ++m_Impl->optionsSetCount;
+            m_Impl->lastOptionsResult = int32_t(result);
+            if (result != sl::Result::eOk) {
+                return fail(std::format(
+                    "slDLSSSetOptions 失败，错误码 {}", int32_t(result)));
+            }
+            m_Impl->hasOptions = true;
+            m_Impl->optionsMode = desc.mode;
+            m_Impl->optionsOutputWidth = desc.outputExtent.width;
+            m_Impl->optionsOutputHeight = desc.outputExtent.height;
         }
 
         // RenderGraph 会在批次结束时合并 barrier；Streamline 内部命令要求进入前资源已处于标签状态。
         desc.commandList->CommitBarriers();
         const sl::BaseStructure* evaluateInputs[] = {&m_Impl->viewport};
+        ++m_Impl->evaluationCount;
+        desc.commandList->BeginEvent("Streamline DLSS Evaluate");
         result = slEvaluateFeature(
             sl::kFeatureDLSS,
             *m_Impl->frameToken,
             evaluateInputs,
             uint32_t(std::size(evaluateInputs)),
             commandBuffer);
+        desc.commandList->EndEvent();
+        m_Impl->lastEvaluateResult = int32_t(result);
         if (result != sl::Result::eOk && result != sl::Result::eWarnOutOfVRAM) {
-            m_Impl->lastError = std::format(
-                "slEvaluateFeature(DLSS) 失败，错误码 {}", int32_t(result));
-            DSM_CORE_WARN("{}", m_Impl->lastError);
             m_Impl->dlssSupported = false;
-            return false;
+            return fail(std::format(
+                "slEvaluateFeature(DLSS) 失败，错误码 {}", int32_t(result)));
         }
         if (result == sl::Result::eWarnOutOfVRAM) {
+            ++m_Impl->vramWarnCount;
+            const uint32_t frame = m_Impl->frameIndex;
+            if (m_Impl->firstVramWarnFrame == UINT32_MAX) {
+                m_Impl->firstVramWarnFrame = frame;
+            }
+            m_Impl->lastVramWarnFrame = frame;
             if (!m_Impl->outOfVramWarned) {
-                DSM_CORE_WARN("DLSS 显存预算告警，继续保持 DLSS 活动；可能出现卡顿");
+                DSM_CORE_WARN(
+                    "DLSS 显存预算告警（帧 {}），继续保持 DLSS 活动；可能出现卡顿",
+                    frame);
                 m_Impl->outOfVramWarned = true;
             }
         }
+
+        sl::DLSSState state{};
+        const sl::Result stateResult = slDLSSGetState(m_Impl->viewport, state);
+        m_Impl->lastStateResult = int32_t(stateResult);
+        if (stateResult == sl::Result::eOk) {
+            m_Impl->estimatedVramValid = true;
+            m_Impl->estimatedVramBytes = state.estimatedVRAMUsageInBytes;
+        }
         else {
-            m_Impl->outOfVramWarned = false;
+            m_Impl->estimatedVramValid = false;
+            ++m_Impl->stateQueryFailureCount;
         }
 
         m_Impl->resetHistory = false;
@@ -525,7 +682,6 @@ namespace DSM {
             m_Impl->loggedOutputExtent = desc.outputExtent;
             m_Impl->hasEvaluationLog = true;
         }
-        desc.commandList->ClearState();
         return true;
     }
 
@@ -539,6 +695,37 @@ namespace DSM {
         if (m_Impl->initialized && m_Impl->deviceSet) {
             slFreeResources(sl::kFeatureDLSS, m_Impl->viewport);
         }
+        m_Impl->resetHistory = true;
+        m_Impl->hasOptions = false;
+        m_Impl->optionsMode = UpscalerMode::Taa;
+        m_Impl->optionsOutputWidth = 0;
+        m_Impl->optionsOutputHeight = 0;
+        m_Impl->hasEvaluationLog = false;
+        m_Impl->loggedMode = UpscalerMode::Taa;
+        m_Impl->loggedRenderExtent = {};
+        m_Impl->loggedOutputExtent = {};
+        m_Impl->estimatedVramValid = false;
+        m_Impl->estimatedVramBytes = 0;
+    }
+
+    UpscalerRuntimeStats UpscalerContext::GetRuntimeStats() const noexcept
+    {
+        UpscalerRuntimeStats stats{};
+        stats.initialized = m_Impl->initialized;
+        stats.dlssSupported = IsDlssSupported();
+        stats.estimatedVramValid = m_Impl->estimatedVramValid;
+        stats.estimatedVramBytes = m_Impl->estimatedVramBytes;
+        stats.evaluationCount = m_Impl->evaluationCount;
+        stats.evaluationFailureCount = m_Impl->evaluationFailureCount;
+        stats.optionsSetCount = m_Impl->optionsSetCount;
+        stats.vramWarnCount = m_Impl->vramWarnCount;
+        stats.firstVramWarnFrame = m_Impl->firstVramWarnFrame;
+        stats.lastVramWarnFrame = m_Impl->lastVramWarnFrame;
+        stats.stateQueryFailureCount = m_Impl->stateQueryFailureCount;
+        stats.lastEvaluateResult = m_Impl->lastEvaluateResult;
+        stats.lastOptionsResult = m_Impl->lastOptionsResult;
+        stats.lastStateResult = m_Impl->lastStateResult;
+        return stats;
     }
 }
 
@@ -614,12 +801,23 @@ namespace DSM {
         UpscalerMode mode,
         uint32_t outputWidth,
         uint32_t outputHeight,
-        RenderExtent& extent)
+        RenderExtent& extent,
+        UpscalerExtentInfo* info)
     {
         extent = {
             std::max(outputWidth, 1u),
             std::max(outputHeight, 1u)};
-        return mode == UpscalerMode::Taa;
+        const bool supported = mode == UpscalerMode::Taa;
+        if (info != nullptr) {
+            info->outputWidth = extent.width;
+            info->outputHeight = extent.height;
+            info->optimalExtent = extent;
+            info->minimumExtent = extent;
+            info->maximumExtent = extent;
+            info->valid = supported;
+            info->result = supported ? 0 : -1;
+        }
+        return supported;
     }
 
     bool UpscalerContext::Evaluate(const UpscalerEvaluateDesc&)
@@ -633,6 +831,11 @@ namespace DSM {
 
     void UpscalerContext::ReleaseResources()
     {
+    }
+
+    UpscalerRuntimeStats UpscalerContext::GetRuntimeStats() const noexcept
+    {
+        return UpscalerRuntimeStats{};
     }
 }
 

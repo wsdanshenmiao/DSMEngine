@@ -28,8 +28,12 @@ namespace DSM {
     {
         bool enableDebugLayer = true;
         bool enableStreamline = true;
+        bool disableVSync = false;
         IMessageCallback* graphicsMessageCallback = nullptr;
         UpscalerMode upscalerMode = UpscalerMode::Taa;
+        // 0 表示沿用引擎/项目配置中的窗口尺寸。
+        uint32_t windowWidth = 0;
+        uint32_t windowHeight = 0;
     };
 
     DSM_RUNTIME_API EngineGlobalContext& GetEngineGlobalContext() noexcept;

@@ -7,6 +7,8 @@
 #include "Shader/ShaderCache.h"
 #include "Upscaler/UpscalerContext.h"
 
+#include <cmath>
+
 namespace DSM{
 
     GraphicsRenderer::GraphicsRenderer(RenderParameters renderDesc)
@@ -40,6 +42,10 @@ namespace DSM{
     {
         m_RenderPipeline = nullptr;
         m_FrameGraphOutput = {};
+        if (m_Internal != nullptr && m_Internal->device != nullptr) {
+            m_Internal->device->WaitForIdle();
+            m_Internal->device->RunGarbageCollection();
+        }
         UpscalerContext::Get().ReleaseResources();
         m_ShaderCache = nullptr;
         m_Internal = nullptr;
@@ -50,6 +56,10 @@ namespace DSM{
     {
         EventDispatcher dispatcher{event};
         dispatcher.Dispatch<WindowResizeEvent>([this](WindowResizeEvent& event){
+            // 最小化/隐藏窗口会报告 0x0，不能把逻辑输出尺寸降成 1x1。
+            if (event.GetWidth() == 0 || event.GetHeight() == 0) {
+                return false;
+            }
             const auto& bufferDesc = m_Internal->GetCurrentBackBuffer()->GetDesc();
             if(bufferDesc.width == event.GetWidth() && bufferDesc.height == event.GetHeight())
                 return false;
@@ -58,6 +68,8 @@ namespace DSM{
             const uint32_t clampedWidth = std::max(event.GetWidth(), 1u);
             const uint32_t clampedHeight = std::max(event.GetHeight(), 1u);
             ResizeFrameBuffer(clampedWidth, clampedHeight);
+            // Runtime 没有 EditorViewport，窗口尺寸就是输出尺寸；Editor 会在下一帧覆盖为视口尺寸。
+            ResizeRenderTexture(clampedWidth, clampedHeight);
             if(m_RenderPipeline != nullptr){
                 m_RenderPipeline->OnResizeFrameBuffer(*this, clampedWidth, clampedHeight);
             }
@@ -73,11 +85,16 @@ namespace DSM{
 
         const uint32_t clampedWidth = std::max(width, 1u);
         const uint32_t clampedHeight = std::max(height, 1u);
+        const bool extentChanged =
+            m_OutputExtent.width != clampedWidth ||
+            m_OutputExtent.height != clampedHeight;
         if (IsDlssMode(m_UpscalerMode) &&
-            (m_OutputExtent.width != clampedWidth ||
-                m_OutputExtent.height != clampedHeight)) {
+            extentChanged) {
             UpscalerContext::Get().ReleaseResources();
             UpscalerContext::Get().ResetHistory();
+        }
+        if (extentChanged) {
+            RequestHistoryReset();
         }
         m_OutputExtent = {clampedWidth, clampedHeight};
         UpdateRenderExtent();
@@ -110,7 +127,8 @@ namespace DSM{
         }
 
         m_Internal->device->WaitForIdle();
-        m_FrameGraphOutput = {};
+        // 模式切换可能发生在 UI 绘制帧内，当前帧输出仍需供 UI 与 Present 使用。
+        // m_FrameGraphOutput 在下一帧 Render 开始前统一释放。
         UpscalerContext::Get().ReleaseResources();
         const UpscalerMode previousMode = m_UpscalerMode;
         m_UpscalerMode = mode;
@@ -122,6 +140,7 @@ namespace DSM{
         }
         UpdateCameraExtent();
         UpscalerContext::Get().ResetHistory();
+        RequestHistoryReset();
         if (m_RenderPipeline != nullptr) {
             m_RenderPipeline->OnResizeRenderTexture(
                 *this, m_RenderExtent.width, m_RenderExtent.height);
@@ -154,6 +173,7 @@ namespace DSM{
 
    void GraphicsRenderer::Render(float deltaTime)
    {
+        UpdateProjectionHistoryReset();
         if (IsDlssMode(m_UpscalerMode) && !IsDlssSupported()) {
             DSM_CORE_WARN("DLSS 运行时失效，回退 TAA：{}",
                 UpscalerContext::Get().GetLastError());
@@ -169,8 +189,13 @@ namespace DSM{
         callback(beforeFrame);
         if(InstrumentationTimer timer{"Begin Frame"}; BeginFrame()){
             if (IsDlssMode(m_UpscalerMode)) {
-                UpscalerContext::Get().BeginFrame(
-                    static_cast<uint32_t>(m_Internal->frameIndex));
+                if (!UpscalerContext::Get().BeginFrame(
+                        static_cast<uint32_t>(m_Internal->frameIndex))) {
+                    DSM_CORE_WARN(
+                        "Streamline BeginFrame 失败，回退 TAA：{}",
+                        UpscalerContext::Get().GetLastError());
+                    SetUpscalerMode(UpscalerMode::Taa);
+                }
             }
             timer.Stop();
             callback(beforeRender);
@@ -225,6 +250,32 @@ namespace DSM{
             aspect,
             m_Camera.GetNearZ(),
             m_Camera.GetFarZ());
+    }
+
+    void GraphicsRenderer::UpdateProjectionHistoryReset()
+    {
+        const float fovY = m_Camera.GetFovY();
+        const float aspect = m_Camera.GetAspectRatio();
+        const float nearZ = m_Camera.GetNearZ();
+        const float farZ = m_Camera.GetFarZ();
+        const bool reversedZ = m_Camera.IsReversedZ();
+        const auto changed = [](float lhs, float rhs) {
+            return std::abs(lhs - rhs) > 1e-6f;
+        };
+        if (!m_HasProjectionSignature ||
+            changed(fovY, m_LastFovY) ||
+            changed(aspect, m_LastAspect) ||
+            changed(nearZ, m_LastNearZ) ||
+            changed(farZ, m_LastFarZ) ||
+            reversedZ != m_LastReversedZ) {
+            m_LastFovY = fovY;
+            m_LastAspect = aspect;
+            m_LastNearZ = nearZ;
+            m_LastFarZ = farZ;
+            m_LastReversedZ = reversedZ;
+            m_HasProjectionSignature = true;
+            RequestHistoryReset();
+        }
     }
 
 }

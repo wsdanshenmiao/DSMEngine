@@ -926,6 +926,7 @@ namespace DSM {
 
                 auto framebuffer = GetOrCreateFramebuffer(renderer, pass.declaration.renderTargets);
                 RenderGraphContext context{ renderer, *commandList, m_Frame, *this, passIndex, framebuffer };
+                commandList->BeginEvent(pass.name.c_str());
                 if (pass.execute) {
                     pass.execute(context);
                 }
@@ -935,6 +936,7 @@ namespace DSM {
                         commandList->SetTextureState(texture, transition.subresources, transition.after);
                     }
                 }
+                commandList->EndEvent();
             }
             commandList->Close();
             lastFence = device->ExecuteCommandList(commandList);

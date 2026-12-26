@@ -18,6 +18,7 @@ namespace DSM {
 
         ObjectID GetID() const noexcept { return m_Handle; }
         uint64_t GetPublicHandle() const noexcept { return m_PublicHandle; }
+        SceneHandle GetSceneHandle() const noexcept { return m_World->GetHandle(); }
         uint64_t AllocateComponentInstanceId() noexcept { return m_NextComponentInstanceId++; }
 
         const std::string& GetName() const noexcept { return m_Name; }

@@ -24,6 +24,7 @@ cbuffer gMotionVectorConstants : register(b0)
     float4x4 gCurrMatrix;
     float4x4 gPrevViewProj;
     float4 gCurrentCameraPosition;
+    float4 gCurrentJitterUV;
 }
 Texture2D<float> gDepthTex : register(t0);
 
@@ -51,7 +52,7 @@ float2 MotionVectorFullScreenPS(VaryingsFullScreen input) : SV_TARGET0
     const float eps = 1e-4f;
     float4 posWS = GetWorldPosition(input.uv, gCurrMatrix, depth);
     if(abs(depth - clearDepth) < eps) {
-        // 天空仅随相机旋转和 jitter 移动，不能返回零，也不能引入相机平移。
+        // 天空仅随相机旋转移动，不能返回零，也不能引入相机平移。
         posWS = float4(posWS.xyz - gCurrentCameraPosition.xyz, 0.0f);
     }
 
@@ -65,7 +66,9 @@ float2 MotionVectorFullScreenPS(VaryingsFullScreen input) : SV_TARGET0
     float2 prevUV = prevPosCS.xy * 0.5f + 0.5f;
     prevUV.y = 1.0f - prevUV.y;
 
-    return input.uv - prevUV;
+    // 当前像素位于抖动网格；速度按无 jitter 的 UV 位移输出。
+    float2 currentUV = input.uv - gCurrentJitterUV.xy;
+    return currentUV - prevUV;
 }
 
 

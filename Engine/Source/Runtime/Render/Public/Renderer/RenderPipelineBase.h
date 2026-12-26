@@ -11,6 +11,7 @@
 #include "Shader/ShaderCache.h"
 #include "InstrumentorTimer.h"
 #include "RuntimeOverlay.h"
+#include "Scene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,17 @@ namespace DSM {
             frame.outputWidth = outputExtent.width;
             frame.outputHeight = outputExtent.height;
             frame.upscalerMode = renderer.GetUpscalerMode();
+            const Scene activeScene = GetActiveScene();
+            const uint64_t sceneHandle = activeScene.IsValid()
+                ? activeScene.GetHandle().value : 0;
+            const uint64_t historyEpoch = renderer.GetHistoryResetEpoch();
+            frame.historyReset =
+                !m_HasRenderedFrame ||
+                sceneHandle != m_LastSceneHandle ||
+                historyEpoch != m_LastHistoryResetEpoch;
+            m_HasRenderedFrame = true;
+            m_LastSceneHandle = sceneHandle;
+            m_LastHistoryResetEpoch = historyEpoch;
 
             auto& graph = m_RenderGraph;
             graph.NewFrame(renderer.GetDevice(), frame);
@@ -257,6 +269,9 @@ namespace DSM {
         RGTextureHandle m_SceneColor{};
         RGTextureHandle m_TemporalColor{};
         RGTextureHandle m_FrameColor{};
+        bool m_HasRenderedFrame = false;
+        uint64_t m_LastSceneHandle = 0;
+        uint64_t m_LastHistoryResetEpoch = 0;
     };
 }
 

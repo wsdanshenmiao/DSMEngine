@@ -1,0 +1,8 @@
+newmtl MoverOrange
+Ka 0.12 0.06 0.01
+Kd 0.95 0.52 0.08
+Ks 0.22 0.14 0.06
+Ns 48
+Pr 0.38
+Pm 0.0
+illum 2

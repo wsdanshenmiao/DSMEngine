@@ -1,0 +1,8 @@
+newmtl OpaqueGray
+Ka 0.10 0.10 0.10
+Kd 0.42 0.46 0.52
+Ks 0.15 0.15 0.15
+Ns 32
+Pr 0.72
+Pm 0.0
+illum 2

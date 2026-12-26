@@ -19,7 +19,7 @@
                 "target": "PBRModule"
             }
         ],
-        "startupScene": "/Game/Scenes/Sponza100Lights.dsmscene"
+        "startupScene": "/Game/Scenes/DlssValidation.dsmscene"
     },
     "schemaVersion": 1
 }

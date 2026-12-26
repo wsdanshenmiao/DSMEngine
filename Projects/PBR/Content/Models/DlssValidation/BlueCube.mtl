@@ -1,0 +1,8 @@
+newmtl OpaqueBlue
+Ka 0.02 0.05 0.12
+Kd 0.10 0.28 0.82
+Ks 0.08 0.12 0.20
+Ns 32
+Pr 0.50
+Pm 0.0
+illum 2

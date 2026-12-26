@@ -2,7 +2,6 @@
 #include "Object/GameObjectImpl.h"
 #include "Component/ComponentRegistry.h"
 #include "Component/NativeScriptComponentImpl.h"
-#include "ScriptableObject.h"
 #include "Component/TransformComponentImpl.h"
 #include "Macro.h"
 
@@ -51,24 +50,16 @@ namespace DSM {
     void SceneImpl::Update(float deltaTime)
     {
         m_Registry.view<NativeScriptComponentImpl>().each(
-            [this](entt::entity entity, NativeScriptComponentImpl& script) {
-            auto scriptInstance = script.GetScript();
-            if(scriptInstance == nullptr){
-                return;
-            }
-            scriptInstance->OnUpdate();
+            [deltaTime](entt::entity, NativeScriptComponentImpl& script) {
+                script.Update(deltaTime);
             });
     }
 
     void SceneImpl::OnGUI()
     {
         m_Registry.view<NativeScriptComponentImpl>().each(
-            [this](entt::entity entity, NativeScriptComponentImpl& script) {
-            auto scriptInstance = script.GetScript();
-            if(scriptInstance == nullptr){
-                return;
-            }
-            scriptInstance->OnGUI();
+            [](entt::entity, NativeScriptComponentImpl& script) {
+                script.OnGUI();
             });
     }
 

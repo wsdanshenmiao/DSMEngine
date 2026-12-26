@@ -44,6 +44,7 @@ namespace DSM
                 1, std::memory_order_relaxed);
             g_SceneHandles[scene.get()] = handle;
             g_ScenesByHandle.emplace(handle, SceneEntry{scene, 0});
+            scene->SetHandle(SceneHandle{handle});
             return SceneHandle{handle};
         }
 
@@ -126,8 +127,10 @@ namespace DSM
         if (sourceScene == nullptr) {
             return {};
         }
-        const auto copy = std::make_shared<SceneImpl>(*sourceScene);
-        return Scene(RegisterScene(copy));
+        const auto copy = std::make_shared<SceneImpl>();
+        Scene result(RegisterScene(copy));
+        copy->CopyFrom(*sourceScene);
+        return result;
     }
 
     Scene GetActiveScene() noexcept

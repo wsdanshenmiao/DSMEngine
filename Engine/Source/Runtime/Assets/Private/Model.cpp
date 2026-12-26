@@ -75,9 +75,19 @@ namespace DSM {
 			const bool nameSuggestsAlphaCard =
 				nameHasVegetationAlpha && !nameIsOpaqueSurface;
 
-			if (aiReturn_SUCCESS == material->Get(AI_MATKEY_BASE_COLOR, (float*)&vector, &num)) {
-				modelMat->SetBaseColor(Math::Vector4{vector, 1});
+			aiColor4D baseColor{1.0f, 1.0f, 1.0f, 1.0f};
+			if (aiReturn_SUCCESS != material->Get(AI_MATKEY_BASE_COLOR, baseColor)) {
+				material->Get(AI_MATKEY_COLOR_DIFFUSE, baseColor);
 			}
+			float materialOpacity = 1.0f;
+			if (aiReturn_SUCCESS == material->Get(AI_MATKEY_OPACITY, materialOpacity)) {
+				baseColor.a *= materialOpacity;
+			}
+			modelMat->SetBaseColor(Math::Vector4{
+				baseColor.r,
+				baseColor.g,
+				baseColor.b,
+				std::clamp(baseColor.a, 0.0f, 1.0f)});
 			if (aiReturn_SUCCESS == material->Get(AI_MATKEY_COLOR_EMISSIVE, (float*)&vector, &num)) {
 				modelMat->SetEmissiveColor(Math::Vector4{vector, 1});
 			}

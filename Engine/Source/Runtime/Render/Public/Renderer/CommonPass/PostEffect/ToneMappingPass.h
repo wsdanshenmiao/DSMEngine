@@ -104,7 +104,9 @@ namespace DSM {
 
 			uint32_t groupX = Math::DivideByMultiple(srcTex->GetDesc().width, sm_ThreadSize);
 			uint32_t groupY = Math::DivideByMultiple(srcTex->GetDesc().height, sm_ThreadSize);
+			cmdList->BeginEvent("PostEffect.ToneMapping");
 			cmdList->Dispatch(groupX, groupY);
+			cmdList->EndEvent();
 
             (void)deltaTime;
 		}

@@ -95,6 +95,9 @@ namespace DSM {
         DSM_RENDER_API void ResizeRenderTexture(uint32_t width, uint32_t height);
         void ResizeFrameBuffer(uint32_t width, uint32_t height) { m_Internal->ResizeFramebuffer(width, height); }
         bool SetUpscalerMode(UpscalerMode mode);
+        // 相机瞬移、场景切换等无法从连续运动推断的情况由调用方显式通知。
+        void RequestHistoryReset() noexcept { ++m_HistoryResetEpoch; }
+        uint64_t GetHistoryResetEpoch() const noexcept { return m_HistoryResetEpoch; }
 
         IDevice* GetDevice() const { return m_Internal->device; }
         GraphicsAPI GetGraphicsAPI() const { return m_Internal->GetGraphicsAPI(); };
@@ -181,9 +184,17 @@ namespace DSM {
         UpscalerMode m_UpscalerMode = UpscalerMode::Taa;
         RenderExtent m_RenderExtent{};
         RenderExtent m_OutputExtent{};
+        uint64_t m_HistoryResetEpoch = 0;
+        bool m_HasProjectionSignature = false;
+        float m_LastFovY = 0.0f;
+        float m_LastAspect = 0.0f;
+        float m_LastNearZ = 0.0f;
+        float m_LastFarZ = 0.0f;
+        bool m_LastReversedZ = false;
 
         void UpdateRenderExtent();
         void UpdateCameraExtent();
+        void UpdateProjectionHistoryReset();
     };
 
 } // namespace DSM

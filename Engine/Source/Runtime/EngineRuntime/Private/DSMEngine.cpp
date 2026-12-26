@@ -64,6 +64,15 @@ namespace DSM {
             windowProps.m_Width = EngineConfig::GetUInt32("window.width", windowProps.m_Width);
             windowProps.m_Height = EngineConfig::GetUInt32("window.height", windowProps.m_Height);
             windowProps.m_VSync = EngineConfig::GetBool("window.vsync", windowProps.m_VSync);
+            if (params.disableVSync) {
+                windowProps.m_VSync = false;
+            }
+            if (params.windowWidth > 0) {
+                windowProps.m_Width = params.windowWidth;
+            }
+            if (params.windowHeight > 0) {
+                windowProps.m_Height = params.windowHeight;
+            }
             sm_GlobalContext.window = std::make_shared<Window>(windowProps);
             sm_GlobalContext.inputSystem = std::make_shared<InputSystem>(sm_GlobalContext.window.get());
             SetPrimaryWindow(sm_GlobalContext.window.get());

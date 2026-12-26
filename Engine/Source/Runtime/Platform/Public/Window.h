@@ -36,6 +36,7 @@ namespace DSM{
         const std::string& GetTitle() const { return m_Desc.title; }
 
         void SetTitle(const std::string& title);
+        DSM_PLATFORM_API void SetSize(uint32_t width, uint32_t height);
 
         void SetEventCallback(const EventCallbackFunc& func) { m_Desc.callback = func;}
         // 垂直同步

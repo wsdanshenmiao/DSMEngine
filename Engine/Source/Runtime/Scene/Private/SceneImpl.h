@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <entt/entt.hpp>
+#include "ObjectHandle.h"
 #include "Utils/Utils.h"
 
 
@@ -35,6 +36,9 @@ namespace DSM {
 
         bool IsDirty() const noexcept { return m_IsDirty; }
         void SetDirty(bool dirty) { m_IsDirty = dirty; }
+        SceneHandle GetHandle() const noexcept { return m_Handle; }
+        void SetHandle(SceneHandle handle) noexcept { m_Handle = handle; }
+        void CopyFrom(const SceneImpl& source) { CopyScene(*this, source); }
 
         const std::string& GetSceneFilePath() const noexcept { return m_SceneFilePath; }
         void SetSceneFilePath(const std::string& path) { m_SceneFilePath = path; }
@@ -72,6 +76,7 @@ namespace DSM {
         std::unordered_map<uint64_t, std::weak_ptr<GameObjectImpl>> m_ObjectHandles{};
         std::unordered_set<std::shared_ptr<GameObjectImpl>> m_RootObjects{};
 
+        SceneHandle m_Handle{};
         std::string m_SceneFilePath{};
 
         bool m_IsDirty{ false };

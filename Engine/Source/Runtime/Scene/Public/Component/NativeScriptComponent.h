@@ -2,6 +2,10 @@
 
 #include "DSM/Engine/ModuleExport.h"
 #include "ComponentTypeIds.h"
+#include "Component/NativeScript.h"
+
+#include <string>
+#include <string_view>
 
 namespace DSM
 {
@@ -16,6 +20,9 @@ namespace DSM
         bool IsEnabled() const noexcept;
         void SetEnabled(bool enabled) noexcept;
         bool IsBound() const noexcept;
+        std::string GetScriptType() const;
+        bool Bind(std::string_view scriptType);
+        void Unbind();
 
     private:
         friend class GameObject;

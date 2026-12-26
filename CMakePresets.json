@@ -47,56 +47,56 @@
       "name": "engine-debug",
       "configurePreset": "engine",
       "configuration": "Debug",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost"]
     },
     {
       "name": "engine-release",
       "configurePreset": "engine",
       "configuration": "Release",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost"]
     },
     {
       "name": "pbr-debug",
       "configurePreset": "pbr",
       "configuration": "Debug",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "pbr-release",
       "configurePreset": "pbr",
       "configuration": "Release",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "pbr-capture-debug",
       "configurePreset": "pbr-capture",
       "configuration": "Debug",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "pbr-capture-release",
       "configurePreset": "pbr-capture",
       "configuration": "Release",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "project-debug",
       "configurePreset": "project",
       "configuration": "Debug",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
       "name": "project-release",
       "configurePreset": "project",
       "configuration": "Release",
-      "jobs": 8,
+      "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     }
   ]

@@ -1,0 +1,9 @@
+newmtl ValidationGlass
+Ka 0.02 0.08 0.12
+Kd 0.10 0.62 0.94
+Ks 0.30 0.35 0.40
+Ns 64
+Pr 0.15
+Pm 0.0
+d 0.35
+illum 2

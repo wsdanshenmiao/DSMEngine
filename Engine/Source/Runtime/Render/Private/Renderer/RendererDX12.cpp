@@ -175,6 +175,7 @@ namespace DSM{
         if (IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay(); overlay != nullptr) {
             overlay->Shutdown();
         }
+        m_OverlayFrameActive = false;
         m_OverlayDescriptorHeap = nullptr;
         m_WindowUI = nullptr;
     }
@@ -186,19 +187,46 @@ namespace DSM{
 
         if (IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay(); overlay != nullptr) {
             overlay->BeginFrame();
+            m_OverlayFrameActive = true;
         }
         m_WindowUI->OnGUI();
     }
 
     void RendererDX12::RenderWindowUI(ITexture* finalColor)
     {
-        if(m_WindowUI == nullptr)
+        if (m_WindowUI == nullptr) {
+            if(finalColor == nullptr) {
+                return;
+            }
+            // 独立 Runtime 没有编辑器 UI 叠加层，直接把最终颜色提交到交换链。
+            ITexture* backbuffer = GetCurrentBackBuffer();
+            if (backbuffer == nullptr) {
+                return;
+            }
+            auto cmdList = device->CreateCommandList(
+                CommandListParameters().SetDebugName("Present Copy"));
+            cmdList->Open();
+            cmdList->SetTextureState(
+                finalColor, AllSubresources, ResourceStates::CopySource);
+            cmdList->SetTextureState(
+                backbuffer, AllSubresources, ResourceStates::CopyDest);
+            cmdList->CommitBarriers();
+            cmdList->CopyTexture(backbuffer, {}, finalColor, {});
+            cmdList->SetTextureState(
+                finalColor, AllSubresources, ResourceStates::Common);
+            cmdList->SetTextureState(
+                backbuffer, AllSubresources, ResourceStates::Present);
+            cmdList->CommitBarriers();
+            cmdList->Close();
+            device->ExecuteCommandList(cmdList);
             return;
-        if(finalColor == nullptr) {
+        }
+        if (!m_OverlayFrameActive) {
             return;
         }
         IRuntimeOverlay* overlay = DSM_GetRuntimeOverlay();
         if (overlay == nullptr) {
+            m_OverlayFrameActive = false;
             return;
         }
 
@@ -213,6 +241,12 @@ namespace DSM{
         auto fb = swapChainFramebuffers[GetCurrentBackBufferIndex()].Get();
 
         auto cmdList = device->CreateCommandList(CommandListParameters().SetDebugName("ImGui Command List"));
+        if (cmdList == nullptr) {
+            // 即使无法录制绘制，也必须结束 ImGui 帧，避免污染下一帧状态。
+            overlay->Render(nullptr);
+            m_OverlayFrameActive = false;
+            return;
+        }
         cmdList->Open();
 
         std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> RTVs{};
@@ -226,6 +260,8 @@ namespace DSM{
         cmdList->CommitBarriers();
         if(RTVs.empty()){
             cmdList->Close();
+            overlay->Render(nullptr);
+            m_OverlayFrameActive = false;
             return;
         }
 
@@ -234,11 +270,16 @@ namespace DSM{
         auto heap = static_cast<ID3D12DescriptorHeap*>(descriptorHeap);
         nativeList->SetDescriptorHeaps(1, &heap);
 
-        // 图输出在图尾通常是 Common，交给 ImGui 前统一切到 SRV。
-        cmdList->SetTextureState(finalColor, AllSubresources, ResourceStates::ShaderResource);
-        cmdList->CommitBarriers();
+        if (finalColor != nullptr) {
+            // 图输出在图尾通常是 Common，交给 ImGui 前统一切到 SRV。
+            cmdList->SetTextureState(finalColor, AllSubresources, ResourceStates::ShaderResource);
+            cmdList->CommitBarriers();
+        }
 
+        cmdList->BeginEvent("RuntimeOverlay.UI");
         overlay->Render(nativeList);
+        m_OverlayFrameActive = false;
+        cmdList->EndEvent();
 
         for(const auto& rt : fb->GetDesc().colorAttachments){
             if (rt.texture == nullptr) continue;

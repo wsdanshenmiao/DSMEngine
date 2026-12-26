@@ -163,6 +163,10 @@ namespace
         void Render(void* nativeCommandList) override
         {
             ImGui::Render();
+            if (nativeCommandList == nullptr)
+            {
+                return;
+            }
             ImGui_ImplDX12_RenderDrawData(
                 ImGui::GetDrawData(),
                 static_cast<ID3D12GraphicsCommandList*>(nativeCommandList));

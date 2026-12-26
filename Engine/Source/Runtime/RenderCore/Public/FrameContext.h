@@ -20,7 +20,8 @@ namespace DSM {
         uint32_t outputWidth = 0;
         uint32_t outputHeight = 0;
         UpscalerMode upscalerMode = UpscalerMode::Taa;
-
+        // 帧级时间历史失效（场景切换、投影变化、尺寸变化或显式相机跳变）。
+        bool historyReset = false;
     };
 }
 

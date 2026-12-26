@@ -8,6 +8,7 @@
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <stdexcept>
 
@@ -196,6 +197,16 @@ namespace DSM {
         m_Desc.title = title;
         if (m_Window != nullptr) {
             glfwSetWindowTitle(m_Window, m_Desc.title.c_str());
+        }
+    }
+
+    void Window::SetSize(uint32_t width, uint32_t height)
+    {
+        if (m_Window != nullptr) {
+            glfwSetWindowSize(
+                m_Window,
+                static_cast<int>(std::max(width, 1u)),
+                static_cast<int>(std::max(height, 1u)));
         }
     }
 

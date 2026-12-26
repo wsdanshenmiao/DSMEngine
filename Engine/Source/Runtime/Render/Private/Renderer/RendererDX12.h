@@ -41,6 +41,7 @@ namespace DSM{
     protected:
         WindowUI* m_WindowUI = nullptr;
         void* m_OverlayDescriptorHeap = nullptr;
+        bool m_OverlayFrameActive = false;
         DXGI_SWAP_CHAIN_DESC1 m_SwapChainDesc{};
         DXGI_SWAP_CHAIN_FULLSCREEN_DESC m_FullScreenDesc{};
         RefPtr<IDXGISwapChain3> m_SwapChain;

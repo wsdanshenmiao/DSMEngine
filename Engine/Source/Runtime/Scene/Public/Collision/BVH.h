@@ -134,10 +134,15 @@ namespace DSM::Math {
 
         void RemoveNode(std::shared_ptr<BVHNode> node)
         {
-            if (node == nullptr || !node->object.IsValid()) {
+            // 场景卸载后旧对象的 Scene 句柄可能已失效，但节点仍须按原始键移除；
+            // 否则残留叶节点会在下一帧进入视锥列表并污染渲染资源查表。
+            if (node == nullptr) {
                 return;
             }
             const uint64_t key = node->object.GetHandle().value;
+            if (key == 0) {
+                return;
+            }
             const auto found = m_LeafNodes.find(key);
             if (found == m_LeafNodes.end() || found->second != node) {
                 return;

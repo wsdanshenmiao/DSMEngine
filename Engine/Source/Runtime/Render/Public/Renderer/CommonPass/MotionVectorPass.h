@@ -116,14 +116,29 @@ namespace DSM {
 
             auto viewport = renderer.GetCamera().GetViewPort();
             auto view = renderer.GetCamera().GetViewMatrix();
-            // 光栅化、深度重建和速度使用同一抖动矩阵；resolve 再消除 jitter 差。
-            auto proj = TaaPass::GetJitteredProjection(renderer.GetCamera(), renderer.GetFrameIndex());
+            // 速度输出使用无 jitter 的当前/上一帧 VP；深度重建仍需当前抖动投影。
+            const auto currentProj = renderer.GetCamera().GetProjMatrix();
+            const auto currentViewProj = Math::Matrix4::Transpose(view * currentProj);
+            const bool historyReset =
+                ctx.GetFrame().historyReset || !m_HasPreviousFrame;
+            const auto previousViewProj = historyReset
+                ? currentViewProj
+                : m_PreViewProjMatrix;
+            const auto jitteredProjection = TaaPass::GetJitteredProjection(
+                renderer.GetCamera(), renderer.GetFrameIndex());
+            const auto jitteredViewProj =
+                Math::Matrix4::Transpose(view * jitteredProjection);
+            const auto jitterUV = TaaPass::GetJitterUV(
+                renderer.GetCamera(), renderer.GetFrameIndex());
 
             MotionVecFullScreenConstants constants{};
-            constants.prevMatrix = m_PreViewProjMatrix;
-            m_PreViewProjMatrix = Math::Matrix4::Transpose(view * proj);
-            constants.currMatrix = Math::Matrix4::Inverse(m_PreViewProjMatrix);
+            constants.prevMatrix = previousViewProj;
+            constants.currMatrix = Math::Matrix4::Inverse(jitteredViewProj);
             constants.cameraPosition = Math::Vector4{renderer.GetCamera().GetPosition(), 1.f};
+            constants.currentJitterUV = {
+                float(jitterUV.Get(0)), float(jitterUV.Get(1)), 0.0f, 0.0f};
+            m_PreViewProjMatrix = currentViewProj;
+            m_HasPreviousFrame = true;
             cmdList.WriteBuffer(m_Constants, &constants, sizeof(constants));
 
             MotionVecObjConstants objConstants{};
@@ -144,6 +159,7 @@ namespace DSM {
             m_MotionVecBindingSet = nullptr;
             m_CachedDepthTexture = nullptr;
             m_DepthBindingSetCache.clear();
+            m_HasPreviousFrame = false;
         }
 
     private:
@@ -168,6 +184,7 @@ namespace DSM {
             Math::Matrix4 currMatrix;
             Math::Matrix4 prevMatrix;
             Math::Vector4 cameraPosition;
+            Math::Vector4 currentJitterUV;
         };
 
         struct MotionVecObjConstants
@@ -195,6 +212,7 @@ namespace DSM {
         GraphicsPipelineHandle m_MotionVecPipeline{};
 
         Math::Matrix4 m_PreViewProjMatrix = Math::Matrix4::Identity;
+        bool m_HasPreviousFrame = false;
 
         const ISceneGeometryProvider& m_Geometry;
         RGTextureHandle m_DepthHandle{};
@@ -277,14 +295,19 @@ namespace DSM {
                 renderRes.GetLastFrameMeshBuffer());
 
             auto view = renderer.GetCamera().GetViewMatrix();
-            auto proj = TaaPass::GetJitteredProjection(
-                renderer.GetCamera(),
-                renderer.GetFrameIndex());
+            const auto proj = renderer.GetCamera().GetProjMatrix();
+            const auto currentViewProj = Math::Matrix4::Transpose(view * proj);
+            const bool historyReset =
+                ctx.GetFrame().historyReset || !m_HasPreviousFrame;
             MotionVecFullScreenConstants constants{};
-            constants.prevMatrix = m_PreViewProjMatrix;
-            m_PreViewProjMatrix = Math::Matrix4::Transpose(view * proj);
-            constants.currMatrix = m_PreViewProjMatrix;
+            constants.prevMatrix = historyReset
+                ? currentViewProj
+                : m_PreViewProjMatrix;
+            constants.currMatrix = currentViewProj;
             constants.cameraPosition = Math::Vector4{renderer.GetCamera().GetPosition(), 1.f};
+            constants.currentJitterUV = {0.0f, 0.0f, 0.0f, 0.0f};
+            m_PreViewProjMatrix = currentViewProj;
+            m_HasPreviousFrame = true;
             cmdList.WriteBuffer(m_Constants, &constants, sizeof(constants));
 
             for (const auto& object : renderRes.GetObjectInFrustum()) {
@@ -326,6 +349,7 @@ namespace DSM {
             m_Pipeline = nullptr;
             m_BindingSet = nullptr;
             m_BindingSetCache.clear();
+            m_HasPreviousFrame = false;
         }
 
     private:
@@ -334,6 +358,7 @@ namespace DSM {
             Math::Matrix4 currMatrix;
             Math::Matrix4 prevMatrix;
             Math::Vector4 cameraPosition;
+            Math::Vector4 currentJitterUV;
         };
 
         struct MotionVecObjConstants
@@ -404,6 +429,7 @@ namespace DSM {
         InputLayoutHandle m_InputLayout{};
         GraphicsPipelineHandle m_Pipeline{};
         Math::Matrix4 m_PreViewProjMatrix = Math::Matrix4::Identity;
+        bool m_HasPreviousFrame = false;
         bool m_ReversedZ = false;
         RGTextureHandle m_MotionVectorHandle{};
         RGTextureHandle m_DepthHandle{};

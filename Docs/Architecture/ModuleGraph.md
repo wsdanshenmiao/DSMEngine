@@ -112,7 +112,10 @@ Editor 当前实际导入的 ImGui/ImGuizmo 符号。
   反复调用组件句柄 getter；快照只包含公开句柄、数学数据和资源指针，不暴露 `SceneImpl` 或 EnTT。
 - NativeScript 也通过公共 `NativeScriptComponent` 句柄接入同一组件系统；Editor 使用通用组件模板
   查询、增删和切换启用状态，不再依赖按组件导出的 EditorRuntime 专用函数。内部
-  `NativeScriptComponentImpl` 只负责脚本对象所有权和 EnTT 更新。
+  `NativeScriptComponentImpl` 只负责脚本对象所有权和 EnTT 更新。项目模块通过
+  `RegisterNativeScript` 注册稳定的脚本类型名和工厂，场景文件保存 `scriptType`；加载与场景复制时
+  由 `NativeScriptComponent::Bind` 创建脚本实例，脚本生命周期钩子仍由 Scene 的 EnTT 更新驱动。
+  项目模块卸载前必须解绑并反注册自己注册的脚本类型，避免留下指向已卸载 DLL 的虚表。
 - 运行时组件分派使用数值 `ComponentTypeId`；场景文件使用
   `dsm.scene.transform`、`dsm.scene.camera` 等稳定字符串键。Project 模块维护独立的
   `ComponentSerializationRegistry`，每个组件提供保存、读取和旧 `class DSM::...` 键迁移入口；

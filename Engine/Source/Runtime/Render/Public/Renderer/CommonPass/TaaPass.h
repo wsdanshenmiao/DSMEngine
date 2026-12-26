@@ -10,6 +10,7 @@
 #include "Renderer/RenderPassInterfaces.h"
 #include "Upscaler/TemporalJitter.h"
 #include "Upscaler/UpscalerContext.h"
+#include "Macro.h"
 
 #include <algorithm>
 
@@ -152,6 +153,14 @@ namespace DSM {
             }
 
             const UpscalerMode mode = renderer.GetUpscalerMode();
+            const bool historyReset =
+                m_ResetHistory || ctx.GetFrame().historyReset;
+            if (historyReset) {
+                DSM_CORE_INFO(
+                    "时间历史重置：{}，帧 {}",
+                    ToString(mode),
+                    ctx.GetFrame().frameIndex);
+            }
             if (mode == UpscalerMode::Taa && !sm_Settings.enable) {
                 cmdList.CopyTexture(outputTex, {}, colorTex, {});
                 m_PreviousViewProjection = renderer.GetCamera().GetViewProjMatrix();
@@ -172,7 +181,7 @@ namespace DSM {
                 desc.outputExtent = {
                     outputTex->GetDesc().width, outputTex->GetDesc().height};
                 desc.currentViewProjection = renderer.GetCamera().GetViewProjMatrix();
-                desc.previousViewProjection = m_ResetHistory
+                desc.previousViewProjection = historyReset
                     ? desc.currentViewProjection : m_PreviousViewProjection;
                 desc.projection = renderer.GetCamera().GetProjMatrix();
                 desc.cameraPosition = renderer.GetCamera().GetPosition();
@@ -186,7 +195,7 @@ namespace DSM {
                 desc.cameraFovY = renderer.GetCamera().GetFovY();
                 desc.cameraAspectRatio = renderer.GetCamera().GetAspectRatio();
                 desc.reversedZ = renderer.GetCamera().IsReversedZ();
-                desc.resetHistory = m_ResetHistory;
+                desc.resetHistory = historyReset;
                 if (!UpscalerContext::Get().Evaluate(desc)) {
                     cmdList.ClearTextureFloat(
                         outputTex, AllSubresources, Color{0.0f, 0.0f, 0.0f, 1.0f});
@@ -220,7 +229,8 @@ namespace DSM {
                 historyWriteTex,
                 currentTex,
                 outputTex,
-                framebuffer);
+                framebuffer,
+                historyReset);
             m_PreviousViewProjection = renderer.GetCamera().GetViewProjMatrix();
             m_ResetHistory = false;
         }
@@ -324,7 +334,8 @@ namespace DSM {
             ITexture* historyWriteTex,
             ITexture* currentTex,
             ITexture* outputTex,
-            IFramebuffer* framebuffer)
+            IFramebuffer* framebuffer,
+            bool historyReset)
         {
             cmdList->CopyTexture(currentTex, {}, colorTex, {});
 
@@ -356,24 +367,19 @@ namespace DSM {
                 .SetViewport(ViewportState().AddViewportAndScissorRect(viewPort)));
 
             TaaConstants constants{};
-            constants.historyWeight = m_ResetHistory ? 0.f : blendFactor;
+            constants.historyWeight = historyReset ? 0.f : blendFactor;
             constants.varianceClip = std::max(sm_Settings.varianceClip, 0.0f);
             constants.texelSizeX = 1.f / viewPort.Width();
             constants.texelSizeY = 1.f / viewPort.Height();
             const auto jitterUV = GetJitterUV(renderer.GetCamera(), renderer.GetFrameIndex());
             constants.currentJitterUVX = jitterUV.Get(0);
             constants.currentJitterUVY = jitterUV.Get(1);
-            constants.previousJitterUVX = m_ResetHistory
-                ? jitterUV.Get(0) : m_PreviousJitterUV.Get(0);
-            constants.previousJitterUVY = m_ResetHistory
-                ? jitterUV.Get(1) : m_PreviousJitterUV.Get(1);
             cmdList->SetPushConstants(&constants, sizeof(constants));
 
             cmdList->Draw(DrawArguments().SetVertexCount(3));
 
             // 拷贝历史帧
             cmdList->CopyTexture(historyWriteTex, {}, outputTex, {});
-            m_PreviousJitterUV = jitterUV;
             (void)historyReadTex;
         }
 
@@ -395,8 +401,6 @@ namespace DSM {
             float texelSizeY;
             float currentJitterUVX;
             float currentJitterUVY;
-            float previousJitterUVX;
-            float previousJitterUVY;
         };
 
         static TaaSettings sm_Settings;
@@ -433,7 +437,6 @@ namespace DSM {
 
         bool m_ResetHistory = true;
         Math::Matrix4 m_PreviousViewProjection = Math::Matrix4::Identity;
-        Math::Vector2 m_PreviousJitterUV{};
     };
 }
 

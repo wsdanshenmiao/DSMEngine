@@ -25,6 +25,7 @@
 - [Windows 动态链接与运行库部署](DynamicLinking.md)：DLL 边界、MSVC 导入/导出、运行库与 PDB staging、默认/Capture 依赖差异。
 - [Shader Include 与缓存约定](ShaderIncludeConvention.md)：虚拟挂载路径、DXC include handler、实际依赖清单、磁盘缓存和静态检查入口。
 - [RenderDoc 与 Streamline 截帧冲突](RenderDocCapture.md)：D3D12 帧捕获、GLFW 上下文和 Capture 构建排查。
+- [DLSS 接入、调优与验证分析](DlssIntegrationAndValidation.md)：Streamline/NGX 数据契约、模式与参数取舍、低分辨率边界、RTX 4060 性能显存基线及自动/人工证据边界。
 - [大型外部资产与仓库大文件](RepositoryHygiene.md)：本地大型资产忽略范围、GitHub 大文件阈值和检查入口。
 
 ## 图形与渲染研究
