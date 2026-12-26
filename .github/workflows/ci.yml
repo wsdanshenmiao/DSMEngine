@@ -9,20 +9,13 @@ permissions:
 
 jobs:
   windows-release:
-    runs-on: windows-latest
+    runs-on: windows-2025-vs2026
     steps:
       - name: Checkout source and submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
           lfs: false
-
-      - name: Install fixed DXC kit
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          & python .\Engine\Tools\dsm.py install-dxc
-          exit $LASTEXITCODE
 
       - name: Configure CMake
         shell: pwsh
@@ -31,7 +24,7 @@ jobs:
           $cmakeArguments = @(
             "-S", ".",
             "-B", "build/ci",
-            "-G", "Visual Studio 17 2022",
+            "-G", "Visual Studio 18 2026",
             "-A", "x64",
             "-DDSM_PROJECT_FILE=$PWD\Projects\PBR\PBR.dsmproj"
           )

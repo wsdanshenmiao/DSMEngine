@@ -82,10 +82,36 @@ if(NOT DSM_DXC_KIT_DIR)
     endforeach()
 endif()
 if(NOT DSM_DXC_KIT_DIR)
-    message(FATAL_ERROR
-        "未找到 DXC ${DSM_DXC_VERSION} kit。运行 "
-        "python Engine/Tools/dsm.py install-dxc，"
-        "或传入 -DDSM_DXC_KIT_DIR=<包含 include/lib/bin 的目录>")
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(NOT Python3_Interpreter_FOUND)
+        message(FATAL_ERROR
+            "未找到 DXC ${DSM_DXC_VERSION} kit，且未找到 Python 3，无法自动安装。"
+            "请安装 Python 3 后重新配置，或传入 "
+            "-DDSM_DXC_KIT_DIR=<包含 include/lib/bin 的目录>")
+    endif()
+    message(STATUS "未找到 DXC ${DSM_DXC_VERSION} kit，正在下载并校验...")
+    execute_process(
+        COMMAND
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/Engine/Tools/dsm.py"
+            install-dxc
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        RESULT_VARIABLE dsm_dxc_install_result
+    )
+    if(NOT dsm_dxc_install_result EQUAL 0)
+        message(FATAL_ERROR
+            "自动安装 DXC ${DSM_DXC_VERSION} 失败。请检查网络后重新配置，"
+            "或传入 -DDSM_DXC_KIT_DIR=<包含 include/lib/bin 的目录>")
+    endif()
+    set(DSM_DXC_KIT_DIR
+        "${CMAKE_SOURCE_DIR}/build/dependencies/dxc-${DSM_DXC_VERSION}")
+    if(NOT EXISTS "${DSM_DXC_KIT_DIR}/include/dxcapi.h" OR
+        NOT EXISTS "${DSM_DXC_KIT_DIR}/lib/dxcompiler.lib" OR
+        NOT EXISTS "${DSM_DXC_KIT_DIR}/bin/dxcompiler.dll" OR
+        NOT EXISTS "${DSM_DXC_KIT_DIR}/bin/dxil.dll")
+        message(FATAL_ERROR
+            "自动安装后的 DXC ${DSM_DXC_VERSION} kit 不完整: ${DSM_DXC_KIT_DIR}")
+    endif()
 endif()
 set(DSM_DXC_KIT_DIR "${DSM_DXC_KIT_DIR}" CACHE PATH "" FORCE)
 set(DSM_DXC_INCLUDE_DIR "${DSM_DXC_KIT_DIR}/include")

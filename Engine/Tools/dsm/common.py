@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,11 @@ from typing import Iterable, Sequence
 
 TOOLS_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = TOOLS_DIR.parent.parent
+CMAKE_MIN_VERSION = (4, 2, 0)
+CMAKE_VERSION_PATTERN = re.compile(
+    r"^cmake version (\d+)\.(\d+)(?:\.(\d+))?",
+    re.MULTILINE,
+)
 
 
 class DsmError(RuntimeError):
@@ -64,8 +70,37 @@ def resolve_repo_path(value: str | os.PathLike[str], root: Path) -> Path:
     return candidate.resolve()
 
 
+def _format_version(version: tuple[int, int, int]) -> str:
+    return ".".join(str(part) for part in version)
+
+
+def _cmake_version(executable: str) -> tuple[int, int, int] | None:
+    try:
+        completed = subprocess.run(
+            [executable, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except OSError:
+        return None
+    if completed.returncode != 0:
+        return None
+    match = CMAKE_VERSION_PATTERN.search(completed.stdout)
+    if match is None:
+        return None
+    return (
+        int(match.group(1)),
+        int(match.group(2)),
+        int(match.group(3) or 0),
+    )
+
+
 def find_cmake() -> str:
     program_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+    candidates: list[str] = []
     for edition in ("Community", "Professional", "Enterprise"):
         candidate = (
             program_files
@@ -82,11 +117,25 @@ def find_cmake() -> str:
             / "cmake.exe"
         )
         if candidate.is_file():
-            return str(candidate)
+            candidates.append(str(candidate))
     executable = shutil.which("cmake")
-    if not executable:
-        raise DsmError("未找到 cmake，请确保 CMake 3.25+ 位于 PATH")
-    return executable
+    if executable and executable not in candidates:
+        candidates.append(executable)
+    incompatible: list[str] = []
+    for candidate in candidates:
+        version = _cmake_version(candidate)
+        if version is not None and version >= CMAKE_MIN_VERSION:
+            return candidate
+        if version is not None:
+            incompatible.append(f"{candidate} ({_format_version(version)})")
+    if incompatible:
+        minimum = _format_version(CMAKE_MIN_VERSION)
+        raise DsmError(
+            f"CMake 版本过低，需要 {minimum}+；当前检测到: {', '.join(incompatible)}"
+        )
+    if candidates:
+        raise DsmError("找到的 cmake 无法正常运行，请检查 CMake 安装")
+    raise DsmError("未找到 cmake，请确保 CMake 4.2+ 或 Visual Studio 2026 内置 CMake 可用")
 
 
 def run_process(

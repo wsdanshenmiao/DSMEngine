@@ -24,7 +24,7 @@ from dsm.checks import (  # noqa: E402
     install_git_hooks,
 )
 from dsm.cli import build_parser  # noqa: E402
-from dsm.common import DsmError  # noqa: E402
+from dsm.common import DsmError, find_cmake  # noqa: E402
 from dsm.verify import run_verify  # noqa: E402
 
 
@@ -56,6 +56,40 @@ class CliSurfaceTests(unittest.TestCase):
         self.assertIn("check-repository", choices)
         self.assertNotIn("check-module-graph", choices)
         self.assertNotIn("check-repository-hygiene", choices)
+
+
+class CmakeDiscoveryTests(unittest.TestCase):
+    def test_accepts_supported_cmake_from_path(self) -> None:
+        completed = subprocess.CompletedProcess(
+            [],
+            0,
+            stdout="cmake version 4.2.0\n\nCMake suite maintained by Kitware\n",
+            stderr="",
+        )
+        with (
+            mock.patch("dsm.common.Path.is_file", return_value=False),
+            mock.patch("dsm.common.shutil.which", return_value="C:/tools/cmake.exe"),
+            mock.patch("dsm.common.subprocess.run", return_value=completed),
+        ):
+            self.assertEqual(find_cmake(), "C:/tools/cmake.exe")
+
+    def test_rejects_older_cmake_with_actionable_error(self) -> None:
+        completed = subprocess.CompletedProcess(
+            [],
+            0,
+            stdout="cmake version 4.1.2\n\nCMake suite maintained by Kitware\n",
+            stderr="",
+        )
+        with (
+            mock.patch("dsm.common.Path.is_file", return_value=False),
+            mock.patch("dsm.common.shutil.which", return_value="C:/tools/cmake.exe"),
+            mock.patch("dsm.common.subprocess.run", return_value=completed),
+        ):
+            with self.assertRaises(DsmError) as context:
+                find_cmake()
+        message = str(context.exception)
+        self.assertIn("4.2.0", message)
+        self.assertIn("4.1.2", message)
 
 
 class DxcInstallTests(unittest.TestCase):

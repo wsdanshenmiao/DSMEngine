@@ -71,7 +71,6 @@ Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphi
 默认工作目录：当前仓库根目录（可通过 `git rev-parse --show-toplevel` 获取）。
 
 ```powershell
-python Engine\Tools\dsm.py install-dxc
 cmake --preset engine
 cmake --build --preset engine-debug
 cmake --preset pbr
@@ -89,6 +88,8 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 .\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
 .\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
 ```
+
+首次配置会自动下载并校验固定版本 DXC；离线环境可先运行 `python Engine\Tools\dsm.py install-dxc`，或传入 `-DDSM_DXC_KIT_DIR=<目录>`。
 
 渲染、资源、场景或编辑器改动还应根据 `Docs/Verification.md` 和对应 workflow 执行运行验证。涉及 Release 或性能时，使用：
 

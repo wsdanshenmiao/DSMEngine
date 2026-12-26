@@ -79,18 +79,18 @@ python Engine\Tools\dsm.py check-repository --range origin/main..HEAD
 ## 环境要求
 
 - Windows 10/11
-- Visual Studio 2022，安装 MSVC v143 14.44 或更新工具集
+- Visual Studio 2026，安装 MSVC v145（14.52）或更新工具集
 - Windows SDK，包含 D3D12 和 DXGI
 - Git，并初始化仓库子模块
-- CMake 3.25 或更新版本
-- 默认 preset 使用 `Visual Studio 17 2022` generator 与 MSVC 14.44 工具集
+- CMake 4.2 或更新版本；可以直接使用 Visual Studio 2026 内置 CMake
+- 默认 preset 使用 `Visual Studio 18 2026` generator 与 MSVC v145 工具集
 - Python 3（仅使用标准库）运行开发者 CLI
-- 固定版本 DXC 1.8.2405，由 Python `install-dxc` 命令下载到 `build/dependencies/`
+- 固定版本 DXC 1.8.2405，首次配置时自动下载并校验到 `build/dependencies/`
 - 支持 DirectX 12 的 GPU
 - 使用 DXR 的项目需要支持 DXR 的 GPU
 - DLSS 需要兼容的 NVIDIA GPU 和驱动
 
-仓库默认 preset 使用 `Visual Studio 17 2022` generator，直接运行 PATH 中的 `cmake` 即可。需要使用其他 Visual Studio 版本或 Ninja 时，请显式指定对应 generator，并在切换 generator 前清理原构建目录。
+仓库默认 preset 使用 `Visual Studio 18 2026` generator。直接运行 PATH 中的 `cmake` 时，需要 CMake 4.2 或更新版本；如果 `cmake --version` 低于 4.2，应先升级或移除 PATH 中优先命中的旧版本。也可以使用 Visual Studio 2026 内置 CMake，或通过 `python Engine\Tools\dsm.py configure` 自动选择。需要使用其他 Visual Studio 版本或 Ninja 时，请显式指定对应 generator，并在切换 generator 前清理对应的 `build/cmake/<preset>` 目录。
 
 初始化子模块：
 
@@ -100,11 +100,7 @@ git submodule update --init --recursive
 
 ## 使用 CMake 构建
 
-首次配置前安装固定版本 DXC：
-
-```powershell
-python Engine\Tools\dsm.py install-dxc
-```
+首次配置时如果未找到固定版本 DXC，CMake 会自动下载并校验到 `build/dependencies/`。离线环境可以提前运行 `python Engine\Tools\dsm.py install-dxc`，或通过 `-DDSM_DXC_KIT_DIR=<目录>` 指定本地 DXC 工具包。
 
 构建 Engine 与 Host：
 
