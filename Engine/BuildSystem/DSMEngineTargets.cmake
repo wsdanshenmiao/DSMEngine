@@ -185,7 +185,8 @@ function(dsm_add_runtime_facade target)
             "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
             "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Math/Public"
             "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Core/Public"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Scene/Public"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Common"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Gameplay"
             "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public")
         target_link_libraries(DSMEngineProjectSdk INTERFACE ${target})
     endif()

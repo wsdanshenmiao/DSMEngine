@@ -1,10 +1,10 @@
 # Framework 与 ECS 全量重构
 
-状态：draft | 最后更新：2026-12-28
-当前里程碑：计划评审
-下一步：等待用户批准第一阶段实施
-阻塞与待确认：本计划尚未批准执行；第一阶段完成后主工程允许暂时无法完整构建
-最近一次有效验证：尚未执行
+状态：active | 最后更新：2026-12-28
+当前里程碑：第一阶段完成，等待批准第二阶段
+下一步：用户批准后迁移 Render、Project、EngineRuntime、Editor 与项目调用方
+阻塞与待确认：第一阶段完成后主工程允许暂时无法完整构建
+最近一次有效验证：DSMFrameworkTests Debug 15/15 通过；日志位于 `.tmp/verification/framework-*.log`
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、本计划「1-A」「2-A」「验证」；编码时再读目标模块源码
 
 ## 摘要 (Summary)
@@ -122,6 +122,7 @@ Engine/Source/Runtime/Framework/
 │  ├─ Ecs/
 │  │  ├─ Ecs.h
 │  │  ├─ WorldFactory.h
+│  │  ├─ Diagnostics.h
 │  │  ├─ EcsView.h
 │  │  ├─ Entity.h
 │  │  └─ System.h
@@ -194,7 +195,8 @@ Editor
 | `Public/Common/FrameworkTypes.h` | `WorldHandle`、`EntityId`、`AssetId`、阶段和组件种类。 |
 | `Public/Common/ComponentAccess.h` | 内置组件到 `ComponentKind` 的映射及 Framework/GameObject 组件概念，不依赖 EnTT。 |
 | `Public/Common/Component/*.h` | 可存入 EnTT 的普通数据组件，同时供 Render 提取和 Gameplay 使用。 |
-| `Public/Ecs/WorldFactory.h` | 世界创建函数。 |
+| `Public/Ecs/WorldFactory.h` | 世界创建函数和 Behaviour 故障接收器注入。 |
+| `Public/Ecs/Diagnostics.h` | 仅引擎可见的 Behaviour 异常记录与故障回调类型。 |
 | `Public/Ecs/EcsView.h` | 由引擎模块通过 WorldHandle 主动构造的 ECS 访问视图和 `Registry()`。 |
 | `Public/Ecs/Entity.h` | 实体值句柄与内置组件直接访问。 |
 | `Public/Ecs/System.h` | 阶段、系统上下文和系统描述。 |
@@ -292,7 +294,7 @@ namespace DSM
 
         // 立即创建真实 EnTT entity 并返回真实 GameObject。
         EntityId CreateEntity(std::string_view name = {});
-        // 立即标记失效；生命周期关闭和 registry.destroy 在安全边界完成。
+        // 立即标记失效；空闲时返回前、活跃回调中在最近边界关闭生命周期并销毁实体。
         void DestroyEntity(EntityId entity);
         bool IsEntityValid(EntityId entity) const noexcept;
         GameObject CreateGameObject(std::string_view name = {});
@@ -335,7 +337,7 @@ namespace DSM
 
 `World(handle)` 只包装已有句柄，不创建世界。
 
-`World::CreateEntity` 与 `World::CreateGameObject` 创建同一种完整实体：都立即写入私有 `EntityLifecycleState` 以及公共基础组件 `EntityInfo`、`Hierarchy`、`LocalTransformData`、`WorldTransformData`；`CreateGameObject` 只是额外返回 GameObject 句柄，不创建第二份对象状态。`BehaviourSet` 在首次 AddBehaviour 时加入。`World::DestroyEntity` 与 `GameObject::Destroy` 必须进入同一子树失效和延迟清理路径。
+`World::CreateEntity` 与 `World::CreateGameObject` 创建同一种完整实体：都立即写入私有 `EntityLifecycleState` 以及公共基础组件 `EntityInfo`、`Hierarchy`、`LocalTransformData`、`WorldTransformData`；`CreateGameObject` 只是额外返回 GameObject 句柄，不创建第二份对象状态。`BehaviourSet` 在首次 AddBehaviour 时加入。`World::DestroyEntity` 与 `GameObject::Destroy` 必须进入同一子树失效和安全清理路径。
 
 文件：`Public/Ecs/WorldFactory.h`
 
@@ -343,9 +345,46 @@ namespace DSM
 namespace DSM
 {
     // 只有 EngineRuntime 或引擎测试调用；项目 SDK、Editor 不包含该目录。
-    World CreateWorld();
+    World CreateWorld(BehaviourFailureSink failureSink = {});
 }
 ```
+
+`WorldFactory.h` 包含 `Diagnostics.h`；`Diagnostics.h` 不包含 Gameplay 或 World.h。
+
+文件：`Public/Ecs/Diagnostics.h`
+
+```cpp
+namespace DSM
+{
+    enum class BehaviourCallback : uint8_t
+    {
+        Attach,
+        Enable,
+        Start,
+        FixedUpdate,
+        Update,
+        LateUpdate,
+        Disable,
+        Detach
+    };
+
+    struct BehaviourFailure
+    {
+        WorldHandle world{};
+        EntityId entity{};
+        uint64_t generation{};
+        std::string ownerModuleId{};
+        std::string stableTypeName{};
+        BehaviourCallback callback{};
+        std::string message{};
+    };
+
+    using BehaviourFailureSink =
+        std::function<void(const BehaviourFailure&)>;
+}
+```
+
+每个 World 保存自己的故障接收器副本，不设全局错误表。EngineRuntime 创建 World 时注入日志入口；空接收器表示丢弃故障记录。接收器必须同步完成、不得重新进入 World 操作；Framework 仍会用独立 try/catch 隔离接收器自身异常，日志失败不得影响 World 清理。
 
 ##### ECS Access View 与 Entity
 
@@ -489,6 +528,8 @@ namespace DSM
         T& Get() const;
 
         bool IsEnabled() const noexcept;
+        bool IsActiveInHierarchy() const noexcept;
+        // 只改自身开关；最终状态由自身与祖先共同决定。
         void SetEnabled(bool enabled) const;
 
     private:
@@ -505,9 +546,10 @@ namespace DSM
 ```cpp
 namespace DSM
 {
-    struct CameraData;
-    struct LightData;
-    struct MeshRendererData;
+    struct EntityInfo;
+    struct Hierarchy;
+    struct LocalTransformData;
+    struct WorldTransformData;
 
     template <typename T>
     concept FrameworkComponent = requires
@@ -515,12 +557,48 @@ namespace DSM
         ComponentKindOf<std::remove_cvref_t<T>>();
     };
 
-    // GameObject 只允许增删可选玩法组件，基础/内部组件由 World 管理。
+    struct GameObjectComponentPolicy
+    {
+        bool readable{true};
+        bool writable{true};
+        bool allowAddRemove{true};
+    };
+
+    // 普通玩法组件默认全部允许；基础组件按自身职责显式设置策略。
     template <typename T>
-    concept GameObjectComponent =
-        std::same_as<std::remove_cvref_t<T>, CameraData> ||
-        std::same_as<std::remove_cvref_t<T>, LightData> ||
-        std::same_as<std::remove_cvref_t<T>, MeshRendererData>;
+    inline constexpr GameObjectComponentPolicy
+        GameObjectComponentPolicyV{};
+
+    template <>
+    inline constexpr GameObjectComponentPolicy
+        GameObjectComponentPolicyV<EntityInfo>{true, false, false};
+
+    template <>
+    inline constexpr GameObjectComponentPolicy
+        GameObjectComponentPolicyV<Hierarchy>{true, false, false};
+
+    template <>
+    inline constexpr GameObjectComponentPolicy
+        GameObjectComponentPolicyV<LocalTransformData>{true, true, false};
+
+    template <>
+    inline constexpr GameObjectComponentPolicy
+        GameObjectComponentPolicyV<WorldTransformData>{true, false, false};
+
+    template <typename T>
+    concept GameObjectReadableComponent =
+        FrameworkComponent<T> &&
+        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.readable;
+
+    template <typename T>
+    concept GameObjectMutableComponent =
+        GameObjectReadableComponent<T> &&
+        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.writable;
+
+    template <typename T>
+    concept GameObjectAddRemoveComponent =
+        GameObjectReadableComponent<T> &&
+        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.allowAddRemove;
 }
 ```
 
@@ -552,6 +630,8 @@ namespace DSM
         void SetTag(std::string_view tag) const;
 
         bool IsEnabled() const noexcept;
+        bool IsActiveInHierarchy() const noexcept;
+        // 只改自身开关；最终状态由自身与祖先共同决定。
         void SetEnabled(bool enabled) const;
 
         GameObject GetParent() const noexcept;
@@ -560,25 +640,35 @@ namespace DSM
         GameObject GetChild(size_t index) const noexcept;
         std::vector<GameObject> GetChildren() const;
 
-        template <FrameworkComponent T>
+        template <GameObjectReadableComponent T>
         bool Has() const noexcept;
-        template <FrameworkComponent T>
+
+        template <GameObjectMutableComponent T>
         T* TryGet() const noexcept;
-        template <FrameworkComponent T>
+
+        template <GameObjectMutableComponent T>
         T& Get() const;
 
+        template <GameObjectReadableComponent T>
+            requires (!GameObjectMutableComponent<T>)
+        const T* TryGet() const noexcept;
+
+        template <GameObjectReadableComponent T>
+            requires (!GameObjectMutableComponent<T>)
+        const T& Get() const;
+
         // 立即在真实 registry 中添加并返回引用。
-        template <GameObjectComponent T, typename... Args>
+        template <GameObjectAddRemoveComponent T, typename... Args>
         T& AddComponent(Args&&... args) const;
 
         // 立即 emplace_or_replace 并返回引用。
-        template <GameObjectComponent T, typename... Args>
+        template <GameObjectAddRemoveComponent T, typename... Args>
         T& SetComponent(Args&&... args) const;
 
-        template <GameObjectComponent T>
+        template <GameObjectAddRemoveComponent T>
         void RemoveComponent() const;
 
-        // 立即令自身及全部后代 IsValid=false 并进入私有待销毁队列；实际销毁在安全边界。
+        // 立即令自身及全部后代 IsValid=false；空闲时返回前清理，回调中延迟到最近边界。
         void Destroy() const;
 
     private:
@@ -590,11 +680,11 @@ namespace DSM
 
 `Hierarchy` 组件内部仍保存 `EntityId` 列表；`GameObject::GetChildren()` 是项目侧低频快照，返回包装后的 `vector<GameObject>`，避免暴露可被结构操作失效的 span。需要批量或高频遍历子节点时，引擎系统直接使用 `Hierarchy` 和 EcsView。
 
-父 GameObject Destroy 是递归子树操作：调用返回前，父节点和全部后代都标记为 `pendingDestroy`，所有 `IsValid()` 立即为 false；原始父子关系保留到安全边界，用于按子先父后清理。待销毁子树中的节点禁止作为子节点重新挂接，也禁止把任何有效节点挂到 pendingDestroy 父节点下；重复 Destroy 不增加清理项，也不重复执行 Behaviour 生命周期或 owner 计数。清理完成后，父节点 children 镜像、根集合记录、BehaviourSet 和 registry entity 一并移除。
+父 GameObject Destroy 是递归子树操作：调用返回前，父节点和全部后代都标记为 `pendingDestroy`，所有 `IsValid()` 立即为 false。World 空闲时此刻就是安全边界，必须在 Destroy 返回前完成同一子树清理；只有处于 RunPhase 或清理回调中才保留原始 Hierarchy，延迟到最近边界按子先父后清理。待销毁子树中的节点禁止作为子节点重新挂接，也禁止把任何有效节点挂到 pendingDestroy 父节点下；重复 Destroy 不增加清理项，也不重复执行 Behaviour 生命周期或 owner 计数。清理完成后，父节点 children 镜像、根集合记录、BehaviourSet 和 registry entity 一并移除。
 
 Behaviour 的注册、增加、查询和移除属于 World。GameObject 的 Add/Set/RemoveComponent 立即修改真实 registry 并返回真实引用；调用后已有组件引用可能失效。Destroy 立即把整棵实体子树标记为无效并进入私有待清理队列。
 
-GameObject 的组件增删只允许 `CameraData`、`LightData`、`MeshRendererData`。`EntityInfo` 只能通过名称、Tag、启停接口修改；`Hierarchy` 只能通过父子接口和清理逻辑维护；`LocalTransformData` 通过真实引用修改；`WorldTransformData` 只由 TransformSystem 写入；`BehaviourSet` 只由 Behaviour 系统维护。这些基础或内部组件不得通过 GameObject 添加、替换或删除。
+每个组件通过唯一的 `GameObjectComponentPolicy` 声明 `readable`、`writable`、`allowAddRemove` 三项能力。普通玩法组件沿用默认值 {true, true, true}，只需提供 `ComponentKind` 映射即可读写和增删；`LocalTransformData` 为 {true, true, false}，可修改但不能增删替换；`EntityInfo`、`Hierarchy`、`WorldTransformData` 为 {true, false, false}，只能只读访问。`BehaviourSet` 和私有生命周期组件不进入公共 `FrameworkComponent` 映射。`Get/TryGet` 对可写组件返回 T&/T*，对只读组件自动返回 const T&/const T*，不另设 GetReadOnly 接口。只读组件分别通过名称/Tag/启停接口、父子接口和 TransformSystem 修改，禁止绕过 `SetEnabled` 直接写 `EntityInfo.enabled`。
 
 GameObject 与 Entity 一样是逻辑句柄：无效或 pendingDestroy 时 `Has` 返回 false、`TryGet` 返回 nullptr，`Get` 和其他修改操作要求 `IsValid` 为真。
 
@@ -678,7 +768,7 @@ namespace DSM
 
 | 编号 | 行为 |
 |---|---|
-| `PHASE-01` | `World::RunPhase` 固定按：清理上一阶段待处理项 → PreparePhase 固定列表并执行待处理的 Bind/OnAttach/OnEnable → 数据系统 → 独占结构系统 → Behaviour 的 OnStart 与阶段回调 → Behaviour 增删/Disable/Detach/销毁清理 → 内置维护。 |
+| `PHASE-01` | `World::RunPhase` 固定按：清理上一阶段待处理项 → PreparePhase 固定列表并执行待处理的 Bind/OnAttach/OnEnable → 清理 Attach/Enable 回调产生的待处理项 → 数据系统 → 独占结构系统 → Behaviour 的 OnStart 与阶段回调 → Behaviour 增删/Disable/Detach/销毁清理 → 内置维护。 |
 | `PHASE-02` | 数据系统和结构系统分别在各自集合内按 `order` 升序、同值按 `registrationSequence` 升序执行；`order` 默认 0 且数值越小越先。先完成全部数据系统再启动结构系统，禁止两类重叠执行。 |
 | `PHASE-03` | Behaviour 按 `updateOrder` 升序、同值按 `attachSequence` 升序执行；`updateOrder` 默认 0 并在类型注册时确定，实例不得覆盖；`attachSequence` 由 World 单调递增。 |
 | `PHASE-04` | 阶段开始前准备的 Behaviour 调用列表供本阶段遍历；阶段中新增进入下一阶段，移除/销毁先标记失效，尚未执行的条目在调用前重新检查；已进入执行的回调必须存活到返回，但对象已失效时不得再发布有效引用或进入后续阶段。 |
@@ -687,7 +777,7 @@ namespace DSM
 | `PHASE-07` | 实体子树按子先父后销毁；每个实体先关闭 Behaviour，再销毁 BehaviourSet，最后销毁 EnTT entity。 |
 | `PHASE-08` | 完成待处理销毁和 Behaviour 卸载后刷新层级结构与最新 `WorldTransformData`；Render 提取只能在 LateUpdate 返回后读取该矩阵，第一阶段不插值。 |
 | `PHASE-09` | 父实体 Destroy 时立即在 EntityLifecycleState 中把自身及全部后代标记 pendingDestroy，并在调用返回前令这些实体的 IsValid 为 false；清理前保留原始 Hierarchy 结构用于收集顺序。 |
-| `PHASE-10` | 待销毁子树禁止 SetParent/AddChild 重新挂接；重复 Destroy 必须去重，Behaviour Disable/Detach 与 owner 计数最多执行一次。 |
+| `PHASE-10` | 待销毁子树禁止 SetParent/AddChild 重新挂接；重复 Destroy 必须去重，Behaviour Disable/Detach 与 owner 计数最多执行一次。Destroy 在无活跃阶段或清理回调时必须在返回前完成物理清理，有活跃调用时只入队到最近安全边界。 |
 | `PHASE-11` | 子实体单独 Destroy 只影响自身子树；清理完成后父 children 必须移除该子，根实体同时从 Root 集合移除。 |
 | `PHASE-12` | RunPhase 与 Shutdown 只能由 EngineRuntime 在无活跃调用的边界调用；m_Running 或 m_InCleanup 为真时，嵌套 RunPhase 不得执行，Shutdown 必须拒绝并保持 World 不变，同时触发调试断言。 |
 
@@ -696,8 +786,10 @@ namespace DSM
 ```cpp
 void WorldState::RunPhase(UpdatePhase phase, float deltaTime)
 {
-    ProcessPendingCleanup(); // 完成上一阶段标记的销毁、模块卸载与 Detach
+    FlagScope runningScope{m_Running};
+    ProcessPendingCleanup(); // 完成上一阶段标记的销毁、模块卸载、启停结算与 Detach
     m_Gameplay.PreparePhase(GetEcsView()); // Bind/OnAttach/OnEnable，固定本阶段调用列表
+    ProcessPendingCleanup(); // Attach/Enable 回调产生的销毁、卸载和启停先结算
     m_Ecs.RunDataSystems(
         phase,
         GetEcsView().GetWorldHandle(),
@@ -708,7 +800,7 @@ void WorldState::RunPhase(UpdatePhase phase, float deltaTime)
         deltaTime); // 独占 World/registry，无活跃 EcsView
     m_Gameplay.RunPhase(GetEcsView(), phase, deltaTime);
     m_Gameplay.FinalizePendingTransitions(GetEcsView());
-    ProcessPendingCleanup(); // 处理 Behaviour 回调中标记的 Destroy 与模块卸载
+    ProcessPendingCleanup(); // 处理 Behaviour 回调中标记的 Destroy、模块卸载与启停
     m_Ecs.RunMaintenance(); // 层级和世界变换
 }
 
@@ -730,16 +822,16 @@ ModuleUnloadResult WorldState::UnloadModule(
 
 EngineRuntime 只按 `FixedUpdate → Update → LateUpdate` 调用 World::RunPhase，随后交由 Render 提取。
 
-PreparePhase 位于数据系统之前，因此 OnAttach/OnEnable 中对组件数据的修改可被本阶段数据系统读取；结构系统结果只对本阶段随后的 OnStart/阶段回调和内置维护可见，数据系统到下一阶段才能看到。PreparePhase 已执行的 OnAttach/OnEnable 不会再次看到结构系统结果。
+PreparePhase 位于数据系统之前，因此 OnAttach/OnEnable 中保留的实体及其组件数据修改可被本阶段数据系统读取；回调中请求销毁或卸载的对象先经第二次清理结算，不会以 pendingDestroy 状态进入数据视图。结构系统结果只对本阶段随后的 OnStart/阶段回调和内置维护可见，数据系统到下一阶段才能看到。PreparePhase 已执行的 OnAttach/OnEnable 不会再次看到结构系统结果。
 
-`ProcessPendingCleanup()` 执行用户回调期间必须设置 `m_InCleanup=true` 并在结束时恢复。它先处理待销毁实体的 Behaviour 关闭，再调用 `GameplayState::CompletePendingModuleUnloads` 清理其余待卸载实例并注销类型；循环处理本次清理回调中新增的待卸载 owner，直到没有待卸载 owner。两处共用 pendingDestroy、generation 和 pendingRemove 状态，同一实例最多执行一次 OnDisable/OnDetach。清理回调中再次调用 `UnloadModule` 时因 `m_InCleanup` 为真只返回 Pending，禁止递归进入 `ProcessPendingCleanup`。
+`FlagScope` 通过构造置 true、析构恢复 false，禁止手工恢复运行标志。`ProcessPendingCleanup()` 进入用户回调前用 FlagScope 设置 `m_InCleanup`。它在同一安全边界调用 `GameplayState::SettlePendingEnableStates` 并按依赖处理待销毁实体与模块卸载：启停只按 ENABLE/FAIL 规则产生 OnEnable/OnDisable，销毁/卸载才可继续 OnDetach；随后注销无实例 owner。实现必须循环处理回调中新增的销毁、启停和卸载项，直到队列与待卸载 owner 都为空。各路径共用 pendingDestroy、generation、pendingRemove 与启用状态，同一实例不得重复执行相同生命周期。清理回调中再次调用 `UnloadModule`、SetEnabled 或 SetParent 时只登记状态，禁止递归进入 ProcessPendingCleanup。
 
 系统权限约束：
 
 | 编号 | 行为 |
 |---|---|
 | `STRUCT-01` | 普通 SystemContext 只暴露 EcsView 与 delta；不得暴露 World、可变 registry、Create/RequestDestroy 或组件结构写入口。 |
-| `STRUCT-02` | 普通系统只能读取/修改组件数据、写入已有事件缓冲区或输出系统拥有的数据结构；不得创建/销毁实体或增删组件。 |
+| `STRUCT-02` | 普通系统只能读取/修改普通组件数据、写入已有事件缓冲区或输出系统拥有的数据结构；不得创建/销毁实体、增删组件，也不得绕过 World 修改 EntityInfo.enabled、Hierarchy 结构、BehaviourSet 或 WorldTransformData。 |
 | `STRUCT-03` | 结构系统使用独立 StructuralSystemDescriptor/Context，只暴露 WorldHandle 与 delta；在同一阶段全部数据系统完成后独占运行。 |
 | `STRUCT-04` | 结构系统阶段必须确保没有任何 EcsView::View/Each 迭代或其他任务访问 registry；此时通过 World/GameObject 即时 API 消费请求并修改结构。结构结果对随后的 OnStart/阶段回调和内置维护立即可见，对已执行的 OnAttach/OnEnable 和本阶段数据系统不可见；数据系统到下一阶段才可见。 |
 | `STRUCT-05` | 数据系统产生的实体生成、销毁、增删组件需求通过明确事件/请求数据传递；结构系统负责解释并调用 World API，不使用公开命令批次或 SpawnToken。 |
@@ -763,7 +855,6 @@ struct Hierarchy
 {
     EntityId parent{};
     std::vector<EntityId> children{};
-    int siblingOrder{};
 };
 
 // Public/Common/Component/Transform.h
@@ -777,7 +868,7 @@ struct LocalTransformData
 struct WorldTransformData
 {
     Math::Matrix4 matrix{};
-    uint64_t sourceRevision{};
+    uint64_t sourceRevision{}; // 本次写入对应的 EcsState structureVersion
 };
 
 // Public/Common/Component/Camera.h
@@ -856,7 +947,12 @@ namespace DSM
     class Behaviour
     {
     public:
-        virtual ~Behaviour() = default;
+        virtual ~Behaviour() noexcept = default;
+
+        bool IsEnabled() const noexcept;
+        bool IsActiveAndEnabled() const noexcept;
+        // 只改 Behaviour 自己的开关；生命周期由 GameplayState 在安全边界结算。
+        void SetEnabled(bool enabled);
 
         virtual void OnAttach();
         virtual void OnEnable();
@@ -886,6 +982,7 @@ namespace DSM
         WorldHandle m_World{};
         EntityId m_Entity{};
         uint64_t m_generation{};
+        bool m_Enabled{true};
     };
 }
 ```
@@ -905,6 +1002,21 @@ GetWorld().AddBehaviour<ProjectileBehaviour>(bullet);
 
 WorldHandle、EntityId 和 generation 是 Behaviour 的稳定私有身份，由 GameplayState 创建实例后绑定、卸载时清除。派生类只能通过受保护方法访问当前对象，不应自行保存组件、registry 或 WorldState 指针。新对象拥有真实 EntityId 和组件引用；新 Behaviour 登记到下一阶段稳定调用列表。组件结构操作可能使旧组件引用失效，调用者不得在结构操作后继续使用先前持有的同池引用。
 
+##### 启用状态与层级继承
+
+约束编号：
+
+| 编号 | 行为 |
+|---|---|
+| `ENABLE-01` | `EntityInfo.enabled`、每个 Behaviour 自己的 enabled 和 `MeshRendererData.enabled` 是三个独立开关。对象或父级启停只能改变继承后的最终生效状态，禁止改写 Behaviour 自己的开关或渲染组件自己的开关；GameObject 只能通过 SetEnabled 修改 EntityInfo.enabled。 |
+| `ENABLE-02` | 实体最终启用 = 自身 `EntityInfo.enabled` 且父实体最终启用；根实体只取决于自身。Behaviour 最终生效 = 实体最终启用且该 Behaviour 自己的 enabled；渲染组件最终生效 = 实体最终启用且该渲染组件自己的 enabled。pendingDestroy 实体始终视为未启用。 |
+| `ENABLE-03` | 关闭或启用父对象必须重新计算整棵后代的最终状态；将子树改挂到启用状态不同的父对象下也必须重新计算。只有最终生效状态真正发生变化时才执行对应生命周期，原本已关闭的节点不得重复触发。状态结算顺序固定为 OnEnable 父先子后、OnDisable 子先父后；同一实体多个 Behaviour 按 PHASE-03 顺序执行 OnEnable，OnDisable 按该顺序反向执行。 |
+| `ENABLE-04` | Entity/GameObject/Behaviour 的 `IsEnabled()` 只读取自己的开关；Entity/GameObject 的 `IsActiveInHierarchy()` 与 Behaviour 的 `IsActiveAndEnabled()` 读取调度器当前已结算的最终生效状态，待边界生效的打开请求在结算前仍为 false。SetEnabled 只修改自己的开关并通知对应状态层，不得直接调用虚生命周期。实体未启用时修改 Behaviour 自己的开关只保存值，不执行 OnEnable/OnDisable；之后实体首次或再次生效时再按最终状态结算。 |
+| `ENABLE-05` | 最终生效从真变假时执行一次 OnDisable，但从真变真或从假变假时不执行；从假变真时执行一次 OnEnable。单纯停用不执行 OnDetach、不移除 Behaviour。OnStart 仅在 Behaviour 第一次最终生效后、首次阶段回调前执行一次；已经 Start 的实例再次启用不得重复 Start，未 Start 就被停用的实例等到首次真正生效再执行。 |
+| `ENABLE-06` | 空闲边界调用 SetEnabled/SetParent 时，在上述值修改后、公开调用返回前完成本次生命周期结算；处于 RunPhase 或清理回调中时只立即使关闭状态对当前调用列表失效，并把 OnDisable/OnEnable/SetParent 引起的状态结算延迟到最近安全边界。因当前 RunPhase 内 SetEnabled/SetParent 打开的 Behaviour 不得在该 RunPhase 后续阶段回调中执行，必须等到下一次 RunPhase；RunPhase 外 AddBehaviour 正常准备的新实例不受此额外延迟限制。 |
+| `ENABLE-07` | Render 提取必须同时检查实体最终启用和渲染组件自己的 enabled；任一为 false 就不生成该实例的渲染数据。关闭对象不得删除渲染组件或把组件自己的 enabled 改成 false，重新启用后必须沿用原配置。 |
+| `ENABLE-08` | pendingDestroy 实体禁止因父级重新启用或自身 SetEnabled(true) 收到 OnEnable；销毁清理仍按其有效生命周期执行一次 OnDisable/OnDetach。已失败、已移除或已 Detach 的 Behaviour 不再接受启用状态回调，SetEnabled/IsActiveAndEnabled 不得重新激活它。 |
+
 ##### Behaviour 调用模型
 
 约束编号：
@@ -915,10 +1027,58 @@ WorldHandle、EntityId 和 generation 是 Behaviour 的稳定私有身份，由 
 | `CALL-02` | 生命周期虚函数只能由 GameplayState/BehaviourSystem 调用；项目代码只能通过 World/GameObject 的 Add、Remove、Destroy 和阶段驱动间接影响调度，禁止手工调用虚回调。 |
 | `CALL-03` | EngineRuntime 按固定步长累加器，每个渲染帧执行 0..N 次 FixedUpdate（固定 delta）、1 次 Update（帧 delta）、1 次 LateUpdate（帧 delta）；达到最大追赶次数后丢弃超额累积，避免死亡螺旋。 |
 | `CALL-04` | RunPhase(FixedUpdate) 调用 OnFixedUpdate；RunPhase(Update) 调用 OnUpdate；RunPhase(LateUpdate) 调用 OnLateUpdate。PHASE-03 定义的 `(updateOrder, attachSequence)` 是当前调用列表的稳定顺序。 |
-| `CALL-05` | RunPhase 外 AddBehaviour 在下一次 PreparePhase 完成 Bind、OnAttach、OnEnable，并在首次阶段回调前执行一次 OnStart；RunPhase 中新增项不进入当前列表，只完成必要 Attach/Enable 后进入下一阶段，下一次 PreparePhase 执行 Start。 |
-| `CALL-06` | Remove/Disable 必须先执行一次 OnDisable，再执行一次 OnDetach 并解除身份；未启用实例只执行必要的 Attach/Detach；已执行 OnDetach 的实例禁止再次收到任何生命周期或阶段回调。 |
-| `CALL-07` | BehaviourSystem 调用虚函数前必须依次检查 O(1) 实体逻辑状态（registry 有效且 pendingDestroy 未置位）、实例存在、generation 匹配、enabled 为真、pendingRemove 为假；任一失败即跳过。禁止为每个调用项搜索 PendingDestroyQueue。 |
+| `CALL-05` | RunPhase 外 AddBehaviour 在下一次 PreparePhase 完成 Bind、OnAttach；实体最终启用且 Behaviour 自己启用时再执行 OnEnable，并在首次阶段回调前执行一次 OnStart。实体未启用时只完成 Bind/OnAttach，等待首次最终生效。RunPhase 中新增项不进入当前列表，只完成当前有效状态允许的 Attach/Enable，后续阶段再按 ENABLE 规则执行 Start。 |
+| `CALL-06` | Remove 必须先对最终生效实例执行一次 OnDisable，再执行一次 OnDetach 并解除身份；单纯停用只执行 OnDisable，不执行 OnDetach、不移除实例。未启用实例只执行必要的 Attach/Detach；已执行 OnDetach 的实例禁止再次收到任何生命周期或阶段回调。 |
+| `CALL-07` | BehaviourSystem 调用虚函数前必须依次检查 O(1) 实体逻辑状态（registry 有效、pendingDestroy 未置位且父级继承后的实体状态启用）、实例存在、generation 匹配、failed 为假、Behaviour 自己的开关为真、pendingRemove 为假；任一失败即跳过。禁止为每个调用项搜索 PendingDestroyQueue。 |
 | `CALL-08` | 已进入执行的回调保持实例存活直到返回；若回调期间实体或子树被 Destroy，当前回调可安全收尾，但对象不得再作为有效引用发布，其后续阶段和其他已失效调用项全部跳过。 |
+
+##### Behaviour 回调异常隔离
+
+本策略只覆盖 Behaviour 虚回调中的可恢复 C++ 异常。每个回调必须在 GameplayState 的统一调用入口中单独捕获，异常不得逃出 `RunPhase` 或 `ProcessPendingCleanup`。约束编号：
+
+| 编号 | 行为 |
+|---|---|
+| `FAIL-01` | GameplayState 必须通过模板 `InvokeNoexcept(BehaviourInvocationKey, BehaviourCallback, Fn&&) noexcept` 调用全部 Behaviour 虚生命周期。Key 只值拷贝 EntityId、Behaviour* 和 generation，禁止跨项目回调持有 Entry 引用；分别捕获 `std::exception` 与 `catch(...)`，不得在外层用一个 try 包住整批 Behaviour。 |
+| `FAIL-02` | 捕获后先写状态再报告：置 `failed=true`、`pendingRemove=true`，立即令当前调用列表项和后续阶段不可执行，但不得修改 Behaviour 自己的 enabled 开关，也不得在回调栈内删除实例。 |
+| `FAIL-03` | 调用前维护清理事实：OnAttach 前置 `attachStarted=true`；OnEnable 前置 `disableRequired=true`；正常 OnDisable 开始前先清除 `disableRequired`；OnDetach 开始前置 `detachStarted=true`。这些标记使失败后仍能准确判断哪些清理动作尚未尝试。 |
+| `FAIL-04` | 回调失败后的首次清理：OnAttach 失败只尝试 OnDetach，不执行 OnEnable/OnStart；OnEnable 失败尝试 OnDisable→OnDetach；OnStart/Phase 更新失败尝试 OnDisable→OnDetach；普通停用时 OnDisable 失败也把该实例标记为故障并继续 OnDetach→移除。每个 OnDisable/OnDetach 最多尝试一次。 |
+| `FAIL-05` | OnDisable 或 OnDetach 自身抛异常时必须继续后续清理：记录本次错误，继续尚未尝试的 Detach，随后从调用列表和 BehaviourSet 删除实例并只扣减一次 owner 计数；不得重试同一回调或因清理异常留下半删除项。 |
+| `FAIL-06` | 故障报告必须在状态写入之后构造和发送；接收器抛异常只丢弃报告，不得影响清理。报告保存 WorldHandle、EntityId、generation、owner、稳定类型名、失败回调和异常文本的值拷贝，禁止保存 Behaviour/组件/项目 DLL 指针。 |
+| `FAIL-07` | 一个 Behaviour 失败后其他 Behaviour 继续执行；模块卸载遇到回调异常仍须完成全部条目删除并把 owner 数量归零，只有满足 BEH-06 才返回 Ready。失败实例的 IsActiveAndEnabled 返回 false，SetEnabled 不得重新激活，IsEnabled 仍只返回它自己的原开关。 |
+| `FAIL-08` | m_Running、m_InCleanup 和调用列表当前项必须用 RAII 作用域设置/恢复；任何清理路径不得靠正常 return 恢复状态。Behaviour 析构函数必须是 noexcept；堆损坏、非法访问、断言、进程终止以及 noexcept 函数内部抛异常导致的 terminate 不在恢复范围内。 |
+
+统一调用入口使用模板参数避免在异常路径额外构造 `std::function`：
+
+```cpp
+struct BehaviourInvocationKey
+{
+    EntityId entity{};
+    Behaviour* instance{};
+    uint64_t generation{};
+};
+
+template <typename Invoke>
+void GameplayState::InvokeNoexcept(
+    BehaviourInvocationKey key,
+    BehaviourCallback callback,
+    Invoke&& invoke) noexcept
+{
+    try
+    {
+        std::forward<Invoke>(invoke)();
+    }
+    catch (const std::exception& exception)
+    {
+        MarkBehaviourFailed(key, callback, exception.what());
+    }
+    catch (...)
+    {
+        MarkBehaviourFailed(key, callback, "未知异常");
+    }
+}
+```
+
+`MarkBehaviourFailed` 在 catch 返回后用 Key 重新定位仍存活的 Entry，只改条目状态并使调用项失效，之后在独立 try/catch 中构造并发送 `BehaviourFailure`。若 Entry 已因回调重入而失效或 generation 不匹配则只记录诊断，不修改新实例或新条目。安全边界清理固定执行：若 `disableRequired` 则先清除标记并尝试一次 OnDisable；若 `attachStarted && !detachStarted` 则设置 `detachStarted` 并尝试一次 OnDetach；最后删除 Entry、扣减 owner。OnDisable/OnDetach 抛异常仍继续后面的步骤，入口不使用 `std::function`，日志配置不完整时也必须完成清理。
 
 ##### 生命周期回调重入安全
 
@@ -932,9 +1092,10 @@ WorldHandle、EntityId 和 generation 是 Behaviour 的稳定私有身份，由 
 | `REENT-04` | OnAttach/OnEnable/OnStart/OnUpdate/OnLateUpdate 允许即时创建有效对象、增删有效对象组件、请求销毁其他对象；新建 Behaviour 一律进入下一阶段列表。 |
 | `REENT-05` | OnDisable/OnDetach 允许创建独立有效对象、修改其他有效对象并请求销毁其他对象；禁止把新对象挂到正在销毁的 self 下，禁止对待销毁 self 执行 Add/Set/RemoveComponent 或 AddBehaviour。 |
 | `REENT-06` | 当前已进入执行的 Behaviour 即使 self 已标记 pendingDestroy，其受保护 Get/TryGet 在本回调返回前仍可读取真实组件；外部 World/Find/IsValid 从 Destroy 调用起立即失效，回调返回后不得继续访问 self。 |
-| `REENT-07` | Destroy 只做子树逻辑失效和待清理入队，真实 Disable/Detach、BehaviourSet 移除与 registry.destroy 必须等当前批次所有用户回调返回后执行。 |
+| `REENT-07` | 活跃用户回调中的 Destroy 只做子树逻辑失效和待清理入队，真实 Disable/Detach、BehaviourSet 移除与 registry.destroy 必须等当前批次所有用户回调返回后执行；无活跃回调的 Destroy 按 PHASE-10 在返回前清理。 |
 | `REENT-08` | 所有即时结构操作必须发生于当前没有原始 EcsView view 迭代的上下文；Behaviour 生命周期和稳定调用列表满足该条件，原始 EcsView::Each 不满足，仍禁止在其内部改变结构。 |
 | `REENT-09` | 回调返回后只在重新解析并验证状态成立时继续执行内部操作；禁止因回调中的创建、销毁或组件增删而使用缓存指针、迭代器或旧 generation 推进清理。 |
+| `REENT-10` | 生命周期回调可以调用 SetEnabled 或 SetParent，但不得同步递归触发 OnEnable/OnDisable；关闭状态立即让尚未执行的当前调用项失效，打开状态在最近安全边界结算并只能从下一阶段进入阶段回调，同一回调批次内可合并中间状态。 |
 
 ##### Behaviour 注册、注销与项目模块卸载
 
@@ -945,7 +1106,7 @@ WorldHandle、EntityId 和 generation 是 Behaviour 的稳定私有身份，由 
 | `BEH-01` | Behaviour 类型表属于当前 WorldState 的 GameplayState，不跨 World 共享工厂、顺序或实例计数。 |
 | `BEH-02` | 注册必须校验非空稳定名、唯一稳定名、唯一运行时类型、非空 owner、工厂非空和异常；World 正在 RunPhase、清理回调或其他活跃调用中时返回 `WorldRunning`。失败不覆盖已有类型。 |
 | `BEH-03` | 注册成功分配单调递增的 `registrationSequence`；注销后重新注册不恢复旧序号。 |
-| `BEH-04` | AddBehaviour 立即校验类型、owner、多实例规则并登记实例，但不加入当前阶段调用列表；Remove 立即标记失效，阶段边界执行 Disable/Detach；实例记录 `attachSequence` 和 owner。 |
+| `BEH-04` | AddBehaviour 立即校验类型、owner、多实例规则并登记实例，但不加入当前阶段调用列表；Remove 立即标记失效，空闲时在返回前完成 Disable/Detach，活跃阶段或清理回调中延迟到最近安全边界；实例记录 `attachSequence` 和 owner。 |
 | `BEH-05` | 注销要求 World 未运行、未处于清理回调、无存活实例、无待处理 Attach/Detach；否则返回 `WorldRunning` 或 `HasLiveInstances`。 |
 | `BEH-06` | 项目卸载只有幂等入口 `World::UnloadModule(owner)`。无活跃阶段或清理回调的安全边界立即完成“停止新注册 → 标记 owner unloading → 移除全部 owner 实例 → OnDisable/OnDetach → 注销类型”并返回 Ready；RunPhase 或任何 Behaviour 清理回调中只登记并返回 Pending，由当前阶段或外层清理循环完成。完成后清除 owner 的 unloading 状态，未知或已完成的 owner 再次调用返回 Ready。重复调用不得递归清理、重复生命周期或计数；Shutdown 必须完成全部待卸载清理；返回 Ready 前禁止卸载项目 DLL。多 World 场景由 EngineRuntime 对每个 World 调用并等待全部 Ready。 |
 | `BEH-07` | 项目 DLL 的 C++ Behaviour 属于同构建、同 SDK 的源码级 ABI；不满足该条件的第三方插件必须使用脚本层或纯 C ABI 适配器。 |
@@ -967,6 +1128,7 @@ namespace DSM
     struct EntityLifecycleState final
     {
         bool pendingDestroy{};
+        bool activeInHierarchy{true}; // 调度器当前已结算的最终启用状态
     };
 
     class PendingDestroyQueue
@@ -982,18 +1144,30 @@ namespace DSM
         std::vector<EntityId> m_Pending{}; // 安全边界按序清理
     };
 
+    class FlagScope final
+    {
+    public:
+        explicit FlagScope(bool& flag) noexcept : m_Flag(flag) { m_Flag = true; }
+        ~FlagScope() noexcept { m_Flag = false; }
+        FlagScope(const FlagScope&) = delete;
+        FlagScope& operator=(const FlagScope&) = delete;
+
+    private:
+        bool& m_Flag;
+    };
+
     // WorldState.h 先包含 PendingDestroyQueue.h、EcsState.h、GameplayState.h；
     // 下列成员均为完整类型，不依赖前置声明持有值成员。
     class WorldState final
     {
     public:
-        WorldState();
+        explicit WorldState(BehaviourFailureSink failureSink = {});
         ~WorldState();
 
         EcsView GetEcsView() noexcept;
         // 立即创建真实 entity。
         EntityId CreateEntity(std::string_view name);
-        // 同步标记自身及全部后代逻辑失效，实际清理延迟到安全边界。
+        // 同步标记自身及全部后代逻辑失效；空闲时返回前完成清理，活跃调用中延迟到边界。
         void QueueDestroy(EntityId entity);
         // 逻辑有效性 = ECS 有效且 EntityLifecycleState.pendingDestroy 为假。
         bool IsEntityValid(EntityId entity) const noexcept;
@@ -1046,7 +1220,7 @@ namespace DSM
 }
 ```
 
-`WorldTable` 只作为 `WorldTable.cpp` 内的函数局部静态实例存在。它仅用于公开句柄的创建、复制、释放，以及每次公开 World/GameObject API 调用边界的一次解析；第一阶段假定单线程，不添加锁。禁止在原始 EcsView 遍历、逐实体或逐组件访问、Behaviour 批量遍历中逐项解析。公共头不定义可变全局变量，不设置 `g_ActiveWorld`/`g_ActiveScene`。
+`WorldTable` 只作为 `WorldTable.cpp` 内的函数局部静态实例存在。它仅用于公开句柄的创建、复制、释放，以及每次公开 World/GameObject API 调用边界的一次解析；第一阶段假定单线程，不添加锁。禁止在一次 API 调用的逐实体、逐组件或逐字段循环中重复解析；BehaviourSystem 的批量有效性检查直接使用已解析状态，不得逐项转调 World API。公共头不定义可变全局变量，不设置 `g_ActiveWorld`/`g_ActiveScene`。
 
 文件：`Private/Ecs/EcsState.h`
 
@@ -1104,6 +1278,8 @@ namespace DSM
     class GameplayState final
     {
     public:
+        explicit GameplayState(BehaviourFailureSink failureSink = {});
+
         template <typename T>
         bool RegisterBehaviour(std::string_view stableTypeName);
         template <typename T>
@@ -1112,6 +1288,11 @@ namespace DSM
         T* TryGetBehaviour(EcsView& world, EntityId entity) noexcept;
         template <typename T>
         void RemoveBehaviour(EcsView& world, EntityId entity);
+        void SetBehaviourEnabled(
+            EcsView& world,
+            Behaviour* instance,
+            bool enabled);
+        void SettlePendingEnableStates(EcsView& world);
 
         // 只登记卸载状态和待移除实例，不在用户回调中执行清理。
         void RequestModuleUnload(std::string_view ownerModuleId);
@@ -1127,11 +1308,26 @@ namespace DSM
         void Shutdown(EcsView& world);
 
     private:
+        template <typename Invoke>
+        void InvokeNoexcept(
+            BehaviourInvocationKey key,
+            BehaviourCallback callback,
+            Invoke&& invoke) noexcept;
+        void MarkBehaviourFailed(
+            BehaviourInvocationKey key,
+            BehaviourCallback callback,
+            std::string_view message) noexcept;
+        void ReportFailure(
+            BehaviourInvocationKey key,
+            BehaviourCallback callback,
+            std::string_view message) noexcept;
+
         BehaviourRegistry m_Types{};
         BehaviourSystem m_System{m_Types};
         std::unordered_map<std::string, uint32_t> m_LiveByOwner{};
         std::unordered_set<std::string> m_UnloadingOwners{};
         BehaviourInvocationList m_Invocations{};
+        BehaviourFailureSink m_FailureSink{};
         uint64_t m_NextAttachSequence{1};
         bool m_Running{};
     };
@@ -1175,10 +1371,13 @@ namespace DSM
             BehaviourTypeId type{};
             std::unique_ptr<Behaviour> instance{};
             uint64_t attachSequence{};
-            bool enabled{true};
             bool started{false};
             bool pendingAttach{true};
             bool pendingRemove{false};
+            bool attachStarted{false};
+            bool disableRequired{false};
+            bool detachStarted{false};
+            bool failed{false};
             uint64_t generation{};
         };
 
@@ -1198,6 +1397,13 @@ namespace DSM
 
     private:
         const BehaviourRegistry& m_Types;
+    };
+
+    struct BehaviourInvocationKey
+    {
+        EntityId entity{};
+        Behaviour* instance{};
+        uint64_t generation{};
     };
 
     struct BehaviourInvocation
@@ -1263,7 +1469,7 @@ namespace DSM
     class TransformSystem
     {
     public:
-        // 从根到叶批量写 WorldTransformData，不在 getter 中递归父链。
+        // 从根到叶批量写 WorldTransformData 与 sourceRevision，不在 getter 中递归父链。
         void UpdateWorldTransforms(entt::registry&, uint64_t structureVersion);
 
     private:
@@ -1281,6 +1487,8 @@ namespace DSM
 - `Public/Common`、`Public/Gameplay` 不包含 EnTT；`Public/Ecs` 提供唯一原生访问路径。
 - 项目侧创建对象和组件增删为即时语义；不存在公开 CommandBuffer/CommandBatch/SpawnToken/SpawnArchetype。
 - Behaviour 通过稳定调用列表执行；Destroy 通过 EntityLifecycleState 以 O(1) 标记整棵子树失效，PendingDestroyQueue 只保存安全边界的清理顺序。
+- 对象启停沿父子层级影响最终状态，但保留子对象、Behaviour 和渲染组件自己的开关；Render 按最终状态过滤且不改写组件配置。
+- Behaviour 虚回调通过统一异常隔离入口调用；单个实例失败不中断其他实例、清理和 owner 卸载，故障通过每个 World 注入的接收器报告。
 - 存在 `EcsAccess.h`、`DSMFrameworkEcs`、`DSMFrameworkModel` 或额外 World 表的实现均不合格。
 - 单组 `DSMFrameworkTests` 通过 ECS、Gameplay、阶段顺序和模块卸载测试。
 - 主工程因其他模块仍引用旧 Scene 而无法完整构建，且执行者不得修复这些引用。
@@ -1323,21 +1531,23 @@ namespace DSM
 8. `EcsView::View/Each/Has/TryGet/Get` 必须直接转调 EnTT，只可做 EntityId 转换和空值检查，不得缓存查询结果、修改遍历语义或增加自定义组件池。
 9. `SystemScheduler` 只登记和调度阶段系统，不拥有组件存储或依赖图求解器；引擎模块只能通过 `Public/Ecs/System.h` 的 `RegisterDataSystem`/`RegisterStructuralSystem` 登记，不向 Gameplay/World.h 暴露 `SystemDescriptor`。
 10. 必须满足 `PHASE-01` 至 `PHASE-12`；禁止在原始 `EcsView::View/Each` 迭代中改变 registry 结构；BehaviourSystem 必须遍历稳定调用列表，不能用 registry view 作为回调快照。
-11. CreateEntity/CreateGameObject 必须创建同一组基础组件且不建立第二份对象状态；GameObject 的 Add/Set/RemoveComponent 只能接受 CameraData、LightData、MeshRendererData，禁止增删或替换 EntityInfo、Hierarchy、Local/WorldTransform、BehaviourSet 和私有生命周期组件；可选组件操作必须立即修改真实 registry 并返回真实引用；禁止公开可变 `Registry()`。DestroyEntity 与 GameObject::Destroy 共用同一失效和清理路径。
+11. CreateEntity/CreateGameObject 必须创建同一组基础组件且不建立第二份对象状态；组件访问必须统一由 `GameObjectComponentPolicy` 的 readable/writable/allowAddRemove 驱动，禁止维护多套固定组件列表。普通玩法组件默认三项开放；LocalTransformData 可写不可增删；EntityInfo、Hierarchy、WorldTransformData 只读。BehaviourSet 和私有生命周期组件不得进入公共 FrameworkComponent 映射。Get/TryGet 必须按 writable 自动返回可变或 const 引用，禁止另设 GetReadOnly/TryGetReadOnly，也禁止绕过 SetEnabled。可选组件操作必须立即修改真实 registry 并返回真实引用；禁止公开可变 `Registry()`。DestroyEntity 与 GameObject::Destroy 共用同一失效和清理路径。
 12. `EcsView::MutableRegistry()` 必须是私有实现细节，只能由内联 View/Each/Get 模板使用；禁止其他公共方法返回它。
-13. 必须满足 `ENTITY-01` 至 `ENTITY-04`；pendingDestroy 存放在同一 registry 的私有 EntityLifecycleState 组件中，`IsValid`、Behaviour 调用检查和去重直接读取该 bool，禁止查询待清理 vector。Destroy 必须立即令整棵子树的逻辑 IsValid 为 false；清理前保留原始 Hierarchy，Behaviour 的 Disable/Detach、子先父后清理和 registry.destroy 只能在安全边界执行。
+13. 必须满足 `ENTITY-01` 至 `ENTITY-04`；pendingDestroy 存放在同一 registry 的私有 EntityLifecycleState 组件中，`IsValid`、Behaviour 调用检查和去重直接读取该 bool，禁止查询待清理 vector。Destroy 必须立即令整棵子树的逻辑 IsValid 为 false；空闲调用在返回前、活跃回调中在最近边界执行 Behaviour 的 Disable/Detach、子先父后清理和 registry.destroy。活跃调用清理前必须保留原始 Hierarchy。
 14. 必须满足 `BEH-01` 至 `BEH-10`；项目卸载不得在存活实例或待处理 Attach/Detach 存在时完成。
 15. `Public/Gameplay` 与 `Public/Common` 不得包含 EnTT、Ecs 头或私有状态；`Public/Gameplay/World.h` 不得声明、前置声明或提及 `EcsView`。
 16. 引擎实现之外不得取得 `WorldState*`、`EcsState*` 或 registry 所有权；原生访问只能显式构造 `EcsView(WorldHandle)`。
-17. `WorldTable` 的哈希解析不得出现在 EnTT view、逐实体或逐组件访问及 Behaviour 批量遍历的内层；RunPhase 内每次公开 World/GameObject API 调用至多解析一次，禁止跨调用反复解析。
+17. `WorldTable` 的哈希解析不得出现在 EnTT view、单个 API 内部的逐实体/逐组件/逐字段循环中；每次公开 World/GameObject API 调用至多解析一次。BehaviourSystem 批量检查必须复用已解析的 WorldState，不得逐项调用公开 World API。
 18. 不得添加进程级活动 World、Behaviour 注册表或其他可变全局状态。
 19. 组件资源引用使用 `AssetId`，不得在热组件中拥有 Mesh、Material 或 Model 的 `shared_ptr`。
 20. 新增 Behaviour 必须进入下一阶段调用集合；当前阶段未执行的条目在调用前检查实体有效性和 generation，失效项跳过并在安全边界压缩。
 21. pendingDestroy 子树禁止 SetParent/AddChild 重新挂接，也禁止把有效节点挂到 pendingDestroy 父节点下；跨 World 父子引用必须拒绝。重复 Destroy 以 EntityLifecycleState 为去重真源，Behaviour 生命周期和 owner 计数最多执行一次。
 22. 子实体单独 Destroy 只能影响自身子树；清理完成后必须从父 children、Root 集合与 PendingDestroyQueue 中移除对应记录，实体销毁同时带走其 EntityLifecycleState。
 23. 必须满足 `CALL-01` 至 `CALL-08`；项目代码不得直接调用生命周期虚函数，EngineRuntime 必须遵循固定步 0..N、Update 1、LateUpdate 1 的调度模型，BehaviourSystem 必须在调用前执行完整有效性检查。
-24. 必须满足 `REENT-01` 至 `REENT-09`；生命周期调用前只能复制稳定身份，禁止跨用户回调保存容器引用或迭代器，回调返回后必须重新校验实体、generation 和 pendingDestroy。
+24. 必须满足 `REENT-01` 至 `REENT-10`；生命周期调用前只能复制稳定身份，禁止跨用户回调保存容器引用或迭代器，回调返回后必须重新校验实体、generation、启用状态和 pendingDestroy。
 25. 必须满足 `STRUCT-01` 至 `STRUCT-06`；普通 SystemContext 不得获得世界或结构入口，数据系统与结构系统分集合排序，全部数据系统结束后结构系统才能独占执行；第一阶段全部阶段与结构操作串行，不实现并行调度或跨线程支持。
+26. 必须满足 `ENABLE-01` 至 `ENABLE-08`；对象、Behaviour、渲染组件自己的开关不得互相覆盖；父子继承只影响最终生效状态，生命周期和 Render 行为必须按最终状态结算。
+27. 必须满足 `FAIL-01` 至 `FAIL-08`；全部 Behaviour 虚回调必须经单一异常隔离入口调用，异常不得终止其他 Behaviour、清理流程或 owner 卸载计数；故障接收器只通过 CreateWorld 注入且不得成为全局依赖。
 
 #### B4. 命名与清理
 
@@ -1352,22 +1562,26 @@ namespace DSM
    - `ARCH-03`/`ARCH-04`：World 唯一所有权、每个 World 单一 registry、无第二张表；`World.h` 不提及 EcsView；公共 `Registry()` 返回 const，数据写入通过 View/Each/Get。
    - `ARCH-07`：同时创建两个 World 时 registry、实体 ID 失效范围和销毁互不影响。
    - `EcsView::View/Each/Has/TryGet/Get` 直接转调 EnTT；自定义组件无需 ComponentKind 即可查询和更新。
-   - `ARCH-09`：公共 API 无法取得可变 registry；World/GameObject 创建和组件增删立即生效并返回真实引用，Destroy 立即失效但清理延迟到安全边界。
+   - `ARCH-09`：公共 API 无法取得可变 registry；World/GameObject 创建和组件增删立即生效并返回真实引用，Destroy 立即失效；空闲调用返回前完成清理，活跃调用在最近边界清理。
    - CreateEntity 与 CreateGameObject 生成相同基础组件且共用 Destroy/DestroyEntity 路径；BehaviourSet 只在首次 AddBehaviour 时加入。
-   - 编译期验证 GameObject 只能 Add/Set/Remove CameraData、LightData、MeshRendererData；基础/内部组件无法通过 GameObject 模板接口增删替换。
+   - 编译期验证普通 FrameworkComponent 无需修改 GameObject 接口即可获得默认可读写/可增删策略；EntityInfo/Hierarchy/WorldTransformData 的 Get/TryGet 自动返回 const 引用/指针，LocalTransformData 返回可变引用但不能 Add/Remove；内部组件不进入公共 FrameworkComponent 映射。
    - `ENTITY-01` 至 `ENTITY-04`：pendingDestroy 保存在 EntityLifecycleState bool 中且检查不搜索队列；Destroy 后 World::IsEntityValid、GameObject/Entity IsValid 与 EcsView::Contains 立即为 false，而原生 `Registry().valid` 在清理前仍可为 true；World/EcsView 逻辑存活数排除 pendingDestroy，诊断计数和清理后计数一致；World/EcsView 自身的 IsValid 仍只表示世界句柄有效。
    - Behaviour 内 CreateGameObject 后立即 AddComponent/SetComponent 并修改返回引用，同一回调立即 Get 可观察数据；AddBehaviour 实例在下一阶段执行。
-   - Destroy 调用后 GameObject/Entity 的 IsValid 立即为 false，当前回调对象存活到返回，安全边界完成子先父后与 Behaviour 卸载。
+   - 无 RunPhase 时 Destroy 在返回前完成子先父后清理，随后 Registry 和原生视图不再包含该实体；回调中 Destroy 后当前对象存活到返回，安全边界完成清理。
    - 父 Destroy 后全部后代立即 IsValid=false；清理前 Hierarchy 仍可收集子树，边界完成后父 children 与 Root 镜像正确更新。
    - pendingDestroy 子树拒绝重新挂接；父子/后代重复 Destroy 去重；子实体独立 Destroy 不影响父对象。
    - Behaviour 使用稳定调用列表：本阶段新增项不执行，移除/销毁项按 generation 跳过，当前回调对象保持存活到返回。
+   - `ENABLE-01` 至 `ENABLE-08`：父对象关闭后整棵子树最终停用，但 Behaviour 与渲染组件自己的开关值保持不变；重新启用只恢复自己仍开启的 Behaviour；改挂到启用状态不同的父对象、在回调中 SetEnabled/SetParent、pendingDestroy 启用请求均按最终状态结算。
+   - 启用生命周期：OnEnable 父先子后、OnDisable 子先父后，同实体按 Behaviour 顺序及其反向；单纯停用不触发 OnDetach，OnStart 只执行一次，回调内启用不得在当前阶段执行回调，关闭立即阻止当前列表后续调用。
    - `ARCH-05`：Gameplay-only target 不能调用 `CreateWorld()`。
    - `PHASE-01` 至 `PHASE-12`：阶段顺序、调用列表有效性、整棵子树立即失效、去重、禁止重新挂接、逆序卸载、子先父后、最新 Transform 维护和禁止嵌套 RunPhase/Shutdown；Behaviour 验证 updateOrder 默认 0、数值小者先行、同值按 attachSequence 升序且实例不能覆盖类型顺序。
    - 系统登记：无效 World、空名称、空函数或 World 正忙返回 false；数据/结构系统分别验证 order 默认 0、数值小者先行、同值按 registrationSequence 升序。
    - `BEH-01` 至 `BEH-10`：重复注册、空工厂、工厂异常、存活实例阻止注销、完整卸载顺序、未知类型加载失败、身份 Bind/Unbind 和 generation 检查、当前回调存活及后续回调跳过。
    - `BEH-06` 模块卸载：无活跃调用时立即返回 Ready 且生命周期只执行一次；RunPhase 或同步清理回调中再次调用返回 Pending 但不递归清理；外层清理完成后重新调用返回 Ready；停止运行后不依赖 RunPhase；完成后可重新注册 owner；重复调用不重复 Disable/Detach 或计数；Shutdown 清空全部待卸载状态，多 World 必须全部 Ready 才允许卸载 DLL。
    - `CALL-01` 至 `CALL-08`：调用链唯一入口、0..N 固定步、阶段回调映射、Attach/Enable/Start/Disable/Detach 次数与时机、调用前检查顺序、销毁后不再回调。
-   - `REENT-01` 至 `REENT-09`：OnDisable 创建独立对象、OnAttach/Enable 新增 Behaviour 进入下一列表、对 pendingDestroy self 的结构操作拒绝、当前回调 Get 可用、回调返回后旧引用不被使用。
+   - `FAIL-01` 至 `FAIL-08`：分别让 OnAttach、OnEnable、OnStart、三个 Update、OnDisable、OnDetach 抛出 std::exception 与非 std 异常；验证异常不逃出调用点、其他 Behaviour 继续、失败实例后续跳过、安全边界只尝试规定清理、Entry 删除且 owner 只扣一次。
+   - 清理双故障与诊断：OnDisable 和 OnDetach 同时抛异常仍完成删除并返回模块卸载 Ready；故障接收器抛异常不阻断清理；记录包含稳定字段且不保存指针；故障后 m_Running/m_InCleanup 均恢复；SetEnabled 无法重新激活 failed 实例。
+   - `REENT-01` 至 `REENT-10`：OnDisable 创建独立对象、OnAttach/Enable 新增 Behaviour 进入下一列表、对 pendingDestroy self 的结构操作拒绝、当前回调 Get 可用、回调返回后旧引用不被使用、SetEnabled/SetParent 不递归触发生命周期。
    - `STRUCT-01` 至 `STRUCT-06`：普通系统上下文无法取得 World/结构入口、数据系统只写数据/事件、结构系统在全部数据系统后独占执行并可即时创建/销毁对象；全部测试阶段与结构操作串行。
    - GameObject/Entity 创建、销毁、代际失效、层级、启停和组件直接访问。
    - GameObject::GetChildren 返回独立 GameObject 快照；后续增删子节点不使已返回容器失效，失效子实体的 GameObject::IsValid 为 false。
@@ -1466,6 +1680,7 @@ Render 不修改 Framework 数据。可见性、拾取或命中结果写 Render/
 4. 渲染数据禁止保存 GameObject、组件引用、EnTT view 或内部指针。
 5. 禁止逐实例复制资源 `shared_ptr`；使用 AssetId 对应稳定资源句柄/索引。
 6. 第一阶段直接使用最新 `WorldTransformData`，禁止新增 PreviousWorldTransform、RenderAlpha 或固定步到渲染帧的插值路径。
+7. 必须按 ENABLE-02/07 跳过最终未启用实体的渲染数据；禁止为了停用渲染而修改或删除 MeshRendererData 自己的 enabled/组件。
 
 `Runtime/Project`：
 
@@ -1474,6 +1689,7 @@ Render 不修改 Framework 数据。可见性、拾取或命中结果写 Render/
 3. 满足 `BEH-08`：未知 Behaviour 类型导致整次加载失败。
 4. Behaviour 配置验证完成后在 World 未运行边界挂接；加载中不得执行 Start。
 5. 不保存 Behaviour 指针，只保存稳定类型名和项目编解码数据。
+6. 保存并恢复 EntityInfo.enabled、每个 Behaviour 自己的 enabled 与渲染组件自己的 enabled；加载不得把继承后的最终停用状态写回这些自己的开关。
 
 `Runtime/EngineRuntime`：
 
@@ -1483,6 +1699,7 @@ Render 不修改 Framework 数据。可见性、拾取或命中结果写 Render/
 4. 项目 API 只返回 WorldHandle、GameObject、EntityId 或稳定句柄。
 5. 项目卸载必须完成 `BEH-06`：对所有持有该 owner 注册的 World 调用 `World::UnloadModule`；运行中在帧收尾推进，暂停或停止时在无活跃回调的同步入口推进。任一 World 返回 Pending 时保持 DLL 加载，全部返回 Ready 后才通知 Editor 卸载。
 6. 必须按 STRUCT-03..06 分离数据系统与结构系统：全部数据系统结束后，结构系统独占运行，再由 Behaviour 执行。
+7. 创建每个 World 时注入 BehaviourFailureSink，把故障同步交给 EngineRuntime 日志入口；接收器不得回写 World，日志失败不得影响帧循环、清理或项目卸载。
 
 `Editor`：
 
@@ -1490,6 +1707,7 @@ Render 不修改 Framework 数据。可见性、拾取或命中结果写 Render/
 2. Behaviour 增删查只通过 World，不直接修改 BehaviourSet。
 3. Inspector 绘制一个组件时先取得引用，整块面板复用；不得逐属性全局解析。
 4. 删除 NativeScriptDrawer，不保留旧名转发。
+5. 对象启用复选框只读写 EntityInfo.enabled，Behaviour 复选框只读写该 Behaviour 自己的开关；继承后的最终状态仅供显示，禁止编辑时回写子对象自己的开关。
 
 `Runtime/Assets`：
 
@@ -1553,6 +1771,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - 保存/加载恢复层级、Transform、Camera、Light、MeshRenderer 和 Behaviour 类型。
 - Behaviour 生命周期只在完整加载后开始。
 - 运行时销毁父对象后，整棵子树立即失效；安全边界后层级镜像、Registry 与 Behaviour owner 计数全部归零。
+- 关闭父对象会递归停用子树并按顺序执行 OnDisable、停止渲染；重新启用时仅恢复自身仍开启的 Behaviour，Behaviour 与渲染组件自己的开关值保持不变。
 - 运行中卸载项目先返回 Pending，阶段边界完成清理后再次调用返回 Ready；暂停或停止后无需 RunPhase 即可完成卸载，Pending 期间不会卸载 DLL。
 - 数据系统阶段无法取得 World/结构入口；结构系统总在全部数据系统之后独占执行并成功消费生成/销毁请求。
 - Render 使用 LateUpdate 收尾后的最新 WorldTransformData，不包含 PreviousWorldTransform、RenderAlpha 或插值路径。
@@ -1562,20 +1781,32 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 
 所有耗时命令将完整日志写入 `.tmp/verification/`；结论只记录退出码、摘要和首个可操作错误。
 
-当前计划尚未批准实施，以上验证尚未执行。
+第一阶段实际执行结果：
+
+- 独立配置退出码 0，日志：`.tmp/verification/framework-configure.log`。
+- Debug 构建退出码 0，日志：`.tmp/verification/framework-build.log`。
+- `ctest --test-dir build\cmake\FrameworkTests -C Debug --output-on-failure` 退出码 0；15 个用例全部通过，摘要日志：`.tmp/verification/framework-test-summary.log`。
+- `Test-Path Engine\Source\Runtime\Scene` 为 `False`。
+- 搜索确认 Framework 源码和构建改动中不存在 B4 禁止名称、兼容入口、`EcsAccess.h` 或 `Private/Internal`。
+- `Public/Common` 与 `Public/Gameplay` 不包含 EnTT、`EcsView` 或 Ecs 头；`Public/Gameplay/World.h` 不提及 `EcsView`、registry 或 EnTT。
+- 模块定义只有 `DSMFramework`；SDK include 已替换为 `Framework/Public/Common` 与 `Framework/Public/Gameplay`。
+- `git status --short` 只包含计划允许的 Scene 删除、Framework 新增、`Engine/CMakeLists.txt`、`DSMEngineTargets.cmake` 和本计划。
+- 根工程完整构建未作为第一阶段门槛执行；Render、Project、EngineRuntime、Editor 和项目仍引用已删除 Scene，属于本阶段预期状态。
 
 ## 进展 (Progress)
 
 - [x] 读取 `AGENTS.md`、`PLANS.md` 和现有模块结构。
 - [x] 完成两阶段 ExecPlan。
-- [ ] 用户批准实施。
-- [ ] 第一阶段：删除 Scene，实现 Framework。
+- [x] 用户批准实施。
+- [x] 第一阶段：完整删除 Scene，实现 Framework 并完成独立测试。
 - [ ] 第二阶段：迁移所有调用方并完成全量验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
 - `DSMScene` 同时被 Render、Project、Editor 和项目 SDK 直接引用，因此第一阶段必须允许主工程暂时无法完整构建。
 - 当前 NativeScript 与组件代理、实例 ID 和序列化类型擦除耦合，不作为新 Behaviour 实现基础。
+- 当前 EnTT 的 storage 实例化要求 `BehaviourSet` 明确具备不可复制、可移动语义；已显式删除复制并默认移动，避免 unique_ptr 组件在 storage 模板实例化时误选复制路径。
+- `GameObject` 的公共模板保持不变；普通组件策略默认开放。私有 `GameObjectComponentAccess.cpp` 仍需为新内置组件补一条类型分派，避免 Public/Gameplay 暴露 EnTT。
 
 ## 决策记录 (Decision Log)
 
@@ -1594,11 +1825,20 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 13. **项目模块按 owner 管理 Behaviour，卸载使用幂等入口。** 原因：避免卸载后仍执行模块代码；`World::UnloadModule` 统一封装标记与清理，在活跃阶段或清理回调中返回 Pending，在无活跃调用的边界立即完成，Shutdown 兜底。多 World 全部 Ready 后 EngineRuntime 才卸载 DLL，避免调用者遗漏步骤、递归清理或在无更新时永久等待。
 14. **公共头使用不等于静态模块依赖。** 原因：符合产品目标不得依赖内部静态模块的构建规则；Editor/项目只经 Runtime/SDK 接入。
 15. **项目侧即时语义，复杂机制私有化。** 原因：World/GameObject 创建与组件增删直接使用真实 EnTT entity 和引用；EntityLifecycleState 提供 O(1) pendingDestroy 判断，PendingDestroyQueue 只安排安全边界清理，无需向外部暴露命令、token 或生成配方。
-16. **父销毁的子树逻辑失效必须同步，物理清理可以延迟。** 原因：调用 Destroy 后后代不能继续被当作有效对象或重新挂接；保留原层级到安全边界可稳定生成子先父后顺序并避免删除正在执行的回调对象。
+16. **父销毁的子树逻辑失效必须同步，物理清理按调用上下文决定。** 原因：调用 Destroy 后后代不能继续被当作有效对象或重新挂接；空闲时返回前清理，活跃回调中保留原层级到最近边界，以稳定生成子先父后顺序并避免删除正在执行的回调对象。
 17. **生命周期回调必须支持安全重入。** 原因：客户端可能在 OnDisable/OnDetach 创建独立对象或销毁其他对象；Runtime 只跨回调复制稳定身份，不持有 registry/hierarchy 容器引用，回调返回后重新解析状态，从而无需禁止合法结构操作或重新引入公开命令系统。
 18. **普通 ECS 系统严格数据化，结构操作独占化。** 原因：普通 SystemContext 不提供 World 或结构入口，数据系统只写组件与事件；专用结构系统在全部数据系统结束后独占调用 World/GameObject 即时 API，避免命令系统回流并保持清晰的执行职责边界。
 19. **第一阶段不实现并行调度，也不实现 Render 插值。** 原因：当前运行时为单线程串行执行，世界与即时结构 API 只要求该执行线程访问；Render 直接使用每阶段维护后的最新 WorldTransformData，避免提前引入无消费者的插值状态。后续需要并行或物理插值时再独立设计。
+20. **GameObject 组件使用单一访问策略。** 原因：普通玩法组件默认拥有 readable/writable/allowAddRemove 三项能力，新增组件只增加种类映射；基础组件按职责声明 readable、writable、allowAddRemove，Get/TryGet 根据策略自动返回可变或 const 引用，避免多套列表和只读专用接口漂移。
+21. **对象启停按层级继承，但保留自身开关。** 原因：父级关闭必须让整棵子树最终停用并触发 Behaviour 生命周期，但不能覆盖子对象、Behaviour 或渲染组件自己的开关，否则重新启用时无法恢复原配置；Render 只按最终状态过滤，不改写组件数据。
+22. **Behaviour 异常在单实例回调边界隔离。** 原因：项目代码异常不能让其他 Behaviour、owner 计数或清理流程半途停止；状态先标记、错误后报告、清理逐回调捕获，失败实例按安全边界移除，诊断通过每个 World 注入的接收器交给 EngineRuntime。
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-尚未实施，暂无结果。执行后记录最终文件、删除验证、测试与构建矩阵、渲染/Editor 运行结果、偏差、剩余风险和性能测量建议。
+第一阶段已完成：旧 Scene 模块完整删除，`DSMFramework` 的 Common/Ecs/Gameplay 接口、World/EcsState/GameplayState、稳定 Behaviour 调用、层级与 Transform、启用继承、行为异常隔离、模块卸载、系统调度和独立测试均已落地。
+
+剩余风险与后续：
+
+- Render、Project、EngineRuntime、Editor 和 PBR 尚未迁移，主工程当前按计划不可完整构建。
+- 第二阶段必须重新构建并执行完整 Debug/Release、Editor/Render/项目验证。
+- 自定义普通组件目前可通过引擎 ECS 原生使用；若需要默认项目动态定义并让 GameObject 泛型访问，第二阶段前应补充公开的类型擦除扩展机制，而不是在 Gameplay 公开 EnTT。
