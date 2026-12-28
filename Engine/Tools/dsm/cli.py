@@ -494,12 +494,6 @@ def _cmd_install_git_hooks(args: argparse.Namespace) -> int:
     return install_git_hooks(root_value=args.root, force=args.force)
 
 
-def _cmd_validate_dlss(args: argparse.Namespace) -> int:
-    from .dlss import validate_dlss
-
-    return validate_dlss(args)
-
-
 def _add_project_commands(subparsers: argparse._SubParsersAction) -> None:
     configure = subparsers.add_parser(
         "configure",
@@ -641,36 +635,6 @@ def _add_tool_commands(subparsers: argparse._SubParsersAction) -> None:
     hooks.add_argument("--root")
     hooks.add_argument("--force", action="store_true")
     hooks.set_defaults(handler=_cmd_install_git_hooks)
-
-    dlss = subparsers.add_parser("validate-dlss", help="运行 DLSS/TAA 自动化验证")
-    dlss.add_argument("--root")
-    dlss.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
-    dlss.add_argument("--project", default="Projects/PBR/PBR.dsmproj")
-    dlss.add_argument("--scene", default="/Game/Scenes/DlssValidation.dsmscene")
-    dlss.add_argument("--resolution", default="1600x1024")
-    dlss.add_argument("--frames", type=int, default=360)
-    dlss.add_argument("--warmup", type=int, default=None)
-    dlss.add_argument("--scenario", choices=("benchmark", "events"), default="benchmark")
-    dlss.add_argument("--pipeline", action="append", choices=("forward", "deferred"))
-    dlss.add_argument(
-        "--mode",
-        action="append",
-        choices=(
-            "taa",
-            "dlss-quality",
-            "dlss-balanced",
-            "dlss-performance",
-            "dlss-ultra-performance",
-            "dlaa",
-        ),
-    )
-    dlss.add_argument("--screenshots", action="store_true")
-    dlss.add_argument("--screenshot-frames", type=int, default=1)
-    dlss.add_argument("--nsight-capture", action="store_true")
-    dlss.add_argument("--debug-layer", action="store_true")
-    dlss.add_argument("--vsync", action="store_true")
-    dlss.add_argument("--output-directory", default="")
-    dlss.set_defaults(handler=_cmd_validate_dlss)
 
 
 def build_parser() -> argparse.ArgumentParser:

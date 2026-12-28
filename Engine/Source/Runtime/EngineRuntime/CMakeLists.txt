@@ -7,8 +7,6 @@ dsm_add_engine_module(
     SOURCES ${DSM_RUNTIME_SOURCES}
     PUBLIC_DEPS DSMPlatform DSMRender
     PRIVATE_DEPS DSMProject
-    PRIVATE_INCLUDES
-        "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/glfw/deps"
     FEATURES streamline)
 
 set(DSM_FACADE_LIBRARIES EngineAssimp EngineDXC)

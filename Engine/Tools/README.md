@@ -33,7 +33,7 @@ python -m dsm --help
 
 - 项目编排：`configure`、`check`、`build`、`run`、`editor`、`validate`、`plugin`。
 - Host 工具编排：`stage-sdk`、`verify-module-graph`、`verify-sdk-sample`。
-- 依赖与验证：`install-dxc`、`verify`、`validate-dlss`、`check-shader-includes`、`check-repository`、`install-git-hooks`。
+- 依赖与验证：`install-dxc`、`verify`、`check-shader-includes`、`check-repository`、`install-git-hooks`。
 
 `run`、`editor`、`validate` 和 `configure`/`build` 接受未知尾随参数并转发给目标程序或 CMake；参数较多时建议加 `--` 分隔。项目路径既可以是仓库内相对路径，也可以是仓库外绝对路径。
 

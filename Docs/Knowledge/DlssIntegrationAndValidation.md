@@ -1,6 +1,6 @@
 # DSMEngine DLSS 接入、调优与验证分析
 
-本文记录当前 DSMEngine 光栅化 DLSS 接入的稳定设计、参数语义、已验证结论、性能边界和复测入口。具体调查过程与原始数据索引见
+本文记录当前 DSMEngine 光栅化 DLSS 接入的稳定设计、参数语义、历史验证结论和性能边界。引擎内自动化验证模块已移除，具体调查过程与原始数据索引见
 [`2026-12-11-DlssValidationAndTuning.md`](../ExecPlans/Completed/2026-12-11-DlssValidationAndTuning.md)。
 
 ## 范围与结论
@@ -19,10 +19,9 @@
 | Graphics | D3D12 设备、队列、资源、命令列表 | `Engine/Source/Runtime/Graphics/` |
 | Render | RenderGraph、Renderer、TAA/DLAA/DLSS、Streamline 接入 | `Engine/Source/Runtime/Render/` |
 | RenderCore | 帧上下文与图调度公共契约 | `Engine/Source/Runtime/RenderCore/` |
-| EngineRuntime | 验证 CLI、D3D12 读回、DXGI/Debug Layer/Streamline 统计 | `EngineRuntime/Private/DlssValidation.cpp` |
 | PBR 项目 | 验证场景、透明材质、物体运动脚本 | `Projects/PBR/Source/PbrDlssValidationScripts.cpp` |
 
-依赖方向保持 `Render -> Graphics`，Graphics 不反向依赖 Streamline 或 Upscaler。`UpscalerContext` 位于 Render，集中管理 Streamline 生命周期、DLSS Options、资源标签、Geometry/Constants 与运行统计。项目模块 SDK 不暴露 Render/RHI/Streamline，因此验证 harness 留在 EngineRuntime；PBR 侧通过公开 `NativeScript`/`NativeScriptComponent` 挂载自己的验证运动脚本。
+依赖方向保持 `Render -> Graphics`，Graphics 不反向依赖 Streamline 或 Upscaler。`UpscalerContext` 位于 Render，集中管理 Streamline 生命周期、DLSS Options、资源标签与 Geometry/Constants。PBR 侧通过公开 `NativeScript`/`NativeScriptComponent` 挂载验证运动脚本；曾用于自动运行的 EngineRuntime 验证驱动和专用统计接口已经删除。
 
 ## 初始化和帧时序
 
@@ -144,9 +143,11 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 - 资源：`Projects/PBR/Content/Models/DlssValidation/`，全部为最小可分发 OBJ/MTL fixture。
 - 运动脚本：`pbr.dlss-validation.motion` 与 `pbr.dlss-validation.transparent-motion`，由 PBR 模块注册，固定 60 Hz 步进按正弦函数更新 Transform。
 - `NativeScriptComponent` 保存并序列化 `scriptType`；场景加载、复制和重载时通过脚本工厂重新绑定脚本实例。模块卸载前必须解绑并反注册，避免留下指向已卸载 DLL 的虚表。
-- 验证 harness 负责相机正弦平移/旋转、事件序列、截屏、逐帧 CSV 和统计 JSON；不把 PBR 场景硬编码到引擎资源加载路径，也不改默认启动场景。
+- 原验证 harness 负责相机正弦平移/旋转、事件序列、截屏、逐帧 CSV 和统计 JSON；该 harness 已移除，PBR 场景和运动脚本作为项目内容保留。
 
-## 验证方法
+## 历史验证方法
+
+以下数据由已移除的临时验证驱动采集。工具删除后，当前构建不再提供 `--dlss-validation` 或 `dsm validate-dlss`。
 
 ### 测量口径
 
@@ -155,23 +156,22 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 - 若保留 VSync，`Present(1)` 会引入 16.7 ms 节拍，遮蔽渲染成本。
 - 当前 summary 的 `frameTimeMethod=cpu-submit-and-device-idle` 表示串行化的 CPU+提交+GPU 完整帧成本；它偏保守，不是理想多帧流水线 FPS。如需真实流水线吞吐，应增加 GPU timestamp 或 Present 间隔采样。
 
-### 自动证据
+### 历史自动证据
 
-- `python Engine/Tools/dsm.py validate-dlss` 覆盖 Forward/Deferred × TAA/四个 DLSS SR/DLAA；
 - 逐帧记录模式、渲染/输出尺寸、帧时间、DLSS 估算显存、DXGI Local usage/budget、工作集/私有字节、Debug Layer 错误、Evaluate/失败/Options/VRAM 告警；
 - 生命周期场景覆盖 resize/restore、相机 teleport/restore、FOV change/restore、六档切换和场景重载；
 - Nsight Graphics 2026.4.1 捕获验证每帧一次 `NVSDK_NGX_D3D12_EvaluateFeature`，确认资源对象与 DLSS 后处理顺序；
 - 连续 6 帧 PNG 计算全图/透明面板时间 MAE、Laplacian 方差和相对 TAA 差异。
 
-### 自动证据不能证明的内容
+### 历史自动证据不能证明的内容
 
 - MAE/Laplacian 只能证明局部时间稳定、像素变化幅度和清晰度差异，不能代替人工判断“看起来是否自然”；
 - 透明材质高频细节、粒子、反射、细长几何边缘和真实内容中的长期稳定性仍需要人工目视或更多专用场景；
 - 运行间 GPU 频率、系统负载和驱动行为会导致 Sponza 等静态场景出现漂移，单次档位快慢不能当作普遍加速比。
 
-## RTX 4060 Laptop 8 GB 基线
+## RTX 4060 Laptop 8 GB 历史基线
 
-以下数据均在 Release、RTX 4060 Laptop GPU、7957 MB、无 VSync、每帧等待设备下获得。
+以下数据均在 Release、RTX 4060 Laptop GPU、7957 MB、无 VSync、每帧等待设备下获得，代表移除验证模块前的结果。
 
 ### 验证场景：1600×1024，1000 帧，60 预热
 
@@ -230,23 +230,14 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 - 粒子、细线、透明叠加、反射和移动光源等更困难内容应建立额外验证场景；本 fixture 主要证明基础时序、透明面板和稳定运动路径。
 - 透过多半透面板看到的“淡蓝色描边”并非 TAA/DLSS 历史伪影。固定管线公式为 `out = alpha * glassColor + (1 - alpha) * opaqueColor`，不会在背景轮廓周围产生超调；关闭透明层与压薄后方不透明长方体的对照测试可确认，该条淡色边来自彩色柱和背板自己的侧面/顶面受光后被蓝色透明层染色。若验证场景需要纯平面背景，应使用单面 Quad/Plane，或降低后方物体厚度、透明材质饱和度与 Alpha；保留有厚度的柱子时，该边缘是正常的三维着色与透明合成结果。
 
-## 复测入口
+## 手工复测
 
 ```powershell
-# 1000 帧验证场景矩阵与连续截图
-python Engine\Tools\dsm.py validate-dlss --configuration Release --frames 1000 --warmup 60 --screenshots --screenshot-frames 6 --output-directory .tmp/verification/dlss-validation/final-fixture-1000-synced
+# 手工运行
+python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj
 
-# 复杂 PBR 场景
-python Engine\Tools\dsm.py validate-dlss --configuration Release --scene /Game/Scenes/Sponza100Lights.dsmscene --frames 300 --warmup 60 --output-directory .tmp/verification/dlss-validation/final-sponza-300-synced
-
-# 4K 压力
-python Engine\Tools\dsm.py validate-dlss --configuration Release --resolution 3840x2160 --frames 300 --warmup 60 --output-directory .tmp/verification/dlss-validation/final-4k-300-synced
-
-# GPU capture
-python Engine\Tools\dsm.py validate-dlss --configuration Release --frames 30 --warmup 10 --screenshots --nsight-capture --output-directory .tmp/verification/dlss-validation/final-capture
-
-# 生命周期事件与 Debug Layer
-python Engine\Tools\dsm.py validate-dlss --configuration Debug --scenario events --pipeline forward --mode taa --frames 240 --debug-layer --output-directory .tmp/verification/dlss-validation/final-events-forward-debug-layer
+# 手工打开 Editor
+python Engine\Tools\dsm.py editor Projects\PBR\PBR.dsmproj
 ```
 
-原始证据保存在 `.tmp/verification/dlss-validation/`。这些是忽略的临时产物，文档只保存路径和摘要；需要长期归档时，应把精简摘要或截图复制到明确的评审资产位置，而不是提交大型 capture。
+运行时仍可通过 `--upscaler=...`、`--resolution=WxH`、`--no-vsync`、`--debug-layer` 等常规参数启动；需要外部性能或 GPU 证据时，使用 Nsight Graphics、FrameView 或新增独立的开发验证工具。原自动验证的原始证据保存在 `.tmp/verification/dlss-validation/`，这些是忽略的临时产物，文档只保存路径和摘要。

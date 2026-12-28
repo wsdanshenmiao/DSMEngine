@@ -159,18 +159,6 @@ namespace DSM {
         UpscalerMode optionsMode = UpscalerMode::Taa;
         uint32_t optionsOutputWidth = 0;
         uint32_t optionsOutputHeight = 0;
-        bool estimatedVramValid = false;
-        uint64_t estimatedVramBytes = 0;
-        uint64_t evaluationCount = 0;
-        uint64_t evaluationFailureCount = 0;
-        uint64_t optionsSetCount = 0;
-        uint64_t vramWarnCount = 0;
-        uint32_t firstVramWarnFrame = UINT32_MAX;
-        uint32_t lastVramWarnFrame = UINT32_MAX;
-        uint64_t stateQueryFailureCount = 0;
-        int32_t lastEvaluateResult = 0;
-        int32_t lastOptionsResult = 0;
-        int32_t lastStateResult = 0;
         UpscalerMode loggedMode = UpscalerMode::Taa;
         RenderExtent loggedRenderExtent{};
         RenderExtent loggedOutputExtent{};
@@ -253,18 +241,6 @@ namespace DSM {
         m_Impl->resetHistory = true;
         m_Impl->outOfVramWarned = false;
         m_Impl->hasEvaluationLog = false;
-        m_Impl->estimatedVramValid = false;
-        m_Impl->estimatedVramBytes = 0;
-        m_Impl->evaluationCount = 0;
-        m_Impl->evaluationFailureCount = 0;
-        m_Impl->optionsSetCount = 0;
-        m_Impl->vramWarnCount = 0;
-        m_Impl->firstVramWarnFrame = UINT32_MAX;
-        m_Impl->lastVramWarnFrame = UINT32_MAX;
-        m_Impl->stateQueryFailureCount = 0;
-        m_Impl->lastEvaluateResult = int32_t(sl::Result::eOk);
-        m_Impl->lastOptionsResult = int32_t(sl::Result::eOk);
-        m_Impl->lastStateResult = int32_t(sl::Result::eOk);
         DSM_CORE_INFO(
             "Streamline SDK {}.{}.{} 初始化成功，applicationId={}，"
             "engine=Custom，engineVersion={}，projectId={}",
@@ -291,7 +267,6 @@ namespace DSM {
         m_Impl->frameToken = nullptr;
         m_Impl->frameIndex = UINT32_MAX;
         m_Impl->hasOptions = false;
-        m_Impl->estimatedVramValid = false;
         m_Impl->hasEvaluationLog = false;
         m_Impl->resetHistory = true;
     }
@@ -482,11 +457,8 @@ namespace DSM {
 
     bool UpscalerContext::Evaluate(const UpscalerEvaluateDesc& desc)
     {
-        auto fail = [&](std::string message, bool countFailure = true) {
+        auto fail = [&](std::string message) {
             m_Impl->lastError = std::move(message);
-            if (countFailure) {
-                ++m_Impl->evaluationFailureCount;
-            }
             DSM_CORE_WARN("{}", m_Impl->lastError);
             return false;
         };
@@ -495,7 +467,7 @@ namespace DSM {
             desc.commandList == nullptr || desc.color == nullptr ||
             desc.depth == nullptr || desc.motionVectors == nullptr ||
             desc.output == nullptr) {
-            return fail("DLSS Evaluate 参数或运行状态无效", false);
+            return fail("DLSS Evaluate 参数或运行状态无效");
         }
 
         auto* nativeList = static_cast<ID3D12GraphicsCommandList*>(
@@ -609,8 +581,6 @@ namespace DSM {
             const sl::DLSSOptions options = BuildDlssOptions(
                 desc.mode, desc.outputExtent.width, desc.outputExtent.height);
             result = slDLSSSetOptions(m_Impl->viewport, options);
-            ++m_Impl->optionsSetCount;
-            m_Impl->lastOptionsResult = int32_t(result);
             if (result != sl::Result::eOk) {
                 return fail(std::format(
                     "slDLSSSetOptions 失败，错误码 {}", int32_t(result)));
@@ -624,7 +594,6 @@ namespace DSM {
         // RenderGraph 会在批次结束时合并 barrier；Streamline 内部命令要求进入前资源已处于标签状态。
         desc.commandList->CommitBarriers();
         const sl::BaseStructure* evaluateInputs[] = {&m_Impl->viewport};
-        ++m_Impl->evaluationCount;
         desc.commandList->BeginEvent("Streamline DLSS Evaluate");
         result = slEvaluateFeature(
             sl::kFeatureDLSS,
@@ -633,37 +602,19 @@ namespace DSM {
             uint32_t(std::size(evaluateInputs)),
             commandBuffer);
         desc.commandList->EndEvent();
-        m_Impl->lastEvaluateResult = int32_t(result);
         if (result != sl::Result::eOk && result != sl::Result::eWarnOutOfVRAM) {
             m_Impl->dlssSupported = false;
             return fail(std::format(
                 "slEvaluateFeature(DLSS) 失败，错误码 {}", int32_t(result)));
         }
         if (result == sl::Result::eWarnOutOfVRAM) {
-            ++m_Impl->vramWarnCount;
             const uint32_t frame = m_Impl->frameIndex;
-            if (m_Impl->firstVramWarnFrame == UINT32_MAX) {
-                m_Impl->firstVramWarnFrame = frame;
-            }
-            m_Impl->lastVramWarnFrame = frame;
             if (!m_Impl->outOfVramWarned) {
                 DSM_CORE_WARN(
                     "DLSS 显存预算告警（帧 {}），继续保持 DLSS 活动；可能出现卡顿",
                     frame);
                 m_Impl->outOfVramWarned = true;
             }
-        }
-
-        sl::DLSSState state{};
-        const sl::Result stateResult = slDLSSGetState(m_Impl->viewport, state);
-        m_Impl->lastStateResult = int32_t(stateResult);
-        if (stateResult == sl::Result::eOk) {
-            m_Impl->estimatedVramValid = true;
-            m_Impl->estimatedVramBytes = state.estimatedVRAMUsageInBytes;
-        }
-        else {
-            m_Impl->estimatedVramValid = false;
-            ++m_Impl->stateQueryFailureCount;
         }
 
         m_Impl->resetHistory = false;
@@ -704,28 +655,6 @@ namespace DSM {
         m_Impl->loggedMode = UpscalerMode::Taa;
         m_Impl->loggedRenderExtent = {};
         m_Impl->loggedOutputExtent = {};
-        m_Impl->estimatedVramValid = false;
-        m_Impl->estimatedVramBytes = 0;
-    }
-
-    UpscalerRuntimeStats UpscalerContext::GetRuntimeStats() const noexcept
-    {
-        UpscalerRuntimeStats stats{};
-        stats.initialized = m_Impl->initialized;
-        stats.dlssSupported = IsDlssSupported();
-        stats.estimatedVramValid = m_Impl->estimatedVramValid;
-        stats.estimatedVramBytes = m_Impl->estimatedVramBytes;
-        stats.evaluationCount = m_Impl->evaluationCount;
-        stats.evaluationFailureCount = m_Impl->evaluationFailureCount;
-        stats.optionsSetCount = m_Impl->optionsSetCount;
-        stats.vramWarnCount = m_Impl->vramWarnCount;
-        stats.firstVramWarnFrame = m_Impl->firstVramWarnFrame;
-        stats.lastVramWarnFrame = m_Impl->lastVramWarnFrame;
-        stats.stateQueryFailureCount = m_Impl->stateQueryFailureCount;
-        stats.lastEvaluateResult = m_Impl->lastEvaluateResult;
-        stats.lastOptionsResult = m_Impl->lastOptionsResult;
-        stats.lastStateResult = m_Impl->lastStateResult;
-        return stats;
     }
 }
 
@@ -833,10 +762,6 @@ namespace DSM {
     {
     }
 
-    UpscalerRuntimeStats UpscalerContext::GetRuntimeStats() const noexcept
-    {
-        return UpscalerRuntimeStats{};
-    }
 }
 
 #endif

@@ -52,24 +52,6 @@ namespace DSM {
         int32_t result = 0;
     };
 
-    struct UpscalerRuntimeStats
-    {
-        bool initialized = false;
-        bool dlssSupported = false;
-        bool estimatedVramValid = false;
-        uint64_t estimatedVramBytes = 0;
-        uint64_t evaluationCount = 0;
-        uint64_t evaluationFailureCount = 0;
-        uint64_t optionsSetCount = 0;
-        uint64_t vramWarnCount = 0;
-        uint32_t firstVramWarnFrame = UINT32_MAX;
-        uint32_t lastVramWarnFrame = UINT32_MAX;
-        uint64_t stateQueryFailureCount = 0;
-        int32_t lastEvaluateResult = 0;
-        int32_t lastOptionsResult = 0;
-        int32_t lastStateResult = 0;
-    };
-
     class UpscalerContext final
     {
     public:
@@ -99,7 +81,6 @@ namespace DSM {
         bool Evaluate(const UpscalerEvaluateDesc& desc);
         void ResetHistory();
         void ReleaseResources();
-        UpscalerRuntimeStats GetRuntimeStats() const noexcept;
 
     private:
         UpscalerContext();
