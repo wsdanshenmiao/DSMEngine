@@ -1,13 +1,14 @@
 #pragma once
 
 #include <entt/entt.hpp>
+#include "DSM/Engine/ModuleExport.h"
 #include "FrameworkTypes.h"
 
 namespace DSM
 {
     class Entity;
 
-    class EcsView
+    class DSM_RUNTIME_API EcsView
     {
     public:
         EcsView() noexcept;

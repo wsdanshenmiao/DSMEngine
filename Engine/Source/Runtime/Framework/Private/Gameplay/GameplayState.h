@@ -38,7 +38,10 @@ namespace DSM
         bool RemoveBehaviour(EcsView& world, EntityId entity, std::type_index runtimeType);
         bool SetBehaviourEnabled(EcsView& world, Behaviour* instance, bool enabled);
         bool QueryBehaviourActiveAndEnabled(EcsView& world, const Behaviour* instance) const noexcept;
-        void* TryGetBehaviourComponent(EcsView& world, Behaviour* instance, ComponentKind kind) noexcept;
+        void* TryGetBehaviourComponent(
+            EcsView& world,
+            Behaviour* instance,
+            std::type_index type) noexcept;
 
         void RequestModuleUnload(EcsView& world, std::string_view ownerModuleId);
         bool CompletePendingModuleUnloads(EcsView& world);

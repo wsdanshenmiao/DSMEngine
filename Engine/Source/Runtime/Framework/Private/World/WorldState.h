@@ -44,6 +44,7 @@ namespace DSM
         void SetWorldHandle(WorldHandle handle) noexcept { m_Handle = handle; }
         WorldHandle GetWorldHandle() const noexcept { return m_Handle; }
         bool IsShutdown() const noexcept { return m_Shutdown; }
+        bool CanRegisterTypes() const noexcept;
         EcsView GetEcsView() noexcept { return EcsView(m_Handle); }
 
         EntityId CreateEntity(std::string_view name);
@@ -70,7 +71,9 @@ namespace DSM
         bool RemoveBehaviour(EntityId entity, std::type_index runtimeType);
         bool SetBehaviourEnabled(Behaviour* instance, bool enabled);
         bool QueryBehaviourActiveAndEnabled(const Behaviour* instance) const noexcept;
-        void* TryGetBehaviourComponent(Behaviour* instance, ComponentKind kind) noexcept;
+        void* TryGetBehaviourComponent(
+            Behaviour* instance,
+            std::type_index type) noexcept;
         bool RegisterDataSystem(SystemDescriptor descriptor);
         bool RegisterStructuralSystem(StructuralSystemDescriptor descriptor);
 

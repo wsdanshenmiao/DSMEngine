@@ -4,7 +4,7 @@
 当前里程碑：第一阶段完成，等待批准第二阶段
 下一步：用户批准后迁移 Render、Project、EngineRuntime、Editor 与项目调用方
 阻塞与待确认：第一阶段完成后主工程允许暂时无法完整构建
-最近一次有效验证：DSMFrameworkTests Debug 15/15 通过；日志位于 `.tmp/verification/framework-*.log`
+最近一次有效验证：DSMFrameworkTests Debug 16/16 通过；日志位于 `.tmp/verification/framework-*.log`
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、本计划「1-A」「2-A」「验证」；编码时再读目标模块源码
 
 ## 摘要 (Summary)
@@ -113,6 +113,7 @@ Engine/Source/Runtime/Framework/
 │  │  ├─ FrameworkTypes.h
 │  │  ├─ ComponentAccess.h
 │  │  └─ Component/
+│  │     ├─ ComponentTraits.h
 │  │     ├─ EntityInfo.h
 │  │     ├─ Hierarchy.h
 │  │     ├─ Transform.h
@@ -123,6 +124,7 @@ Engine/Source/Runtime/Framework/
 │  │  ├─ Ecs.h
 │  │  ├─ WorldFactory.h
 │  │  ├─ Diagnostics.h
+│  │  ├─ ComponentRegistration.h
 │  │  ├─ EcsView.h
 │  │  ├─ Entity.h
 │  │  └─ System.h
@@ -139,6 +141,8 @@ Engine/Source/Runtime/Framework/
 │  │  └─ WorldTable.h/.cpp
 │  ├─ Ecs/
 │  │  ├─ EcsState.h/.cpp
+│  │  ├─ ComponentRegistry.h/.cpp
+│  │  ├─ ComponentRegistration.cpp
 │  │  ├─ EntityLifecycle.h
 │  │  ├─ EntityAccess.cpp
 │  │  ├─ SystemScheduler.h/.cpp
@@ -146,7 +150,7 @@ Engine/Source/Runtime/Framework/
 │  │  └─ TransformSystem.h/.cpp
 │  └─ Gameplay/
 │     ├─ GameObject.cpp
-│     ├─ GameObjectComponentAccess.h/.cpp
+│     ├─ GameObjectComponentAccess.cpp
 │     ├─ BehaviourInvocation.h/.cpp
 │     ├─ GameplayState.h
 │     ├─ BehaviourRegistry.h/.cpp
@@ -192,11 +196,13 @@ Editor
 
 | 文件 | 职责 |
 |---|---|
-| `Public/Common/FrameworkTypes.h` | `WorldHandle`、`EntityId`、`AssetId`、阶段和组件种类。 |
-| `Public/Common/ComponentAccess.h` | 内置组件到 `ComponentKind` 的映射及 Framework/GameObject 组件概念，不依赖 EnTT。 |
+| `Public/Common/FrameworkTypes.h` | `WorldHandle`、`EntityId`、`AssetId`、稳定组件类型 ID 和阶段。 |
+| `Public/Common/Component/ComponentTraits.h` | 组件稳定名与 GameObject 访问策略的默认模板，不依赖 EnTT。 |
+| `Public/Common/ComponentAccess.h` | 基于 ComponentTraits 的 Framework/GameObject 组件概念，不保存具体组件列表。 |
 | `Public/Common/Component/*.h` | 可存入 EnTT 的普通数据组件，同时供 Render 提取和 Gameplay 使用。 |
 | `Public/Ecs/WorldFactory.h` | 世界创建函数和 Behaviour 故障接收器注入。 |
 | `Public/Ecs/Diagnostics.h` | 仅引擎可见的 Behaviour 异常记录与故障回调类型。 |
+| `Public/Ecs/ComponentRegistration.h` | 组件作者 SDK：模板注册、类型擦除操作和稳定 ID 生成。 |
 | `Public/Ecs/EcsView.h` | 由引擎模块通过 WorldHandle 主动构造的 ECS 访问视图和 `Registry()`。 |
 | `Public/Ecs/Entity.h` | 实体值句柄与内置组件直接访问。 |
 | `Public/Ecs/System.h` | 阶段、系统上下文和系统描述。 |
@@ -206,7 +212,7 @@ Editor
 | `Public/Gameplay/Behaviour.h` | Behaviour 生命周期与注册结果。 |
 | `Public/Gameplay/Framework.h` | 项目侧聚合头，不包含 Ecs/EnTT。 |
 | `Private/World/*` | 组合 ECS/Gameplay，管理唯一世界表、阶段和统一销毁。 |
-| `Private/Ecs/*` | 唯一 registry、实体生命周期标记、实体访问、系统调度、层级和 Transform。 |
+| `Private/Ecs/*` | 唯一 registry、组件注册表、实体生命周期标记、实体访问、系统调度、层级和 Transform。 |
 | `Private/Gameplay/*` | GameObject 实现、Behaviour 注册、稳定调用列表、排序、生命周期和卸载计数。 |
 | `Tests/*` | 单模块独立测试，验证 ECS、Gameplay 和 include 边界。 |
 
@@ -247,16 +253,11 @@ namespace DSM
         LateUpdate
     };
 
-    enum class ComponentKind : uint32_t
+    struct ComponentTypeId
     {
-        EntityInfo = 1,
-        Hierarchy,
-        LocalTransform,
-        WorldTransform,
-        Camera,
-        Light,
-        MeshRenderer,
-        BehaviourSet
+        uint64_t value{};
+        constexpr bool IsValid() const noexcept;
+        constexpr bool operator==(const ComponentTypeId&) const noexcept = default;
     };
 }
 ```
@@ -546,17 +547,6 @@ namespace DSM
 ```cpp
 namespace DSM
 {
-    struct EntityInfo;
-    struct Hierarchy;
-    struct LocalTransformData;
-    struct WorldTransformData;
-
-    template <typename T>
-    concept FrameworkComponent = requires
-    {
-        ComponentKindOf<std::remove_cvref_t<T>>();
-    };
-
     struct GameObjectComponentPolicy
     {
         bool readable{true};
@@ -564,43 +554,62 @@ namespace DSM
         bool allowAddRemove{true};
     };
 
-    // 普通玩法组件默认全部允许；基础组件按自身职责显式设置策略。
     template <typename T>
-    inline constexpr GameObjectComponentPolicy
-        GameObjectComponentPolicyV{};
+    struct ComponentTraits
+    {
+        static constexpr std::string_view stableName{};
+        static constexpr GameObjectComponentPolicy gameObject{};
+    };
 
-    template <>
-    inline constexpr GameObjectComponentPolicy
-        GameObjectComponentPolicyV<EntityInfo>{true, false, false};
-
-    template <>
-    inline constexpr GameObjectComponentPolicy
-        GameObjectComponentPolicyV<Hierarchy>{true, false, false};
-
-    template <>
-    inline constexpr GameObjectComponentPolicy
-        GameObjectComponentPolicyV<LocalTransformData>{true, true, false};
-
-    template <>
-    inline constexpr GameObjectComponentPolicy
-        GameObjectComponentPolicyV<WorldTransformData>{true, false, false};
+    template <typename T>
+    concept FrameworkComponent =
+        std::is_object_v<std::remove_cvref_t<T>> &&
+        std::is_move_constructible_v<std::remove_cvref_t<T>> &&
+        std::destructible<std::remove_cvref_t<T>>;
 
     template <typename T>
     concept GameObjectReadableComponent =
         FrameworkComponent<T> &&
-        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.readable;
+        ComponentTraits<std::remove_cvref_t<T>>::gameObject.readable;
 
     template <typename T>
     concept GameObjectMutableComponent =
         GameObjectReadableComponent<T> &&
-        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.writable;
+        ComponentTraits<std::remove_cvref_t<T>>::gameObject.writable;
 
     template <typename T>
     concept GameObjectAddRemoveComponent =
         GameObjectReadableComponent<T> &&
-        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.allowAddRemove;
+        ComponentTraits<std::remove_cvref_t<T>>::gameObject.allowAddRemove;
 }
 ```
+
+每个组件在自己的头文件声明稳定名和策略：
+
+```cpp
+template <>
+struct ComponentTraits<WorldTransformData>
+{
+    static constexpr std::string_view stableName{"DSM.Transform.World"};
+    static constexpr GameObjectComponentPolicy gameObject{true, false, false};
+};
+```
+
+新增 `Public/Ecs/ComponentRegistration.h`：
+
+```cpp
+template <FrameworkComponent T>
+ComponentRegistrationResult RegisterComponent(
+    WorldHandle world,
+    ComponentRegistrationOptions options = {});
+
+ComponentRegistrationResult UnregisterComponent(
+    WorldHandle world,
+    ComponentTypeId type,
+    std::string_view ownerModuleId);
+```
+
+注册模板在知道 T 的组件作者模块中实例化 `emplace/tryGet/remove/removeAll` 函数指针；Framework 的 ComponentRegistry 只保存 `ComponentTypeId`、稳定名、owner、策略、回调和类型擦除操作。每个 World 独立保存注册表。
 
 ##### GameObject
 
@@ -684,7 +693,7 @@ namespace DSM
 
 Behaviour 的注册、增加、查询和移除属于 World。GameObject 的 Add/Set/RemoveComponent 立即修改真实 registry 并返回真实引用；调用后已有组件引用可能失效。Destroy 立即把整棵实体子树标记为无效并进入私有待清理队列。
 
-每个组件通过唯一的 `GameObjectComponentPolicy` 声明 `readable`、`writable`、`allowAddRemove` 三项能力。普通玩法组件沿用默认值 {true, true, true}，只需提供 `ComponentKind` 映射即可读写和增删；`LocalTransformData` 为 {true, true, false}，可修改但不能增删替换；`EntityInfo`、`Hierarchy`、`WorldTransformData` 为 {true, false, false}，只能只读访问。`BehaviourSet` 和私有生命周期组件不进入公共 `FrameworkComponent` 映射。`Get/TryGet` 对可写组件返回 T&/T*，对只读组件自动返回 const T&/const T*，不另设 GetReadOnly 接口。只读组件分别通过名称/Tag/启停接口、父子接口和 TransformSystem 修改，禁止绕过 `SetEnabled` 直接写 `EntityInfo.enabled`。
+每个组件在自己的 `ComponentTraits<T>` 中声明稳定名与 `readable/writable/allowAddRemove`；模块通过 `RegisterComponent<T>` 向每 World 的 ComponentRegistry 注册。普通玩法组件默认三项开放；`LocalTransformData` 可写不可增删；`EntityInfo`、`Hierarchy`、`WorldTransformData` 只读。`Get/TryGet` 根据编译期策略返回 T&/T* 或 const 引用/指针；实际增删查改通过 ComponentTypeId 对应的类型擦除操作进入 EnTT，FrameworkTypes 与 ComponentAccess 不再维护组件白名单。
 
 GameObject 与 Entity 一样是逻辑句柄：无效或 pendingDestroy 时 `Has` 返回 false、`TryGet` 返回 nullptr，`Get` 和其他修改操作要求 `IsValid` 为真。
 
@@ -1531,7 +1540,7 @@ namespace DSM
 8. `EcsView::View/Each/Has/TryGet/Get` 必须直接转调 EnTT，只可做 EntityId 转换和空值检查，不得缓存查询结果、修改遍历语义或增加自定义组件池。
 9. `SystemScheduler` 只登记和调度阶段系统，不拥有组件存储或依赖图求解器；引擎模块只能通过 `Public/Ecs/System.h` 的 `RegisterDataSystem`/`RegisterStructuralSystem` 登记，不向 Gameplay/World.h 暴露 `SystemDescriptor`。
 10. 必须满足 `PHASE-01` 至 `PHASE-12`；禁止在原始 `EcsView::View/Each` 迭代中改变 registry 结构；BehaviourSystem 必须遍历稳定调用列表，不能用 registry view 作为回调快照。
-11. CreateEntity/CreateGameObject 必须创建同一组基础组件且不建立第二份对象状态；组件访问必须统一由 `GameObjectComponentPolicy` 的 readable/writable/allowAddRemove 驱动，禁止维护多套固定组件列表。普通玩法组件默认三项开放；LocalTransformData 可写不可增删；EntityInfo、Hierarchy、WorldTransformData 只读。BehaviourSet 和私有生命周期组件不得进入公共 FrameworkComponent 映射。Get/TryGet 必须按 writable 自动返回可变或 const 引用，禁止另设 GetReadOnly/TryGetReadOnly，也禁止绕过 SetEnabled。可选组件操作必须立即修改真实 registry 并返回真实引用；禁止公开可变 `Registry()`。DestroyEntity 与 GameObject::Destroy 共用同一失效和清理路径。
+11. CreateEntity/CreateGameObject 必须创建同一组基础组件且不建立第二份对象状态；组件访问统一由组件自己的 `ComponentTraits<T>` 策略和当前 World 的 ComponentRegistry 驱动，禁止恢复 ComponentKind 封闭枚举或按具体组件的中心 switch。普通玩法组件默认三项开放；LocalTransformData 可写不可增删；EntityInfo、Hierarchy、WorldTransformData 只读。Get/TryGet 必须按 writable 自动返回可变或 const 引用；新增组件类型只能通过公开注册入口进入 GameObject/Behaviour 访问路径；禁止公开可变 `Registry()`。DestroyEntity 与 GameObject::Destroy 共用同一失效和清理路径。
 12. `EcsView::MutableRegistry()` 必须是私有实现细节，只能由内联 View/Each/Get 模板使用；禁止其他公共方法返回它。
 13. 必须满足 `ENTITY-01` 至 `ENTITY-04`；pendingDestroy 存放在同一 registry 的私有 EntityLifecycleState 组件中，`IsValid`、Behaviour 调用检查和去重直接读取该 bool，禁止查询待清理 vector。Destroy 必须立即令整棵子树的逻辑 IsValid 为 false；空闲调用在返回前、活跃回调中在最近边界执行 Behaviour 的 Disable/Detach、子先父后清理和 registry.destroy。活跃调用清理前必须保留原始 Hierarchy。
 14. 必须满足 `BEH-01` 至 `BEH-10`；项目卸载不得在存活实例或待处理 Attach/Detach 存在时完成。
@@ -1548,10 +1557,11 @@ namespace DSM
 25. 必须满足 `STRUCT-01` 至 `STRUCT-06`；普通 SystemContext 不得获得世界或结构入口，数据系统与结构系统分集合排序，全部数据系统结束后结构系统才能独占执行；第一阶段全部阶段与结构操作串行，不实现并行调度或跨线程支持。
 26. 必须满足 `ENABLE-01` 至 `ENABLE-08`；对象、Behaviour、渲染组件自己的开关不得互相覆盖；父子继承只影响最终生效状态，生命周期和 Render 行为必须按最终状态结算。
 27. 必须满足 `FAIL-01` 至 `FAIL-08`；全部 Behaviour 虚回调必须经单一异常隔离入口调用，异常不得终止其他 Behaviour、清理流程或 owner 卸载计数；故障接收器只通过 CreateWorld 注入且不得成为全局依赖。
+28. 必须满足组件注册模型：ComponentRegistry 按 World 隔离；RegisterComponent<T> 生成类型擦除操作并保存稳定 ID/owner/策略/回调；重复名称、重复运行时类型、运行中修改以及卸载 owner 时注册均拒绝；模块卸载必须移除该 owner 全部组件实例、确认计数归零后才能卸载 DLL。
 
 #### B4. 命名与清理
 
-1. `DSMFramework` 源码禁止出现：`SceneImpl`、`SceneFacade`、`SceneHandle`、`GameObjectImpl`、`ObjectHandle`、`ComponentHandle`、`ComponentTypeId`、`IComponent`、`ComponentOperations`、`ResolveComponentFacade`、`EcsAccess`、`NativeScript`、`NativeScriptComponent`、`CommandBuffer`、`CommandBatch`、`SpawnToken`、`SpawnArchetype`、`ImmediateGameObject`。
+1. `DSMFramework` 源码禁止出现：`SceneImpl`、`SceneFacade`、`SceneHandle`、`GameObjectImpl`、`ObjectHandle`、`ComponentHandle`、`IComponent`、`ResolveComponentFacade`、`EcsAccess`、`NativeScript`、`NativeScriptComponent`、`CommandBuffer`、`CommandBatch`、`SpawnToken`、`SpawnArchetype`、`ImmediateGameObject`。
 2. 禁止出现 `Legacy`、`Compatibility`、`OldScene`、`SceneBridge` 等兼容命名。
 3. 禁止保留旧 Scene 文件再逐步删除；必须一次完成。
 
@@ -1561,10 +1571,10 @@ namespace DSM
 2. `DSMFrameworkTests` 必须覆盖：
    - `ARCH-03`/`ARCH-04`：World 唯一所有权、每个 World 单一 registry、无第二张表；`World.h` 不提及 EcsView；公共 `Registry()` 返回 const，数据写入通过 View/Each/Get。
    - `ARCH-07`：同时创建两个 World 时 registry、实体 ID 失效范围和销毁互不影响。
-   - `EcsView::View/Each/Has/TryGet/Get` 直接转调 EnTT；自定义组件无需 ComponentKind 即可查询和更新。
+   - `EcsView::View/Each/Has/TryGet/Get` 直接转调 EnTT；引擎自定义组件无需集中映射即可查询。项目组件通过 `RegisterComponent<T>` 注册后可由 GameObject/Behaviour 访问。
    - `ARCH-09`：公共 API 无法取得可变 registry；World/GameObject 创建和组件增删立即生效并返回真实引用，Destroy 立即失效；空闲调用返回前完成清理，活跃调用在最近边界清理。
    - CreateEntity 与 CreateGameObject 生成相同基础组件且共用 Destroy/DestroyEntity 路径；BehaviourSet 只在首次 AddBehaviour 时加入。
-   - 编译期验证普通 FrameworkComponent 无需修改 GameObject 接口即可获得默认可读写/可增删策略；EntityInfo/Hierarchy/WorldTransformData 的 Get/TryGet 自动返回 const 引用/指针，LocalTransformData 返回可变引用但不能 Add/Remove；内部组件不进入公共 FrameworkComponent 映射。
+   - 编译期验证 ComponentTraits 策略与 GameObject 模板解耦；运行期验证 RegisterComponent<T> 注册、GameObject/Behaviour 访问、计数、模块卸载移除与重载，且 Framework 源码不存在 ComponentKind 中心枚举或具体组件 switch。
    - `ENTITY-01` 至 `ENTITY-04`：pendingDestroy 保存在 EntityLifecycleState bool 中且检查不搜索队列；Destroy 后 World::IsEntityValid、GameObject/Entity IsValid 与 EcsView::Contains 立即为 false，而原生 `Registry().valid` 在清理前仍可为 true；World/EcsView 逻辑存活数排除 pendingDestroy，诊断计数和清理后计数一致；World/EcsView 自身的 IsValid 仍只表示世界句柄有效。
    - Behaviour 内 CreateGameObject 后立即 AddComponent/SetComponent 并修改返回引用，同一回调立即 Get 可观察数据；AddBehaviour 实例在下一阶段执行。
    - 无 RunPhase 时 Destroy 在返回前完成子先父后清理，随后 Registry 和原生视图不再包含该实体；回调中 Destroy 后当前对象存活到返回，安全边界完成清理。
@@ -1785,7 +1795,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 
 - 独立配置退出码 0，日志：`.tmp/verification/framework-configure.log`。
 - Debug 构建退出码 0，日志：`.tmp/verification/framework-build.log`。
-- `ctest --test-dir build\cmake\FrameworkTests -C Debug --output-on-failure` 退出码 0；15 个用例全部通过，摘要日志：`.tmp/verification/framework-test-summary.log`。
+- `ctest --test-dir build\cmake\FrameworkTests -C Debug --output-on-failure` 退出码 0；16 个用例全部通过，摘要日志：`.tmp/verification/framework-test-summary.log`。
 - `Test-Path Engine\Source\Runtime\Scene` 为 `False`。
 - 搜索确认 Framework 源码和构建改动中不存在 B4 禁止名称、兼容入口、`EcsAccess.h` 或 `Private/Internal`。
 - `Public/Common` 与 `Public/Gameplay` 不包含 EnTT、`EcsView` 或 Ecs 头；`Public/Gameplay/World.h` 不提及 `EcsView`、registry 或 EnTT。
@@ -1806,7 +1816,8 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - `DSMScene` 同时被 Render、Project、Editor 和项目 SDK 直接引用，因此第一阶段必须允许主工程暂时无法完整构建。
 - 当前 NativeScript 与组件代理、实例 ID 和序列化类型擦除耦合，不作为新 Behaviour 实现基础。
 - 当前 EnTT 的 storage 实例化要求 `BehaviourSet` 明确具备不可复制、可移动语义；已显式删除复制并默认移动，避免 unique_ptr 组件在 storage 模板实例化时误选复制路径。
-- `GameObject` 的公共模板保持不变；普通组件策略默认开放。私有 `GameObjectComponentAccess.cpp` 仍需为新内置组件补一条类型分派，避免 Public/Gameplay 暴露 EnTT。
+- 项目组件扩展通过 `Public/Ecs/ComponentRegistration.h` 的模板实例化 EnTT 操作，普通 Gameplay 头仍不暴露 registry；第二阶段需要给“组件作者模块”提供该受控头文件路径，而不是只提供普通项目 SDK。
+- Framework 最终由静态模块闭包吸收到 DSMEngineRuntime.dll；公共类、CreateWorld、系统登记及模板调用的 Detail 非内联函数已统一标注 DSM_RUNTIME_API，第二阶段必须增加真实 DLL 导入库链接测试，不能用直接编译源码的独立测试代替。
 
 ## 决策记录 (Decision Log)
 
@@ -1832,6 +1843,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 20. **GameObject 组件使用单一访问策略。** 原因：普通玩法组件默认拥有 readable/writable/allowAddRemove 三项能力，新增组件只增加种类映射；基础组件按职责声明 readable、writable、allowAddRemove，Get/TryGet 根据策略自动返回可变或 const 引用，避免多套列表和只读专用接口漂移。
 21. **对象启停按层级继承，但保留自身开关。** 原因：父级关闭必须让整棵子树最终停用并触发 Behaviour 生命周期，但不能覆盖子对象、Behaviour 或渲染组件自己的开关，否则重新启用时无法恢复原配置；Render 只按最终状态过滤，不改写组件数据。
 22. **Behaviour 异常在单实例回调边界隔离。** 原因：项目代码异常不能让其他 Behaviour、owner 计数或清理流程半途停止；状态先标记、错误后报告、清理逐回调捕获，失败实例按安全边界移除，诊断通过每个 World 注入的接收器交给 EngineRuntime。
+23. **组件改为每 World 运行时注册，删除封闭枚举。** 原因：项目组件不能要求修改 FrameworkTypes/ComponentAccess 后重编运行时；组件作者通过 RegisterComponent<T> 生成类型擦除操作，GameObject/Behaviour 只按 typeid/ComponentTypeId 查当前 World 的 ComponentRegistry，卸载模块时按 owner 移除全部实例后再注销。
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
@@ -1841,4 +1853,4 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 
 - Render、Project、EngineRuntime、Editor 和 PBR 尚未迁移，主工程当前按计划不可完整构建。
 - 第二阶段必须重新构建并执行完整 Debug/Release、Editor/Render/项目验证。
-- 自定义普通组件目前可通过引擎 ECS 原生使用；若需要默认项目动态定义并让 GameObject 泛型访问，第二阶段前应补充公开的类型擦除扩展机制，而不是在 Gameplay 公开 EnTT。
+- 项目自定义组件已通过 ComponentRegistry 和 RegisterComponent<T> 完成每 World 注册、GameObject/Behaviour 访问和 owner 卸载；第二阶段仍需在模块图与 SDK 中为组件作者模块提供受控的 ComponentRegistration.h 路径，避免普通 Gameplay 代码接触 EnTT。

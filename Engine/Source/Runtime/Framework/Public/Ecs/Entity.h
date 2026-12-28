@@ -5,7 +5,7 @@
 
 namespace DSM
 {
-    class Entity
+    class DSM_RUNTIME_API Entity
     {
     public:
         Entity() noexcept = default;

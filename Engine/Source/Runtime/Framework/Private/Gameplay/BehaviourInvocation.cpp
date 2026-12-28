@@ -48,7 +48,7 @@ namespace DSM
     {
         void* TryGetBehaviourComponent(
             Behaviour* behaviour,
-            ComponentKind kind) noexcept
+            std::type_index type) noexcept
         {
             if(behaviour == nullptr)
             {
@@ -59,7 +59,7 @@ namespace DSM
             {
                 return nullptr;
             }
-            return state->TryGetBehaviourComponent(behaviour, kind);
+            return state->TryGetBehaviourComponent(behaviour, type);
         }
 
         bool SetBehaviourEnabled(

@@ -3,8 +3,11 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string_view>
+#include <typeindex>
+#include <typeinfo>
 #include <utility>
 #include <vector>
+#include "DSM/Engine/ModuleExport.h"
 #include "Component/EntityInfo.h"
 #include "Component/Hierarchy.h"
 #include "Component/Transform.h"
@@ -18,28 +21,28 @@ namespace DSM
     namespace Detail
     {
         // 这些函数只在 Framework 实现内部解包 registry，不向公共 API 暴露 EnTT。
-        bool HasGameObjectComponent(
+        DSM_RUNTIME_API bool HasGameObjectComponent(
             WorldHandle world,
             EntityId entity,
-            ComponentKind kind) noexcept;
-        void* TryGetGameObjectComponent(
+            std::type_index type) noexcept;
+        DSM_RUNTIME_API void* TryGetGameObjectComponent(
             WorldHandle world,
             EntityId entity,
-            ComponentKind kind,
+            std::type_index type,
             bool writable) noexcept;
-        void* SetGameObjectComponent(
+        DSM_RUNTIME_API void* SetGameObjectComponent(
             WorldHandle world,
             EntityId entity,
-            ComponentKind kind,
+            std::type_index type,
             void* value,
             bool replace);
-        void RemoveGameObjectComponent(
+        DSM_RUNTIME_API void RemoveGameObjectComponent(
             WorldHandle world,
             EntityId entity,
-            ComponentKind kind);
+            std::type_index type);
     }
 
-    class GameObject
+    class DSM_RUNTIME_API GameObject
     {
     public:
         GameObject() noexcept = default;
@@ -72,7 +75,10 @@ namespace DSM
         bool Has() const noexcept
         {
             return IsValid() &&
-                Detail::HasGameObjectComponent(m_World, m_Entity, ComponentKindOf<T>());
+                Detail::HasGameObjectComponent(
+                    m_World,
+                    m_Entity,
+                    std::type_index(typeid(T)));
         }
 
         template <GameObjectMutableComponent T>
@@ -86,7 +92,7 @@ namespace DSM
                 Detail::TryGetGameObjectComponent(
                     m_World,
                     m_Entity,
-                    ComponentKindOf<T>(),
+                    std::type_index(typeid(T)),
                     true));
         }
 
@@ -113,7 +119,7 @@ namespace DSM
                 Detail::TryGetGameObjectComponent(
                     m_World,
                     m_Entity,
-                    ComponentKindOf<T>(),
+                    std::type_index(typeid(T)),
                     false));
         }
 
@@ -140,7 +146,7 @@ namespace DSM
             void* result = Detail::SetGameObjectComponent(
                 m_World,
                 m_Entity,
-                ComponentKindOf<T>(),
+                std::type_index(typeid(T)),
                 &value,
                 false);
             if(result == nullptr)
@@ -161,7 +167,7 @@ namespace DSM
             void* result = Detail::SetGameObjectComponent(
                 m_World,
                 m_Entity,
-                ComponentKindOf<T>(),
+                std::type_index(typeid(T)),
                 &value,
                 true);
             if(result == nullptr)
@@ -179,7 +185,7 @@ namespace DSM
                 Detail::RemoveGameObjectComponent(
                     m_World,
                     m_Entity,
-                    ComponentKindOf<T>());
+                    std::type_index(typeid(T)));
             }
         }
 

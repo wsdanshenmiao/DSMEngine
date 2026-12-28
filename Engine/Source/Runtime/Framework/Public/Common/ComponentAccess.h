@@ -2,69 +2,29 @@
 
 #include <concepts>
 #include <type_traits>
-#include "FrameworkTypes.h"
+#include "Component/ComponentTraits.h"
 
 namespace DSM
 {
-    struct EntityInfo;
-    struct Hierarchy;
-    struct LocalTransformData;
-    struct WorldTransformData;
-    struct CameraData;
-    struct LightData;
-    struct MeshRendererData;
-
+    // 组件是可由 EnTT 移动存储的普通数据；是否已注册由运行时 ComponentRegistry 判定。
     template <typename T>
-    struct ComponentKindTraits;
-
-    template <> struct ComponentKindTraits<EntityInfo> { static constexpr ComponentKind value = ComponentKind::EntityInfo; };
-    template <> struct ComponentKindTraits<Hierarchy> { static constexpr ComponentKind value = ComponentKind::Hierarchy; };
-    template <> struct ComponentKindTraits<LocalTransformData> { static constexpr ComponentKind value = ComponentKind::LocalTransform; };
-    template <> struct ComponentKindTraits<WorldTransformData> { static constexpr ComponentKind value = ComponentKind::WorldTransform; };
-    template <> struct ComponentKindTraits<CameraData> { static constexpr ComponentKind value = ComponentKind::Camera; };
-    template <> struct ComponentKindTraits<LightData> { static constexpr ComponentKind value = ComponentKind::Light; };
-    template <> struct ComponentKindTraits<MeshRendererData> { static constexpr ComponentKind value = ComponentKind::MeshRenderer; };
-
-    template <typename T>
-    constexpr ComponentKind ComponentKindOf() noexcept
-    {
-        return ComponentKindTraits<std::remove_cvref_t<T>>::value;
-    }
-
-    template <typename T>
-    concept FrameworkComponent = requires
-    {
-        ComponentKindOf<std::remove_cvref_t<T>>();
-    };
-
-    struct GameObjectComponentPolicy
-    {
-        // 普通玩法组件默认三项开放；基础组件只需在组件定义旁覆盖自己的策略。
-        bool readable{true};
-        bool writable{true};
-        bool allowAddRemove{true};
-    };
-
-    template <typename T>
-    inline constexpr GameObjectComponentPolicy GameObjectComponentPolicyV{};
-
-    template <> inline constexpr GameObjectComponentPolicy GameObjectComponentPolicyV<EntityInfo>{true, false, false};
-    template <> inline constexpr GameObjectComponentPolicy GameObjectComponentPolicyV<Hierarchy>{true, false, false};
-    template <> inline constexpr GameObjectComponentPolicy GameObjectComponentPolicyV<LocalTransformData>{true, true, false};
-    template <> inline constexpr GameObjectComponentPolicy GameObjectComponentPolicyV<WorldTransformData>{true, false, false};
+    concept FrameworkComponent =
+        std::is_object_v<std::remove_cvref_t<T>> &&
+        std::is_move_constructible_v<std::remove_cvref_t<T>> &&
+        std::destructible<std::remove_cvref_t<T>>;
 
     template <typename T>
     concept GameObjectReadableComponent =
         FrameworkComponent<T> &&
-        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.readable;
+        ComponentTraits<std::remove_cvref_t<T>>::gameObject.readable;
 
     template <typename T>
     concept GameObjectMutableComponent =
         GameObjectReadableComponent<T> &&
-        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.writable;
+        ComponentTraits<std::remove_cvref_t<T>>::gameObject.writable;
 
     template <typename T>
     concept GameObjectAddRemoveComponent =
         GameObjectReadableComponent<T> &&
-        GameObjectComponentPolicyV<std::remove_cvref_t<T>>.allowAddRemove;
+        ComponentTraits<std::remove_cvref_t<T>>::gameObject.allowAddRemove;
 }

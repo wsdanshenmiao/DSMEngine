@@ -13,6 +13,21 @@
 
 using namespace DSM;
 
+namespace DSM
+{
+    struct HealthData
+    {
+        int value{100};
+    };
+
+    template <>
+    struct ComponentTraits<HealthData>
+    {
+        static constexpr std::string_view stableName{"Game.Health"};
+        static constexpr GameObjectComponentPolicy gameObject{true, true, true};
+    };
+}
+
 namespace
 {
     struct TestFailure : std::runtime_error
@@ -155,6 +170,18 @@ namespace
         }
     };
 
+    class HealthBehaviour final : public Behaviour
+    {
+    public:
+        void OnUpdate(float) override
+        {
+            if(auto* health = TryGet<HealthData>())
+            {
+                --health->value;
+            }
+        }
+    };
+
     void TestWorldIsolation()
     {
         World a = CreateWorld();
@@ -243,6 +270,34 @@ namespace
         });
         CHECK(ecs.Get<Velocity>(object.GetEntityId()).value == 5.0f);
         CHECK(ecs.GetEntityCount() == 1);
+    }
+
+    void TestRuntimeRegisteredProjectComponent()
+    {
+        World world = CreateWorld();
+        CHECK(RegisterComponent<HealthData>(
+            world.GetHandle(),
+            {"project"}) == ComponentRegistrationResult::Ok);
+        CHECK(world.RegisterBehaviour<HealthBehaviour>(
+            "Health", {"project"}) == BehaviourRegistrationResult::Ok);
+        GameObject object = world.CreateGameObject("Player");
+        auto& health = object.AddComponent<HealthData>();
+        health.value = 75;
+        CHECK(object.Has<HealthData>());
+        CHECK(object.Get<HealthData>().value == 75);
+        world.AddBehaviour<HealthBehaviour>(object.GetEntityId());
+        world.RunPhase(UpdatePhase::Update, 0.016f);
+        CHECK(object.Get<HealthData>().value == 74);
+        object.RemoveComponent<HealthData>();
+        CHECK(!object.Has<HealthData>());
+        object.AddComponent<HealthData>().value = 50;
+        CHECK(world.UnloadModule("project") == ModuleUnloadResult::Ready);
+        CHECK(!object.Has<HealthData>());
+        CHECK(world.TryGetBehaviour<HealthBehaviour>(object.GetEntityId()) == nullptr);
+        CHECK(RegisterComponent<HealthData>(
+            world.GetHandle(),
+            {"project"}) == ComponentRegistrationResult::Ok);
+        CHECK(object.AddComponent<HealthData>().value == 100);
     }
 
     void TestEnableInheritance()
@@ -497,7 +552,11 @@ namespace
             CHECK(world.UnloadModule("project") == ModuleUnloadResult::Ready);
         }
 
-        World world = CreateWorld();
+        std::vector<BehaviourFailure> unknownFailures;
+        World world = CreateWorld([&](const BehaviourFailure& failure)
+        {
+            unknownFailures.push_back(failure);
+        });
         CHECK(world.RegisterBehaviour<ThrowingBehaviour>(
             "UnknownThrow", {"project"}) == BehaviourRegistrationResult::Ok);
         GameObject object = world.CreateGameObject("Object");
@@ -510,6 +569,8 @@ namespace
             1u << static_cast<uint32_t>(BehaviourCallback::Update);
         world.RunPhase(UpdatePhase::Update, 0.016f);
         CHECK(world.TryGetBehaviour<ThrowingBehaviour>(object.GetEntityId()) == nullptr);
+        CHECK(unknownFailures.size() == 1);
+        CHECK(unknownFailures[0].message == "未知异常");
     }
 
     void TestShutdownInvalidates()
@@ -577,7 +638,11 @@ namespace
 
     void TestDoubleCleanupFailure()
     {
-        World world = CreateWorld();
+        std::vector<BehaviourFailure> failures;
+        World world = CreateWorld([&](const BehaviourFailure& failure)
+        {
+            failures.push_back(failure);
+        });
         CHECK(world.RegisterBehaviour<ThrowingBehaviour>(
             "DoubleFailure", {"project"}) == BehaviourRegistrationResult::Ok);
         GameObject object = world.CreateGameObject("Object");
@@ -591,6 +656,9 @@ namespace
             (1u << static_cast<uint32_t>(BehaviourCallback::Detach));
         object.Destroy();
         CHECK(world.GetEntityCount() == 0);
+        CHECK(failures.size() == 2);
+        CHECK(failures[0].callback == BehaviourCallback::Disable);
+        CHECK(failures[1].callback == BehaviourCallback::Detach);
         CHECK(world.UnloadModule("project") == ModuleUnloadResult::Ready);
     }
 }
@@ -603,6 +671,7 @@ int main()
         {"EntityLifecycleAndHierarchy", TestEntityLifecycleAndHierarchy},
         {"GameObjectComponents", TestGameObjectComponents},
         {"NativeEcsViewAndCustomComponent", TestNativeEcsViewAndCustomComponent},
+        {"RuntimeRegisteredProjectComponent", TestRuntimeRegisteredProjectComponent},
         {"EnableInheritance", TestEnableInheritance},
         {"BehaviourOrdering", TestBehaviourOrdering},
         {"DestroyInsideCallback", TestDestroyInsideCallback},

@@ -33,14 +33,10 @@ namespace DSM
         LateUpdate
     };
 
-    enum class ComponentKind : uint32_t
+    struct ComponentTypeId
     {
-        EntityInfo = 1,
-        Hierarchy,
-        LocalTransform,
-        WorldTransform,
-        Camera,
-        Light,
-        MeshRenderer
+        uint64_t value{};
+        constexpr bool IsValid() const noexcept { return value != 0; }
+        constexpr bool operator==(const ComponentTypeId&) const noexcept = default;
     };
 }

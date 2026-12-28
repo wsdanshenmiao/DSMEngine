@@ -327,7 +327,7 @@ namespace DSM
     void* GameplayState::TryGetBehaviourComponent(
         EcsView& world,
         Behaviour* instance,
-        ComponentKind kind) noexcept
+        std::type_index type) noexcept
     {
         if(instance == nullptr)
         {
@@ -342,19 +342,15 @@ namespace DSM
         {
             return nullptr;
         }
-        auto& registry = const_cast<entt::registry&>(world.Registry());
-        const auto raw = ToEntt(entity);
-        switch(kind)
+        WorldState* state = GetWorldTable().Resolve(world.GetWorldHandle());
+        if(state == nullptr)
         {
-        case ComponentKind::EntityInfo: return registry.try_get<EntityInfo>(raw);
-        case ComponentKind::Hierarchy: return registry.try_get<Hierarchy>(raw);
-        case ComponentKind::LocalTransform: return registry.try_get<LocalTransformData>(raw);
-        case ComponentKind::WorldTransform: return registry.try_get<WorldTransformData>(raw);
-        case ComponentKind::Camera: return registry.try_get<CameraData>(raw);
-        case ComponentKind::Light: return registry.try_get<LightData>(raw);
-        case ComponentKind::MeshRenderer: return registry.try_get<MeshRendererData>(raw);
+            return nullptr;
         }
-        return nullptr;
+        return state->GetEcsState().Components().TryGet(
+            state->GetEcsState().Registry(),
+            entity,
+            type);
     }
 
     void GameplayState::RequestModuleUnload(

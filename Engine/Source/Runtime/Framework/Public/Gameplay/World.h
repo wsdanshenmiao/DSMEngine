@@ -6,6 +6,7 @@
 #include <string_view>
 #include <typeindex>
 #include <typeinfo>
+#include "DSM/Engine/ModuleExport.h"
 #include "Behaviour.h"
 #include "ComponentAccess.h"
 
@@ -19,7 +20,7 @@ namespace DSM
         Ready    // 当前 World 的实例和类型注册均已清理
     };
 
-    class World final
+    class DSM_RUNTIME_API World final
     {
     public:
         World() noexcept;

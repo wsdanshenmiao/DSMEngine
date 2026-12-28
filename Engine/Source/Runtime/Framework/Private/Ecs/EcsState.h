@@ -9,6 +9,7 @@
 #include "Component/Hierarchy.h"
 #include "Component/Transform.h"
 #include "EntityLifecycle.h"
+#include "ComponentRegistry.h"
 #include "HierarchySystem.h"
 #include "SystemScheduler.h"
 #include "TransformSystem.h"
@@ -18,7 +19,7 @@ namespace DSM
     class EcsState final
     {
     public:
-        EcsState() = default;
+        EcsState();
 
         EntityId CreateEntity(std::string_view name);
         void DestroyEntityNow(EntityId entity);
@@ -40,6 +41,8 @@ namespace DSM
 
         entt::registry& Registry() noexcept { return m_Registry; }
         const entt::registry& Registry() const noexcept { return m_Registry; }
+        ComponentRegistry& Components() noexcept { return m_Components; }
+        const ComponentRegistry& Components() const noexcept { return m_Components; }
         size_t GetEntityCount() const noexcept { return m_LogicalEntityCount; }
         size_t GetPendingDestroyCount() const noexcept { return m_PendingDestroyCount; }
 
@@ -50,6 +53,7 @@ namespace DSM
         void AddRoot(EntityId entity);
 
         entt::registry m_Registry{};
+        ComponentRegistry m_Components{};
         size_t m_LogicalEntityCount{};
         size_t m_PendingDestroyCount{};
         std::vector<EntityId> m_Roots{};

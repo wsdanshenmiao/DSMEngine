@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include "DSM/Engine/ModuleExport.h"
 #include "ComponentAccess.h"
 
 namespace DSM
@@ -17,8 +18,11 @@ namespace DSM
 
     namespace Detail
     {
-        void* TryGetBehaviourComponent(Behaviour* behaviour, ComponentKind kind) noexcept;
-        bool QueryBehaviourActiveAndEnabled(const Behaviour* behaviour) noexcept;
+        DSM_RUNTIME_API void* TryGetBehaviourComponent(
+            Behaviour* behaviour,
+            std::type_index type) noexcept;
+        DSM_RUNTIME_API bool QueryBehaviourActiveAndEnabled(
+            const Behaviour* behaviour) noexcept;
     }
 
     enum class BehaviourRegistrationResult : uint8_t
@@ -49,7 +53,7 @@ namespace DSM
         bool operator==(const BehaviourTypeId&) const noexcept = default;
     };
 
-    class Behaviour
+    class DSM_RUNTIME_API Behaviour
     {
     public:
         virtual ~Behaviour() noexcept = default;
@@ -80,7 +84,7 @@ namespace DSM
             return static_cast<T*>(
                 Detail::TryGetBehaviourComponent(
                     const_cast<Behaviour*>(this),
-                    ComponentKindOf<T>()));
+                    std::type_index(typeid(T))));
         }
 
         template <GameObjectMutableComponent T>
@@ -94,18 +98,16 @@ namespace DSM
             return *value;
         }
 
-        template <GameObjectReadableComponent T>
-            requires (!GameObjectMutableComponent<T>)
+        template <GameObjectReadableComponent T> requires (!GameObjectMutableComponent<T>)
         const T* TryGet() const noexcept
         {
             return static_cast<const T*>(
                 Detail::TryGetBehaviourComponent(
                     const_cast<Behaviour*>(this),
-                    ComponentKindOf<T>()));
+                    std::type_index(typeid(T))));
         }
 
-        template <GameObjectReadableComponent T>
-            requires (!GameObjectMutableComponent<T>)
+        template <GameObjectReadableComponent T> requires (!GameObjectMutableComponent<T>)
         const T& Get() const
         {
             const T* value = TryGet<T>();
@@ -120,7 +122,7 @@ namespace DSM
         friend class GameplayState;
         friend void* Detail::TryGetBehaviourComponent(
             Behaviour* behaviour,
-            ComponentKind kind) noexcept;
+            std::type_index type) noexcept;
         friend bool Detail::QueryBehaviourActiveAndEnabled(
             const Behaviour* behaviour) noexcept;
 
@@ -136,23 +138,28 @@ namespace DSM
     namespace Detail
     {
         // Public/Gameplay 不暴露 EnTT，模板访问通过无类型内部入口落到私有 registry。
-        void* TryGetBehaviourComponent(Behaviour* behaviour, ComponentKind kind) noexcept;
-        bool SetBehaviourEnabled(WorldHandle world, Behaviour* behaviour, bool enabled);
-        BehaviourRegistrationResult RegisterBehaviour(
+        DSM_RUNTIME_API void* TryGetBehaviourComponent(
+            Behaviour* behaviour,
+            std::type_index type) noexcept;
+        DSM_RUNTIME_API bool SetBehaviourEnabled(
+            WorldHandle world,
+            Behaviour* behaviour,
+            bool enabled);
+        DSM_RUNTIME_API BehaviourRegistrationResult RegisterBehaviour(
             WorldHandle world,
             std::type_index runtimeType,
             std::function<std::unique_ptr<Behaviour>()> factory,
             std::string_view stableTypeName,
             BehaviourRegistrationOptions options);
-        void AddBehaviour(
+        DSM_RUNTIME_API void AddBehaviour(
             WorldHandle world,
             EntityId entity,
             std::type_index runtimeType);
-        Behaviour* TryGetBehaviour(
+        DSM_RUNTIME_API Behaviour* TryGetBehaviour(
             WorldHandle world,
             EntityId entity,
             std::type_index runtimeType) noexcept;
-        void RemoveBehaviour(
+        DSM_RUNTIME_API void RemoveBehaviour(
             WorldHandle world,
             EntityId entity,
             std::type_index runtimeType);

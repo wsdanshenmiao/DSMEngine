@@ -49,7 +49,7 @@ namespace DSM
                Detail::TryGetGameObjectComponent(
                    m_World,
                    m_Entity,
-                   ComponentKind::EntityInfo,
+                   std::type_index(typeid(EntityInfo)),
                    true)))
         {
             info->name.assign(name);
@@ -68,7 +68,7 @@ namespace DSM
                Detail::TryGetGameObjectComponent(
                    m_World,
                    m_Entity,
-                   ComponentKind::EntityInfo,
+                   std::type_index(typeid(EntityInfo)),
                    true)))
         {
             info->tag.assign(tag);

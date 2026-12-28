@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 #include "FrameworkTypes.h"
+#include "Component/ComponentTraits.h"
 
 namespace DSM
 {
@@ -16,5 +18,12 @@ namespace DSM
         bool castShadow{true};
         bool receiveShadow{true};
         bool enabled{true};
+    };
+
+    template <>
+    struct ComponentTraits<MeshRendererData>
+    {
+        static constexpr std::string_view stableName{"DSM.MeshRenderer"};
+        static constexpr GameObjectComponentPolicy gameObject{};
     };
 }

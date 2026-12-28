@@ -20,6 +20,11 @@ namespace DSM
         }
     }
 
+    bool WorldState::CanRegisterTypes() const noexcept
+    {
+        return !m_Running && !m_InCleanup && !m_Shutdown;
+    }
+
     EntityId WorldState::CreateEntity(std::string_view name)
     {
         return m_Shutdown ? EntityId{} : m_Ecs.CreateEntity(name);
@@ -217,10 +222,10 @@ namespace DSM
 
     void* WorldState::TryGetBehaviourComponent(
         Behaviour* instance,
-        ComponentKind kind) noexcept
+        std::type_index type) noexcept
     {
         auto view = GetEcsView();
-        return m_Gameplay.TryGetBehaviourComponent(view, instance, kind);
+        return m_Gameplay.TryGetBehaviourComponent(view, instance, type);
     }
 
     bool WorldState::RegisterDataSystem(SystemDescriptor descriptor)
@@ -241,6 +246,7 @@ namespace DSM
         {
             return ModuleUnloadResult::Ready;
         }
+        m_Ecs.Components().RequestOwnerUnload(ownerModuleId);
         auto view = GetEcsView();
         m_Gameplay.RequestModuleUnload(view, ownerModuleId);
         if(m_Running || m_InCleanup)
@@ -305,6 +311,8 @@ namespace DSM
             }
             changed |= m_Gameplay.ProcessPendingRemovals(world);
             changed |= m_Gameplay.CompletePendingModuleUnloads(world);
+            changed |= m_Ecs.Components().CompletePendingOwnerUnloads(
+                m_Ecs.Registry());
             m_Gameplay.SettlePendingEnableStates(world);
         }
         // 正常情况下用户回调最终会收敛；超限说明项目代码持续制造待清理项，调试期立即暴露。

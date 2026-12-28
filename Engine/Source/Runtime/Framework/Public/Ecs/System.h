@@ -50,8 +50,7 @@ namespace DSM
         float m_DeltaTime{};
     };
 
-    using StructuralSystemFunction =
-        std::function<void(StructuralSystemContext&)>;
+    using StructuralSystemFunction = std::function<void(StructuralSystemContext&)>;
 
     struct StructuralSystemDescriptor
     {
@@ -62,8 +61,10 @@ namespace DSM
         StructuralSystemFunction execute{};
     };
 
-    bool RegisterDataSystem(WorldHandle world, SystemDescriptor descriptor);
-    bool RegisterStructuralSystem(
+    DSM_RUNTIME_API bool RegisterDataSystem(
+        WorldHandle world,
+        SystemDescriptor descriptor);
+    DSM_RUNTIME_API bool RegisterStructuralSystem(
         WorldHandle world,
         StructuralSystemDescriptor descriptor);
 }

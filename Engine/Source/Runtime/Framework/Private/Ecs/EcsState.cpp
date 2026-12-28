@@ -3,25 +3,57 @@
 #include "Component/EntityInfo.h"
 #include "Component/Hierarchy.h"
 #include "Component/Transform.h"
+#include "Component/Camera.h"
+#include "Component/Light.h"
+#include "Component/MeshRenderer.h"
 #include "Behaviour.h"
 #include "EcsView.h"
+#include "ComponentRegistration.h"
 #include <algorithm>
 
 namespace DSM
 {
+    EcsState::EcsState()
+    {
+        const ComponentRegistrationOptions builtin{
+            "DSMEngineRuntime"};
+        (void)m_Components.Register(
+            MakeComponentRegistrationDescriptor<EntityInfo>(builtin));
+        (void)m_Components.Register(
+            MakeComponentRegistrationDescriptor<Hierarchy>(builtin));
+        (void)m_Components.Register(
+            MakeComponentRegistrationDescriptor<LocalTransformData>(builtin));
+        (void)m_Components.Register(
+            MakeComponentRegistrationDescriptor<WorldTransformData>(builtin));
+        (void)m_Components.Register(
+            MakeComponentRegistrationDescriptor<CameraData>(builtin));
+        (void)m_Components.Register(
+            MakeComponentRegistrationDescriptor<LightData>(builtin));
+        (void)m_Components.Register(
+            MakeComponentRegistrationDescriptor<MeshRendererData>(builtin));
+    }
+
     EntityId EcsState::CreateEntity(std::string_view name)
     {
         const auto entity = m_Registry.create();
         m_Registry.emplace<EntityLifecycleState>(entity);
-        m_Registry.emplace<EntityInfo>(
-            entity,
-            EntityInfo{name.empty() ? std::string{"GameObject"} : std::string{name}});
-        m_Registry.emplace<Hierarchy>(entity);
-        m_Registry.emplace<LocalTransformData>(entity);
-        m_Registry.emplace<WorldTransformData>(entity);
         ++m_LogicalEntityCount;
         const EntityId id = FromEntt(entity);
         m_Roots.push_back(id);
+
+        auto ownInfo = EntityInfo{
+            name.empty() ? std::string{"GameObject"} : std::string{name}};
+        auto hierarchy = Hierarchy{};
+        auto local = LocalTransformData{};
+        auto world = WorldTransformData{};
+        (void)m_Components.Emplace(
+            m_Registry, id, typeid(EntityInfo), &ownInfo, false);
+        (void)m_Components.Emplace(
+            m_Registry, id, typeid(Hierarchy), &hierarchy, false);
+        (void)m_Components.Emplace(
+            m_Registry, id, typeid(LocalTransformData), &local, false);
+        (void)m_Components.Emplace(
+            m_Registry, id, typeid(WorldTransformData), &world, false);
         ++m_StructureVersion;
         return id;
     }
@@ -66,6 +98,7 @@ namespace DSM
         {
             RemoveRoot(id);
         }
+        m_Components.OnEntityDestroying(m_Registry, id);
         m_Registry.destroy(entity);
         ++m_StructureVersion;
     }
@@ -222,6 +255,7 @@ namespace DSM
     void EcsState::Clear() noexcept
     {
         m_Registry.clear();
+        m_Components.Clear();
         m_LogicalEntityCount = 0;
         m_PendingDestroyCount = 0;
         m_Roots.clear();
