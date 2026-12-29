@@ -3,12 +3,10 @@
 #define DSM_PROJECT_SERIALIZER_H
 
 
-#include "Scene.h"
 #include "ContentPaths.h"
 #include "Mesh.h"
 #include "Model.h"
 #include "Project.h"
-#include "Serializer/Component/ComponentSerializationRegistry.h"
 
 
 #include <nlohmann/json.hpp>
@@ -126,6 +124,15 @@ namespace DSM {
                 return false;
             }
         }
+
+        static bool SerializeSceneToFile(
+            const std::string& filepath,
+            World world,
+            std::string_view scenePath = {});
+        static bool DeserializeSceneFromFile(
+            const std::string& filepath,
+            World world);
+        static void ClearWorld(World world);
     };
 }
 
@@ -460,96 +467,31 @@ namespace DSM::SerializationDetail {
 namespace nlohmann {
 
     template<>
-    struct adl_serializer<DSM::Scene> {
-        static void to_json(json& sceneJson, const DSM::Scene& scene) {
-            auto& objects = sceneJson["objects"] = json::array();
-            std::queue<std::pair<DSM::GameObject, ptrdiff_t>> objQueue{};
-            for (uint32_t index = 0; index < scene.GetRootObjectCount(); ++index) {
-                objQueue.push({scene.GetRootObject(index), -1});
-            }
-            while (!objQueue.empty()) {
-                auto [object, parentIndex] = objQueue.front();
-                objQueue.pop();
-                if (!object.IsValid()) {
-                    continue;
-                }
-
-                const ptrdiff_t currentIndex = static_cast<ptrdiff_t>(objects.size());
-                for (uint32_t index = 0; index < object.GetChildCount(); ++index) {
-                    objQueue.push({object.GetChild(index), currentIndex});
-                }
-
-                json objectJson{};
-                objectJson["enabled"] = object.IsEnabled();
-                objectJson["tag"] = std::string{object.GetTag()};
-                objectJson["name"] = std::string{object.GetName()};
-                objectJson["parent"] = parentIndex;
-                DSM::ComponentSerialization::SaveRegisteredComponents(objectJson, object);
-                objects.push_back(std::move(objectJson));
-            }
-
-            sceneJson["scenePath"] = std::string{scene.GetFilePath()};
-            sceneJson["isDirty"] = false;
-        }
-
-        static void from_json(const json& sceneJson, DSM::Scene scene) {
-            const auto sceneFilePath = sceneJson.value("scenePath", std::string{});
-            scene.SetFilePath(sceneFilePath);
-            scene.SetDirty(sceneJson.value("isDirty", false));
-            if (!sceneJson.contains("objects") || !sceneJson.at("objects").is_array()) {
-                return;
-            }
-
-            std::vector<DSM::GameObject> parentIndices{};
-            for (const auto& objectJson : sceneJson.at("objects")) {
-                const DSM::GameObject object = scene.CreateObject();
-                const ptrdiff_t parentIndex = objectJson.value("parent", -1);
-                if (0 <= parentIndex &&
-                    parentIndex < static_cast<ptrdiff_t>(parentIndices.size())) {
-                    object.SetParent(parentIndices[static_cast<size_t>(parentIndex)]);
-                }
-                if (objectJson.contains("enabled")) {
-                    object.SetEnabled(objectJson.at("enabled").get<bool>());
-                }
-                if (objectJson.contains("tag")) {
-                    object.SetTag(objectJson.at("tag").get<std::string>());
-                }
-                if (objectJson.contains("name")) {
-                    object.SetName(objectJson.at("name").get<std::string>());
-                }
-                DSM::ComponentSerialization::LoadRegisteredComponents(objectJson, object);
-                parentIndices.push_back(object);
-            }
-            scene.SetDirty(false);
-        }
-    };
-
-    template<>
     struct adl_serializer<DSM::Project> {
         static void to_json(json& j, const DSM::Project& project) {
-            json editorPlugins = json::array();
-            for (const auto& pluginId : project.GetEditorPluginIds()) {
-                editorPlugins.push_back({{"id", pluginId}});
-            }
-            j = {
-                {"schemaVersion", 1},
-                {"projectId", project.GetProjectId().empty()
-                    ? project.GetStartupTarget()
-                    : project.GetProjectId()},
-                {"displayName", project.GetProjectName().empty()
-                    ? project.GetStartupTarget()
-                    : project.GetProjectName()},
-                {"runtime", {
-                    {"contentRoot", DSM::Project::s_ContentFolderName},
-                    {"startupScene", project.GetSceneFilePath()},
-                    {"modules", {{
-                        {"id", project.GetRuntimeModuleId()},
-                        {"target", project.GetRuntimeModuleTarget()}
-                    }}}
-                }},
-                {"editor", {{"plugins", editorPlugins}}},
-                {"build", {{"tools", json::array()}}}
-            };
+            json modules = json::array();
+            modules.push_back({
+                {"id", project.GetRuntimeModuleId()},
+                {"target", project.GetRuntimeModuleTarget()}});
+
+            json runtime = json::object();
+            runtime["contentRoot"] = DSM::Project::s_ContentFolderName;
+            runtime["startupScene"] = project.GetSceneFilePath();
+            runtime["modules"] = std::move(modules);
+
+            json build = json::object();
+            build["tools"] = json::array();
+
+            j = json::object();
+            j["schemaVersion"] = 1;
+            j["projectId"] = project.GetProjectId().empty()
+                ? project.GetStartupTarget()
+                : project.GetProjectId();
+            j["displayName"] = project.GetProjectName().empty()
+                ? project.GetStartupTarget()
+                : project.GetProjectName();
+            j["runtime"] = std::move(runtime);
+            j["build"] = std::move(build);
         }
 
         static void from_json(const json& j, DSM::Project& project) {
@@ -570,16 +512,6 @@ namespace nlohmann {
                 project.SetRuntimeModuleTarget(module.value("target", std::string{}));
                 project.SetStartupTarget(module.value("target", std::string{"PBR"}));
             }
-            std::vector<std::string> editorPlugins;
-            if (j.contains("editor") && j.at("editor").contains("plugins") &&
-                j.at("editor").at("plugins").is_array()) {
-                for (const auto& plugin : j.at("editor").at("plugins")) {
-                    if (plugin.is_object()) {
-                        editorPlugins.push_back(plugin.value("id", std::string{}));
-                    }
-                }
-            }
-            project.SetEditorPluginIds(std::move(editorPlugins));
         }
     };
 }

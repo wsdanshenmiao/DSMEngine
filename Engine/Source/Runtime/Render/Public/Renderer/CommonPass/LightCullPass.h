@@ -15,15 +15,7 @@
 #include <array>
 
 namespace DSM {
-    // 光照剔除 pass：收集相机可见光源、为其分配阴影槽位（Reserve*）、把光照数据上传到常量/结构化缓冲。
-    //
-    // 为什么它必须从 LightingPass 里拆出来：
-    //   原来的 LightingPass 内部顺序是「收集光源并 Reserve -> Shadows::Render -> 瓦片光照」。
-    //   Reserve 必须发生在 Shadows::Render 之前，瓦片光照在其后：
-    //     LightCullPass(G) -> ShadowsPass(G) -> LightingPass(C)
-    //   LightCull 只有缓冲上传和槽位预留，没有 Compute Dispatch，因此放在 Graphics
-    //   队列并与 Shadows 合并批次，避免无意义的 G->C->G 队列往返。
-    //   本 pass 不读写纹理，但会更新光照缓冲和图外可见状态，因此显式标记 NeverCull。
+    // 光照剔除 pass：收集相机可见光源、为其分配阴影槽位（Reserve*）、把光照数据上传到常量/结构化缓冲
     class LightCullPass
     {
     public:
@@ -107,7 +99,8 @@ namespace DSM {
             std::array<ShaderResource::OtherLightData, sm_MaxOtherLightCount> otherLightData{};
             std::array<Math::AxisAlignedBox, sm_MaxOtherLightCount> lightBounds{};
 
-            const auto& lights = RenderResource::GetInstance().GetSceneSnapshot().lights;
+            const auto& lights =
+                RenderResource::GetInstance().GetRenderWorldData().lights;
             for (const auto& light : lights) {
                 auto bounds = light.bounds;
                 // 将光源包围盒变换到视图空间
@@ -116,20 +109,20 @@ namespace DSM {
                     continue;
 
                 switch (light.type) {
-                case LightType::Directional:
+                case LightKind::Directional:
                     if (directionalLightCount < sm_MaxDirLightCount) {
                         dirLightData[directionalLightCount++] = CreateDirLightData(
                             light,
                             shadows->ReserveDirectionalShadows(light));
                     }
                     break;
-                case LightType::Point:
+                case LightKind::Point:
                     if (otherLightCount < sm_MaxOtherLightCount) {
                         lightBounds[otherLightCount] = bounds;
                         otherLightData[otherLightCount++] = CreatePointLightData(light, shadows->ReserveOtherShadows(light));
                     }
                     break;
-                case LightType::Spot:
+                case LightKind::Spot:
                     if (otherLightCount < sm_MaxOtherLightCount) {
                         lightBounds[otherLightCount] = bounds;
                         otherLightData[otherLightCount++] = CreateSpotLightData(light, shadows->ReserveOtherShadows(light));
@@ -164,7 +157,7 @@ namespace DSM {
         ///                 y 分量存储了该光源在阴影图中的起始索引，要获得实际的索引还需要加上级联的索引
         /// @return
         ShaderResource::DirectionalLightData CreateDirLightData(
-            const SceneLightInstanceData& light,
+            const RenderLightInstance& light,
             Math::Vector4 shadowData)
         {
             ShaderResource::DirectionalLightData data;
@@ -181,7 +174,7 @@ namespace DSM {
         ///                 z 分量储存了该光源是否为点光源，若为 1 则是点光源，否则为聚光灯
         /// @return
         ShaderResource::OtherLightData CreatePointLightData(
-            const SceneLightInstanceData& light,
+            const RenderLightInstance& light,
             Math::Vector4 shadowData)
         {
             ShaderResource::OtherLightData data;
@@ -201,7 +194,7 @@ namespace DSM {
         ///                 z 分量储存了该光源是否为点光源，若为 1 则是点光源，否则为聚光灯
         /// @return
         ShaderResource::OtherLightData CreateSpotLightData(
-            const SceneLightInstanceData& light,
+            const RenderLightInstance& light,
             Math::Vector4 shadowData)
         {
             ShaderResource::OtherLightData data;

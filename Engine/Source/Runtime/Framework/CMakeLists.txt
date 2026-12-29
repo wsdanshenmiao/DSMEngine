@@ -5,7 +5,7 @@ dsm_add_engine_module(
     ID DSMFramework
     ROLE runtime
     SOURCES ${DSM_FRAMEWORK_SOURCES}
-    PUBLIC_DEPS DSMMath
+    PUBLIC_DEPS DSMMath DSMCore
     PUBLIC_INCLUDES
         "${CMAKE_CURRENT_SOURCE_DIR}/Public/Common"
         "${CMAKE_CURRENT_SOURCE_DIR}/Public/Ecs"

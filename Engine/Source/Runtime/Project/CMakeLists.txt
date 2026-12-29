@@ -5,4 +5,4 @@ dsm_add_engine_module(
     ID DSMProject
     ROLE runtime
     SOURCES ${DSM_PROJECT_SOURCES}
-    PUBLIC_DEPS DSMCore DSMAssets DSMScene)
+    PUBLIC_DEPS DSMCore DSMAssets DSMFramework)

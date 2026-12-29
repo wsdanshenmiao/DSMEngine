@@ -1,105 +1,97 @@
 #include "EditorRuntimeApi.h"
 
+#include "AssetRegistry.h"
 #include "Component/MeshRenderer.h"
-#include "GameObject.h"
 #include "Material.h"
 #include "Mesh.h"
 #include "Model.h"
-#include "Scene.h"
 
 #include <map>
-#include <memory>
-#include <ranges>
 #include <string>
 #include <vector>
 
 namespace DSM::Runtime
 {
-    namespace
-    {
-        Scene g_EditorInactiveScene{};
-    }
-
     void EditorBeginPlay()
     {
-        const Scene activeScene = DSM::GetActiveScene();
-        if (g_EditorInactiveScene.IsValid() || !activeScene.IsValid()) {
-            return;
-        }
-        g_EditorInactiveScene = activeScene;
-        SetActiveScene(CopyScene(activeScene));
     }
 
     void EditorEndPlay()
     {
-        if (!g_EditorInactiveScene.IsValid()) {
-            return;
-        }
-        SetActiveScene(g_EditorInactiveScene);
-        g_EditorInactiveScene = {};
     }
 
-    void EditorDispatchSceneGui()
+    void EditorDispatchGui()
     {
-        DispatchActiveSceneGui();
     }
 
-    bool EditorImportModel(Scene scene, const char* modelPath)
+    bool EditorImportModel(World world, const char* modelPath)
     {
-        if (!scene.IsValid() || modelPath == nullptr || modelPath[0] == '\0') {
+        if(!world.IsValid() || modelPath == nullptr || modelPath[0] == '\0')
+        {
             return false;
         }
         const auto model = Model::LoadModel(modelPath);
-        if (model == nullptr) {
+        if(model == nullptr)
+        {
+            return false;
+        }
+        auto& assets = AssetRegistry::Get();
+        const ModelAssetIds ids =
+            assets.RegisterModelAssets(model, model->filePath);
+        const GameObject root = world.CreateGameObject(model->name);
+        if(!root.IsValid())
+        {
             return false;
         }
 
-        const GameObject root = scene.CreateObject(model->name);
-        if (!root.IsValid()) {
-            return false;
-        }
-        for (size_t meshIndex = 0; meshIndex < model->meshes.size(); ++meshIndex) {
+        for(size_t meshIndex = 0; meshIndex < model->meshes.size(); ++meshIndex)
+        {
             const auto& mesh = model->meshes[meshIndex];
-            if (mesh == nullptr) {
+            if(mesh == nullptr || meshIndex >= ids.meshes.size())
+            {
                 continue;
             }
-            const GameObject child = scene.CreateObject(mesh->GetName());
-            if (!child.IsValid()) {
+            const GameObject child =
+                world.CreateGameObject(mesh->GetName());
+            if(!child.IsValid())
+            {
                 continue;
             }
-            MeshRenderer renderer = child.AddComponent<MeshRenderer>();
-            if (!renderer.IsValid()) {
-                renderer = child.GetComponent<MeshRenderer>();
-            }
-            if (!renderer.IsValid()) {
-                continue;
-            }
-            renderer.SetMesh(mesh);
-            renderer.SetModel(model);
 
-            std::map<std::shared_ptr<Material>, size_t> materialLookup{};
-            std::vector<std::shared_ptr<Material>> meshMaterials{};
-            if (meshIndex < model->meshMaterialIndices.size()) {
-                const auto& indices = model->meshMaterialIndices[meshIndex];
-                for (const auto& [subMeshIndex, materialIndex] : indices | std::views::enumerate) {
-                    if (materialIndex >= model->materials.size()) {
+            MeshRendererData renderer{};
+            renderer.mesh = ids.meshes[meshIndex];
+            renderer.model = ids.model;
+            if(meshIndex < model->meshMaterialIndices.size())
+            {
+                std::map<uint64_t, uint32_t> localMaterialIndices{};
+                for(const uint32_t modelMaterialIndex :
+                    model->meshMaterialIndices[meshIndex])
+                {
+                    if(modelMaterialIndex >= ids.materials.size())
+                    {
                         continue;
                     }
-                    const auto& material = model->materials[materialIndex];
-                    auto found = materialLookup.find(material);
-                    size_t localIndex = 0;
-                    if (found != materialLookup.end()) {
+                    const AssetId materialId = ids.materials[modelMaterialIndex];
+                    auto found =
+                        localMaterialIndices.find(materialId.value);
+                    uint32_t localIndex = 0;
+                    if(found != localMaterialIndices.end())
+                    {
                         localIndex = found->second;
                     }
-                    else {
-                        localIndex = materialLookup.size();
-                        materialLookup.emplace(material, localIndex);
-                        meshMaterials.push_back(material);
+                    else
+                    {
+                        localIndex = static_cast<uint32_t>(
+                            renderer.materials.size());
+                        localMaterialIndices.emplace(
+                            materialId.value,
+                            localIndex);
+                        renderer.materials.push_back(materialId);
                     }
-                    renderer.SetMaterialIndex(subMeshIndex, localIndex);
+                    renderer.materialIndices.push_back(localIndex);
                 }
             }
-            renderer.SetMaterials(std::move(meshMaterials));
+            (void)child.SetComponent<MeshRendererData>(renderer);
             child.SetParent(root);
         }
         return true;
@@ -107,14 +99,24 @@ namespace DSM::Runtime
 
     void* EditorGetMeshRendererFirstMaterial(GameObject object)
     {
-        if (!object.IsValid()) {
+        if(!object.IsValid())
+        {
             return nullptr;
         }
-        const MeshRenderer renderer = object.GetComponent<MeshRenderer>();
-        if (!renderer.IsValid()) {
+        const MeshRendererData* renderer = object.TryGet<MeshRendererData>();
+        if(renderer == nullptr || renderer->materials.empty())
+        {
             return nullptr;
         }
-        return renderer.GetMaterial(0).get();
+        const size_t index = renderer->materialIndices.empty()
+            ? 0
+            : renderer->materialIndices.front();
+        if(index >= renderer->materials.size())
+        {
+            return nullptr;
+        }
+        auto material =
+            AssetRegistry::Get().ResolveMaterial(renderer->materials[index]);
+        return material.get();
     }
-
 }

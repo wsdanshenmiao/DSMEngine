@@ -1,6 +1,5 @@
 #include "DSM/Engine/DSMEngineRuntimeApi.h"
 #include "DSM/ProjectModuleApi/DSMProjectModuleApi.h"
-#include "DSMPluginManager.h"
 #include "ContentPaths.h"
 #include "DSMEngine.h"
 #include "RuntimeHostSupport.h"
@@ -11,7 +10,6 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
-#include <windows.h>
 
 namespace
 {
@@ -55,14 +53,6 @@ namespace
         return true;
     }
 
-    std::filesystem::path ExecutableDirectory()
-    {
-        wchar_t buffer[MAX_PATH]{};
-        const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-        return length == 0
-            ? std::filesystem::path{}
-            : std::filesystem::path{buffer}.parent_path();
-    }
 }
 
 int main(int argc, char** argv)
@@ -186,56 +176,6 @@ int main(int argc, char** argv)
         std::cout << "DSMEngine 已加载项目模块: " << id << '\n';
     }
 
-    const std::filesystem::path executableDirectory = ExecutableDirectory();
-    const std::filesystem::path configDirectory = executableDirectory.filename();
-    const std::filesystem::path projectPluginRoot =
-        project.projectRoot / "Binaries" / configDirectory / "Plugins";
-    std::vector<std::wstring> pluginRootStorage{};
-    pluginRootStorage.push_back((executableDirectory / "Plugins").wstring());
-    std::error_code pluginRootError{};
-    if (std::filesystem::is_directory(projectPluginRoot, pluginRootError))
-    {
-        pluginRootStorage.push_back(projectPluginRoot.wstring());
-    }
-    std::vector<const wchar_t*> pluginRoots{};
-    pluginRoots.reserve(pluginRootStorage.size());
-    for (const auto& root : pluginRootStorage)
-    {
-        pluginRoots.push_back(root.c_str());
-    }
-    DSM::DSMPluginManager runtimePluginManager{};
-    if (!runtimePluginManager.LoadRoots(
-            pluginRoots.data(),
-            static_cast<uint32_t>(pluginRoots.size()),
-            DSM_PLUGIN_HOST_RUNTIME))
-    {
-        std::cerr << runtimePluginManager.LastError() << '\n';
-        (void)session.Stop(error);
-        engine.ShutDownEngine();
-        return 8;
-    }
-    for (const auto& declaredId : project.runtimePluginIds)
-    {
-        bool found = false;
-        for (uint32_t index = 0; index < runtimePluginManager.GetPluginCount(); ++index)
-        {
-            const char* loadedId = runtimePluginManager.GetPluginId(index);
-            if (loadedId != nullptr && declaredId == loadedId)
-            {
-                found = true;
-                break;
-            }
-        }
-        if (!found)
-        {
-            std::cerr << "项目声明的 Runtime 插件未加载: " << declaredId << '\n';
-            (void)runtimePluginManager.Unload();
-            (void)session.Stop(error);
-            engine.ShutDownEngine();
-            return 10;
-        }
-    }
-
     int exitCode = 0;
     if (validateRuntime || validateProject)
     {
@@ -260,11 +200,6 @@ int main(int argc, char** argv)
         }
     }
 
-    if (!runtimePluginManager.Unload())
-    {
-        std::cerr << runtimePluginManager.LastError() << '\n';
-        exitCode = exitCode == 0 ? 9 : exitCode;
-    }
     if (!session.Stop(error))
     {
         std::cerr << error << '\n';

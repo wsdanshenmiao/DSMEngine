@@ -48,6 +48,7 @@ namespace DSM
         GameObject() noexcept = default;
         GameObject(WorldHandle world, EntityId entity) noexcept
             : m_World(world), m_Entity(entity) {}
+        bool operator==(const GameObject&) const noexcept = default;
 
         static GameObject Create(WorldHandle world, std::string_view name = {});
         static GameObject Find(WorldHandle world, EntityId entity) noexcept;

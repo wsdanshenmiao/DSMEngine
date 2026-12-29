@@ -67,11 +67,12 @@ namespace DSM {
 
                 // 根据文件类型进行不同的处理
                 if(extension == Project::s_SceneFileExtension){
-                    Project::GetInstance().LoadScene(path);
+                    (void)Runtime::LoadScene(path);
                 }
                 else if(Project::s_ModelFileExtensions.contains(extension.c_str())){
-                    const Scene scene = Runtime::GetActiveScene();
-                    (void)Runtime::EditorImportModel(scene, path);
+                    (void)Runtime::EditorImportModel(
+                        Runtime::GetActiveWorld(),
+                        path);
                 }
             }
 
@@ -93,15 +94,21 @@ namespace DSM {
 
         auto cameraView = camera.GetViewMatrix();
         auto cameraProj = camera.GetProjMatrix();
-        TransformComponent transform = selectedObject.GetComponent<TransformComponent>();
-        if (!transform.IsValid()) {
+        LocalTransformData* transform =
+            selectedObject.TryGet<LocalTransformData>();
+        if (transform == nullptr) {
             return;
         }
-        Math::Matrix4 transMat = transform.GetLocalMatrix();
+        Math::Matrix4 transMat = Math::GetLocalMatrix(
+            transform->position,
+            transform->scale,
+            transform->rotation);
         ImGuizmo::Manipulate((float*)&cameraView, (float*)&cameraProj,
             static_cast<ImGuizmo::OPERATION>(m_GizmoType), ImGuizmo::LOCAL, (float*)&transMat);
         if(ImGuizmo::IsUsing()){
-            transform.SetFromMatrix(transMat);
+            transform->position = Math::GetPositionFromMatrix(transMat);
+            transform->scale = Math::GetScaleFromMatrix(transMat);
+            transform->rotation = Math::GetRotationFromMatrix(transMat);
         }
     }
 

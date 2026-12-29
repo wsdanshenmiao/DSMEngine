@@ -1,11 +1,11 @@
 # Framework 与 ECS 全量重构
 
-状态：active | 最后更新：2026-12-28
-当前里程碑：第一阶段完成，等待批准第二阶段
-下一步：用户批准后迁移 Render、Project、EngineRuntime、Editor 与项目调用方
-阻塞与待确认：第一阶段完成后主工程允许暂时无法完整构建
-最近一次有效验证：DSMFrameworkTests Debug 16/16 通过；日志位于 `.tmp/verification/framework-*.log`
-本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、本计划「1-A」「2-A」「验证」；编码时再读目标模块源码
+状态：completed | 最后更新：2026-12-29
+当前里程碑：第二阶段完成
+下一步：无；仅保留未自动化的人工 UI/像素外观复核
+阻塞与待确认：无
+最近一次有效验证：Engine/PBR Debug 与 Release 构建通过；`dsm.py validate`、双 Host、Forward/Deferred smoke、`DSMTool self-test` 和 DSMFrameworkTests 均退出 0
+本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、本计划「2-A」「2-B」「验证」「结果与复盘」
 
 ## 摘要 (Summary)
 
@@ -190,7 +190,7 @@ Editor
 → 不依赖 DSMFramework target，不获得 Framework/Public 根目录或 Ecs
 ```
 
-同库存、显式选择源码 ECS 的项目系统可作为独立开发目标加入 `Public/Ecs`；默认项目 SDK 不提供该路径。
+`DSMEngineProjectSdk` 自动汇总所有静态运行时模块的 `DSM_MODULE_PUBLIC_INCLUDES` 并传播 EnTT include；项目只链接 `DSMEngineRuntime`，不依赖内部静态模块 target。
 
 #### A3. 文件职责
 
@@ -1611,14 +1611,14 @@ namespace DSM
 
 | 模块 | 目标行为 |
 |---|---|
-| `Engine/BuildSystem` | 固定按 `ARCH-02` 配置：只有静态运行时模块依赖 `DSMFramework`；Editor 链接 `DSMEngineRuntime`，项目通过 `DSMEngineProjectSdk`/`DSMEngineRuntime` 接入，只加入 Common/Gameplay include。 |
+| `Engine/BuildSystem` | 固定按 `ARCH-02` 配置：只有静态运行时模块依赖 `DSMFramework`；Editor 链接 `DSMEngineRuntime`；项目通过 `DSMEngineProjectSdk`/`DSMEngineRuntime` 接入，SDK 自动汇总所有静态运行时模块的 Public include 与 EnTT include，但不暴露静态模块 target。 |
 | `Runtime/Assets` | 提供 `AssetId` 到 Mesh、Material、Model 的解析和稳定句柄；不把资源所有权放回 Framework 组件。 |
 | `Runtime/Render` | 依赖 `DSMFramework` 并包含 `Public/Ecs`；从 World 的 ECS 视图直接查询并生成 Render 独占数据。 |
 | `Runtime/Project` | 使用 ECS/Gameplay/Common；删除代理和类型擦除操作表；保存/恢复普通组件、层级、Behaviour 稳定类型与配置。 |
 | `Runtime/EngineRuntime` | 只持有 World 所有权集合（一个或多个独立 World）；创建并接管世界，按固定步累加器执行 0..N 次 FixedUpdate、1 次 Update、1 次 LateUpdate；每个阶段固定为数据系统 → 独占结构系统 → Behaviour，然后触发 Render 提取。 |
 | `Editor` | 链接 `DSMEngineRuntime`，只使用 Common/Gameplay；选择保存世界句柄和 EntityId；Behaviour 操作走 World。 |
-| `Projects/PBR` | 只使用 Gameplay/Common；旧脚本迁移为新 Behaviour 项目接口。 |
-| 测试工具 | 增加序列化往返、headless、渲染截图和 CMake 边界检查。 |
+| `Projects/PBR` | 旧脚本迁移为新 Behaviour 项目接口；项目使用普通 SDK 可见的完整引擎 Public 路径，定义并注册 `PBR.DlssValidation.Motion`，同时使用 Framework 内置组件，不再需要项目级 include 开关。 |
+| 测试工具 | 增加场景序列化往返、双 Host headless、Forward/Deferred smoke、SDK 布局和 CMake 边界检查。 |
 
 #### A2. Render 边界
 
@@ -1651,6 +1651,31 @@ Render 数据可以保存 EntityId 用于拾取，但不得保存 World、GameOb
 
 Render 不修改 Framework 数据。可见性、拾取或命中结果写 Render/物理自己的数据；游戏逻辑在后续帧或显式同步系统读取。
 
+#### A4. 项目组件双路径
+
+项目模块必须同时验证以下两种组件路径：
+
+```cpp
+// 引擎定义、项目使用：类型位于 Framework/Public/Common/Component。
+CameraData& camera = gameObject.AddComponent<CameraData>();
+camera.fovY = 1.234f;
+
+// 项目定义、项目使用：类型和 ComponentTraits 位于项目源码。
+struct DlssValidationMotionData
+{
+    float motionSpeed{1.0f};
+    uint32_t fixtureId{};
+};
+
+RegisterComponent<DlssValidationMotionData>(
+    world.GetHandle(),
+    options);
+```
+
+项目通过 `DSMEngineProjectSdk` 自动获得所有静态运行时模块的 Public include 与 EnTT include，因此可直接包含 `ComponentRegistration.h`，仍不得依赖 `DSMFramework` target 或调用 `CreateWorld()` 自行创建 World。组件通过 `ComponentRegistrationOptions::save/load` 提供稳定编码；Project 把这些值写入对象级 `projectComponents` 字段，并在清空 World 前完成类型存在性和 payload 验证。PBR 的 `DlssValidationMotionData` 必须实际挂到 `DlssValidation_Moving` 与 `DlssValidation_Transparent` 两个场景对象上，并由 Behaviour 读取其 `motionSpeed`，不能只用临时探针对象验证后销毁。
+
+项目 DLL 卸载前，Framework 必须清空该 owner 的全部组件实例，并销毁对应的 EnTT 类型擦除 storage；仅在实例数为零时注销类型还不够，因为 storage 的析构回调代码仍位于项目 DLL。
+
 ### 2-B. AI 严格执行规范
 
 #### B1. 前置门槛
@@ -1680,7 +1705,7 @@ Render 不修改 Framework 数据。可见性、拾取或命中结果写 Render/
 1. 只有 Render、Project、EngineRuntime 等静态运行时模块可依赖 `DSMFramework`。
 2. 禁止将 `DSMFramework` 写入 `DSMEditor`、`DSMImGui`、Host 或项目模块依赖。
 3. Editor 只链接 `DSMEngineRuntime`；项目和项目 SDK 通过 `DSMEngineRuntime` 接入。
-4. Editor 与项目只允许 Common/Gameplay include；禁止 Public 根目录和 Ecs。
+4. Editor 保持既有显式 include 边界；项目模块通过 `DSMEngineProjectSdk` 获得所有静态运行时模块 Public include 与 EnTT include，但仍禁止链接内部静态模块 target 或获取 World 所有权。
 
 `Runtime/Render`：
 
@@ -1700,6 +1725,8 @@ Render 不修改 Framework 数据。可见性、拾取或命中结果写 Render/
 4. Behaviour 配置验证完成后在 World 未运行边界挂接；加载中不得执行 Start。
 5. 不保存 Behaviour 指针，只保存稳定类型名和项目编解码数据。
 6. 保存并恢复 EntityInfo.enabled、每个 Behaviour 自己的 enabled 与渲染组件自己的 enabled；加载不得把继承后的最终停用状态写回这些自己的开关。
+7. 对注册了 `save/load` 的项目组件写入对象级稳定名称与编码；未知类型、无效 payload 必须在清空现有 World 前使整次加载失败。
+8. owner 注销或显式注销组件类型前，必须移除该 owner 的实例并销毁对应 EnTT storage，确保项目 DLL 卸载后 registry 不再保留其函数指针。
 
 `Runtime/EngineRuntime`：
 
@@ -1803,13 +1830,29 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - `git status --short` 只包含计划允许的 Scene 删除、Framework 新增、`Engine/CMakeLists.txt`、`DSMEngineTargets.cmake` 和本计划。
 - 根工程完整构建未作为第一阶段门槛执行；Render、Project、EngineRuntime、Editor 和项目仍引用已删除 Scene，属于本阶段预期状态。
 
+第二阶段实际执行结果：
+
+- `cmake --build --preset engine-debug` 与 `cmake --build --preset engine-release` 退出码 0；最终日志为 `.tmp/verification/dlss-motion-engine-debug.log`、`.tmp/verification/dlss-motion-engine-release.log`。
+- `cmake --build --preset pbr-debug` 与 `cmake --build --preset pbr-release` 退出码 0；日志为 `.tmp/verification/dlss-motion-pbr-debug.log`、`.tmp/verification/dlss-motion-pbr-release.log`。
+- `DSMFrameworkTests` 重新构建并运行通过；日志为 `.tmp/verification/dlss-motion-framework-test.log`。测试已覆盖运行时注册组件的 save/validate/load、按稳定名挂接 Behaviour、owner 卸载与重注册，以及同一 Behaviour 连续两个 RunPhase 均被调用。
+- `python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj` 退出码 0；日志为 `.tmp/verification/dlss-motion-validate-final-out.log`。模块图检查、Runtime Host、Editor Host、shader include 和项目组件验证全部通过。
+- `DSMEngine.exe --validate-runtime`、`DSMEditorHost.exe --headless --validate-project` 直接调用均退出码 0；日志位于 `.tmp/verification/stage2-final-*.log`。
+- Runtime 的临时场景往返验证实际执行保存、清空、再加载，并恢复 14 个对象、PBR Behaviour 与项目自定义组件。
+- 项目组件双路径已落到真实场景对象：引擎定义的 `LocalTransformData`、`MeshRendererData`、`LightData` 由 DLSS 场景、Behaviour 和 Render 直接使用；项目定义的 `PbrValidation::DlssValidationMotionData` 挂在 `DlssValidation_Moving` 与 `DlssValidation_Transparent` 上并控制运动速度，场景往返后恢复为 `1.4/1` 与 `0.9/2`。
+- 移动行为验证覆盖加载后与序列化往返后两条路径：每个路径连续执行两个 Update，`DlssValidation_Moving` 的本地位置均发生非零变化；这同时验证了 `BehaviourInvocationList` 当前项跨阶段保留。
+- 跨 DLL 卸载验证通过：PBR 模块卸载前销毁其 EnTT storage；不再出现卸载 DLL 后由 `registry.clear()` 调用悬空析构函数指针的访问冲突。
+- Forward 与 Deferred 的 2 帧 smoke 均退出码 0；日志为 `.tmp/verification/stage2-final-smoke-forward-out.log`、`.tmp/verification/stage2-final-smoke-deferred-out.log`，每次提取网格 11、灯光 3、相机 0，未崩溃。
+- `DSMTool.exe self-test` 5 组通过；日志为 `.tmp/verification/stage2-dsmtool-selftest-02.log`。Python CLI unittest 11 项通过。
+- `Test-Path Engine\Source\Runtime\Scene` 为 `False`；搜索不到 `DSMScene`、`SceneHandle`、`SceneRenderSnapshot`、`GameObjectImpl`、`ObjectHandle`、`NativeScriptComponent` 等旧 API。
+- 未执行自动像素截图比对；Render 数值提取、双管线和 Host 帧循环已自动验证，人工 UI 与像素外观复核保留为低风险残余项。
+
 ## 进展 (Progress)
 
 - [x] 读取 `AGENTS.md`、`PLANS.md` 和现有模块结构。
 - [x] 完成两阶段 ExecPlan。
 - [x] 用户批准实施。
 - [x] 第一阶段：完整删除 Scene，实现 Framework 并完成独立测试。
-- [ ] 第二阶段：迁移所有调用方并完成全量验证。
+- [x] 第二阶段：迁移 Render、Project、EngineRuntime、Editor、PBR 与工具，并完成 Debug/Release、双 Host、双管线 smoke 和项目组件验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -1818,6 +1861,10 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - 当前 EnTT 的 storage 实例化要求 `BehaviourSet` 明确具备不可复制、可移动语义；已显式删除复制并默认移动，避免 unique_ptr 组件在 storage 模板实例化时误选复制路径。
 - 项目组件扩展通过 `Public/Ecs/ComponentRegistration.h` 的模板实例化 EnTT 操作，普通 Gameplay 头仍不暴露 registry；第二阶段需要给“组件作者模块”提供该受控头文件路径，而不是只提供普通项目 SDK。
 - Framework 最终由静态模块闭包吸收到 DSMEngineRuntime.dll；公共类、CreateWorld、系统登记及模板调用的 Detail 非内联函数已统一标注 DSM_RUNTIME_API，第二阶段必须增加真实 DLL 导入库链接测试，不能用直接编译源码的独立测试代替。
+- 跨 DLL 项目组件的实例清零不会移除 EnTT 的类型擦除 storage；即使组件为空，storage 的对象析构函数指针仍指向项目 DLL。卸载 DLL 前必须在 DLL 仍加载时调用 `registry.reset(typeHash)` 销毁对应 pool，否则后续 `World::Shutdown` 的 `registry.clear()` 会跳转到已卸载代码。
+- `DSMEngineRuntime` 通过 `$<TARGET_OBJECTS>` 吸收静态模块对象，不会自动继承静态模块 target 的 include usage requirements；`DSMEngineProjectSdk` 必须显式汇总所有 `DSM_MODULE_PUBLIC_INCLUDES` 并传播 `EngineEnTT`，否则项目只能看到原手工列出的少数 Public 目录。
+- `Project::SaveProject` 的 JSON 生成不得依赖容易产生歧义的深层 initializer list；`runtime`、`modules`、`editor`、`build` 改为显式 `json::object()`/`json::array()` 构造，保证 Editor 保存后 `.dsmproj` 结构稳定。
+- `BehaviourInvocationList::CommitNextPhase()` 不得用空的 `m_Next` 覆盖 `m_Current`。迁移后的第一版实现因此只在首帧执行 Behaviour，表现为 DLSS 测试对象不移动；最终实现跨阶段保留当前项、追加新增项并排序，再由安全边界压缩失效项。
 
 ## 决策记录 (Decision Log)
 
@@ -1844,13 +1891,20 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 21. **对象启停按层级继承，但保留自身开关。** 原因：父级关闭必须让整棵子树最终停用并触发 Behaviour 生命周期，但不能覆盖子对象、Behaviour 或渲染组件自己的开关，否则重新启用时无法恢复原配置；Render 只按最终状态过滤，不改写组件数据。
 22. **Behaviour 异常在单实例回调边界隔离。** 原因：项目代码异常不能让其他 Behaviour、owner 计数或清理流程半途停止；状态先标记、错误后报告、清理逐回调捕获，失败实例按安全边界移除，诊断通过每个 World 注入的接收器交给 EngineRuntime。
 23. **组件改为每 World 运行时注册，删除封闭枚举。** 原因：项目组件不能要求修改 FrameworkTypes/ComponentAccess 后重编运行时；组件作者通过 RegisterComponent<T> 生成类型擦除操作，GameObject/Behaviour 只按 typeid/ComponentTypeId 查当前 World 的 ComponentRegistry，卸载模块时按 owner 移除全部实例后再注销。
+24. **Render 提取与资源解析分离。** 原因：Render 只在 LateUpdate 后通过 EcsView 读取组件并写 RenderWorldData；资源通过 AssetRegistry 的稳定键与 AssetId 解析，热组件与提取中间数据都不持有逐实例 shared_ptr。
+25. **Project 不拥有 World。** 原因：EngineRuntime 保留唯一 World 所有权；Project 的收发接口接收目标 World，先解析并验证完整文档，再清空和写入，未知 Behaviour、未知项目组件或无效 payload 使整次加载在修改现有 World 前失败。
+26. **项目 SDK 自动开放所有引擎 Public。** 原因：项目需要正常定义和注册自定义组件，不应维护 `sourceEcs` 等特殊开关；SDK 汇总静态运行时模块的 Public include 和 EnTT，项目仍只链接 DSMEngineRuntime，不直接依赖内部静态模块 target。
+27. **项目 DLL 卸载必须销毁 EnTT storage。** 原因：实例数为零仍无法保证 registry 不持有项目 DLL 中的析构函数指针；owner 清理调用 registry.reset(typeHash) 后再注销类型，显式 UnregisterComponent 执行同一规则。
+28. **场景往复验证使用 Runtime 持有的同一 World。** 原因：项目 Behaviour 类型已在当前 World 的 GameplayState 注册，临时另建 World 无法无成本复制类型表；测试模式在同一 World 完整保存、清空、加载并核对 Entity、内建组件、Behaviour 与项目组件。
+29. **稳定调用列表跨阶段保留现有项。** 原因：新增项进入下一阶段不意味着当前项只执行一帧；CommitNextPhase 必须合并新增项并保留当前项，失效项由 Compact 在安全边界清理。
+30. **项目描述 JSON 显式构造。** 原因：深层 initializer list 曾把 `runtime` 错误写成数组，导致 Host 无法加载项目；Project 序列化器必须按字段显式构造 JSON 对象和数组。
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-第一阶段已完成：旧 Scene 模块完整删除，`DSMFramework` 的 Common/Ecs/Gameplay 接口、World/EcsState/GameplayState、稳定 Behaviour 调用、层级与 Transform、启用继承、行为异常隔离、模块卸载、系统调度和独立测试均已落地。
+两个阶段均已完成：旧 Scene 模块与调用路径已删除；`DSMFramework` 成为唯一 World/ECS 生命周期根；Render 使用独立 RenderWorldData 与 AssetRegistry；Project 使用新文档模型保存/恢复内建组件、Behaviour、资源和项目定义组件；EngineRuntime 管理固定步与 Render 提取；Editor 和 PBR 只通过公共边界访问 World。
 
 剩余风险与后续：
 
-- Render、Project、EngineRuntime、Editor 和 PBR 尚未迁移，主工程当前按计划不可完整构建。
-- 第二阶段必须重新构建并执行完整 Debug/Release、Editor/Render/项目验证。
-- 项目自定义组件已通过 ComponentRegistry 和 RegisterComponent<T> 完成每 World 注册、GameObject/Behaviour 访问和 owner 卸载；第二阶段仍需在模块图与 SDK 中为组件作者模块提供受控的 ComponentRegistration.h 路径，避免普通 Gameplay 代码接触 EnTT。
+- 未进行自动像素截图或人工 GUI 操作复核；Debug/Release 构建、双 Host、Forward/Deferred 实际帧循环及 Render 提取计数均已自动通过，视觉外观仍需人工抽查。
+- 历史 `.dsmscene` 中的 `dsm.scene.*` / `class DSM::*` 键仍可被新 Project 解析并写回新稳定键，这是内容数据迁移能力，不代表存在旧 C++ Scene API。
+- 项目自定义组件当前面向支持 /MD、同一 MSVC STL 与稳定 ABI 的项目 DLL；若未来需要跨编译器 ABI，仍需另行设计稳定的项目组件二进制协议。

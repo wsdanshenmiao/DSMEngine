@@ -27,7 +27,6 @@ namespace DSM {
         void WorldMenuGUI();
         void ViewMenuGUI();
         void RenderMenuGUI();
-        void PluginMenuGUI();
         void ButtonToolBar();
 
         static float GetPaddingX() { return 14.0f; }

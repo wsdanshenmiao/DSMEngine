@@ -45,6 +45,7 @@ namespace DSM
         const ComponentRegistry& Components() const noexcept { return m_Components; }
         size_t GetEntityCount() const noexcept { return m_LogicalEntityCount; }
         size_t GetPendingDestroyCount() const noexcept { return m_PendingDestroyCount; }
+        std::vector<EntityId> GetRootEntities() const;
 
     private:
         void RecomputeSubtree(entt::entity entity);

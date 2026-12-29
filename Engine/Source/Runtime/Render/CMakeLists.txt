@@ -11,7 +11,7 @@ dsm_add_engine_module(
     ID DSMRender
     ROLE runtime
     SOURCES ${DSM_RENDER_SOURCES}
-    PUBLIC_DEPS DSMGraphics DSMRenderCore DSMAssets DSMScene
+    PUBLIC_DEPS DSMGraphics DSMRenderCore DSMAssets DSMFramework
     PRIVATE_DEPS DSMPlatform
     PRIVATE_INCLUDES
         "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/Streamline/include"

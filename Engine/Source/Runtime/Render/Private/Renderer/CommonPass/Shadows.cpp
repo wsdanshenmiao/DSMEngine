@@ -5,6 +5,7 @@
 #include "Model.h"
 #include "Collision/BoundingSphere.h"
 #include "InstrumentorTimer.h"
+#include <stack>
 #include "Shaders/Common/ResourceData.h"
 #include "InstrumentorTimer.h"
 
@@ -136,10 +137,10 @@ namespace DSM {
             sizeof(ShaderResource::OtherLightShadowData) * m_OtherLightShadowData.size());
     }
 
-    Math::Vector4 Shadows::ReserveDirectionalShadows(const SceneLightInstanceData& light)
+    Math::Vector4 Shadows::ReserveDirectionalShadows(const RenderLightInstance& light)
     {
         if(m_ReservedDirectionalLights.size() >= sm_MaxShadowedDirectionalLightCount ||
-            light.type != LightType::Directional)
+            light.type != LightKind::Directional)
         {
             return Math::Vector4{};
         }
@@ -149,12 +150,12 @@ namespace DSM {
         return Math::Vector4{1, index * sm_Setting.directionalSetting.cascadeCount, 0, 0};
     }
 
-    Math::Vector4 Shadows::ReserveOtherShadows(const SceneLightInstanceData& light)
+    Math::Vector4 Shadows::ReserveOtherShadows(const RenderLightInstance& light)
     {
         const auto lightType = light.type;
-        size_t shadowCount = lightType == LightType::Point ? 6 : 1;
+        size_t shadowCount = lightType == LightKind::Point ? 6 : 1;
         if(m_OtherLightShadowCount + shadowCount > sm_MaxShadowedOtherLightCount ||
-            (lightType != LightType::Point && lightType != LightType::Spot))
+            (lightType != LightKind::Point && lightType != LightKind::Spot))
         {
             return Math::Vector4{};
         }
@@ -162,12 +163,12 @@ namespace DSM {
         m_ReservedOtherLights.push_back(light);
         float index = m_OtherLightShadowCount;
         m_OtherLightShadowCount += shadowCount;
-        return Math::Vector4{1, index, lightType == LightType::Point ? 1.f : 0, 0};
+        return Math::Vector4{1, index, lightType == LightKind::Point ? 1.f : 0, 0};
     }
 
     void Shadows::RenderDirectionalShadow(
         ICommandList& commandList,
-        std::span<const SceneLightInstanceData> directionalLights,
+        std::span<const RenderLightInstance> directionalLights,
         const Camera &camera)
     {
         InstrumentationTimer timer("Render Directional Shadows");
@@ -211,7 +212,7 @@ namespace DSM {
     void Shadows::RenderDirectionalShadow(
         ICommandList& commandList,
         const Math::BoundingSphere &boundingSphere,
-        const SceneLightInstanceData& light,
+        const RenderLightInstance& light,
         size_t index, size_t split, size_t tileSize)
     {
         Camera lightCamera{};
@@ -231,7 +232,7 @@ namespace DSM {
         // 平行光包围盒无限大，所有 CastShadow 物体在每个 cascade 均可见
         // 预收集一次，避免每个 cascade 重复遍历 BVH
         auto& renderRes = RenderResource::GetInstance();
-        std::vector<GameObject> visibleObjects;
+        std::vector<EntityId> visibleObjects;
         for(const auto& obj : renderRes.GetNoBoundsObjects()){
             const auto* renderObject = renderRes.FindRenderObject(obj);
             if(renderObject != nullptr && renderObject->castShadow){
@@ -240,9 +241,9 @@ namespace DSM {
         }
         for(const auto& [obj, node] : renderRes.GetBVH().GetLeafNodes()){
             (void)obj;
-            const auto* renderObject = renderRes.FindRenderObject(node->object);
+            const auto* renderObject = renderRes.FindRenderObject(node->entity);
             if(renderObject != nullptr && renderObject->castShadow){
-                visibleObjects.push_back(node->object);
+                visibleObjects.push_back(node->entity);
             }
         }
 
@@ -301,14 +302,14 @@ namespace DSM {
 
     void Shadows::RenderOtherShadow(
         ICommandList& commandList,
-        std::span<const SceneLightInstanceData> otherLights)
+        std::span<const RenderLightInstance> otherLights)
     {
         InstrumentationTimer timer("Render Other Shadows");
 
         size_t shadowedLightCount = 0;
         for(size_t lightIndex = 0; lightIndex < otherLights.size(); ++lightIndex){
             const auto& light = otherLights[lightIndex];
-            const size_t currShadowCount = (light.type == LightType::Point) ? 6 : 1;
+            const size_t currShadowCount = (light.type == LightKind::Point) ? 6 : 1;
             if(shadowedLightCount >= sm_MaxShadowedOtherLightCount){
                 break;
             }
@@ -319,11 +320,11 @@ namespace DSM {
             auto lightTimerName = std::string("Render Shadow for Light ") + std::to_string(lightIndex);
             InstrumentationTimer lightTimer(lightTimerName.c_str());
             switch (light.type) {
-                case LightType::Point:
+                case LightKind::Point:
                     RenderPointLightShadow(commandList, light, shadowedLightCount);
                     shadowedLightCount += 6;
                     break;
-                case LightType::Spot:
+                case LightKind::Spot:
                     RenderSpotLightShadow(commandList, light, shadowedLightCount);
                     ++shadowedLightCount;
                     break;
@@ -335,7 +336,7 @@ namespace DSM {
 
     void Shadows::RenderPointLightShadow(
         ICommandList& commandList,
-        const SceneLightInstanceData& light,
+        const RenderLightInstance& light,
         size_t index)
     {
         Camera lightCamera{};
@@ -384,7 +385,7 @@ namespace DSM {
 
     void Shadows::RenderSpotLightShadow(
         ICommandList& commandList,
-        const SceneLightInstanceData& light,
+        const RenderLightInstance& light,
         size_t index)
     {
         Camera lightCamera{};
@@ -434,7 +435,7 @@ namespace DSM {
         auto& renderRes = RenderResource::GetInstance();
 
         // 收集可见物体
-        std::vector<GameObject> visibleObjects;
+        std::vector<EntityId> visibleObjects;
 
         for(const auto& obj : renderRes.GetNoBoundsObjects()){
             const auto* renderObject = renderRes.FindRenderObject(obj);
@@ -454,9 +455,9 @@ namespace DSM {
                 continue;
 
             if(node->left == nullptr && node->right == nullptr){
-                const auto* renderObject = renderRes.FindRenderObject(node->object);
+                const auto* renderObject = renderRes.FindRenderObject(node->entity);
                 if(renderObject != nullptr && renderObject->castShadow){
-                    visibleObjects.push_back(node->object);
+                    visibleObjects.push_back(node->entity);
                 }
             }
             else{
@@ -484,7 +485,7 @@ namespace DSM {
         const Math::Matrix4 &viewProj,
         Viewport viewport,
         bool isDirectionalLightShadow,
-        std::span<const GameObject> objects)
+        std::span<const EntityId> objects)
     {
         auto& renderRes = RenderResource::GetInstance();
         commandList.WriteBuffer(m_PassCB, &viewProj, sizeof(Math::Matrix4));
@@ -498,7 +499,7 @@ namespace DSM {
             sm_Setting.directionalSetting.filter : sm_Setting.otherSetting.filter;
 
         for(const auto& obj : objects){
-            if(!obj.GetHandle().IsValid())
+            if(!obj.IsValid())
                 continue;
             const auto* renderObject = renderRes.FindRenderObject(obj);
             if(renderObject == nullptr || !renderObject->castShadow)

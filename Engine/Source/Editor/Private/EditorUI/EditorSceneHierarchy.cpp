@@ -28,9 +28,9 @@ namespace DSM {
             ImGui::BeginDisabled();
         }
 
-        const Scene scene = Runtime::GetActiveScene();
-        for(uint32_t index = 0; index < scene.GetRootObjectCount(); ++index){
-            DrawEntityNode(scene.GetRootObject(index));
+        World world = Runtime::GetActiveWorld();
+        for(const GameObject root : world.GetRootGameObjects()){
+            DrawEntityNode(root);
         }
 
         if(ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::IsWindowHovered()){
@@ -54,7 +54,7 @@ namespace DSM {
                 });
 
                 if(Project::s_ModelFileExtensions.contains(extension)) {
-                    (void)Runtime::EditorImportModel(scene, path);
+                    (void)Runtime::EditorImportModel(world, path);
                 }
             }
 
@@ -64,13 +64,13 @@ namespace DSM {
         // 右键打开工具栏
         if (ImGui::BeginPopupContextWindow(0, ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
             if (ImGui::MenuItem("Create Empty GameObject"))
-                (void)scene.CreateObject("Empty GameObject");
+                (void)world.CreateGameObject("Empty GameObject");
 
             ImGui::EndPopup();
         }
 
-        for(const ObjectHandle object : m_ObjShouldDeleted){
-            (void)scene.DestroyObject(object);
+        for(const EntityId object : m_ObjShouldDeleted){
+            world.DestroyEntity(object);
         }
         m_ObjShouldDeleted.clear();
 
@@ -86,8 +86,8 @@ namespace DSM {
             switch(e.GetKeyCode()){
                 case KeyCode::Delete:{
                     if(m_SelectedObject.IsValid()){
-                        const Scene scene = Runtime::GetActiveScene();
-                        (void)scene.DestroyObject(m_SelectedObject.GetHandle());
+                        Runtime::GetActiveWorld().DestroyEntity(
+                            m_SelectedObject.GetEntityId());
                         m_SelectedObject = {};
                     }
                     break;
@@ -105,8 +105,8 @@ namespace DSM {
         if(!object.IsValid())
             return;
 
-        const Scene scene = Runtime::GetActiveScene();
-        const uint32_t childCount = object.GetChildCount();
+        World world = Runtime::GetActiveWorld();
+        const uint32_t childCount = static_cast<uint32_t>(object.GetChildCount());
         ImGuiTreeNodeFlags nodeFlags = ImGuiTreeNodeFlags_OpenOnDoubleClick |
             ImGuiTreeNodeFlags_SpanAvailWidth |
             ImGuiTreeNodeFlags_OpenOnArrow;
@@ -121,7 +121,7 @@ namespace DSM {
             nodeFlags |= ImGuiTreeNodeFlags_Selected;
         }
 
-        ImGui::PushID(static_cast<int>(object.GetHandle().value));
+        ImGui::PushID(static_cast<int>(object.GetEntityId().value));
 
         bool opened = ImGui::TreeNodeEx(
             "##HierarchyNode",
@@ -142,7 +142,7 @@ namespace DSM {
                 entityDelete = true;
             }
             if (ImGui::MenuItem("Create Empty GameObject")){
-				newChild = scene.CreateObject("Empty GameObject");
+				newChild = world.CreateGameObject("Empty GameObject");
             }
 
             ImGui::EndPopup();
@@ -158,7 +158,7 @@ namespace DSM {
         ImGui::PopID();
 
         if (entityDelete) {
-            m_ObjShouldDeleted.push_back(object.GetHandle());
+            m_ObjShouldDeleted.push_back(object.GetEntityId());
             if (isSelected) {
                 m_SelectedObject = {};
             }

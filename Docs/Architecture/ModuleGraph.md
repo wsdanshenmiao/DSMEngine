@@ -1,6 +1,6 @@
 # DSMEngine 模块图
 
-本文是插件化模块架构的模块边界、依赖方向和目标产物约定。具体执行状态以
+本文是模块化架构的模块边界、依赖方向和目标产物约定。具体执行状态以
 `Docs/ExecPlans/Completed/2026-12-23-ModulePublicBoundaryAndExtensionApiRefactor.md` 为准。
 
 ## 目标产物
@@ -10,10 +10,9 @@
 | `DSMEngineRuntime.dll` | SHARED | Runtime 唯一公共 Facade |
 | `DSMEngine.exe` | EXE | 唯一 Runtime 进程入口，通过参数选择项目 |
 | `DSMImGui.dll` | SHARED | 共享 ImGui context/allocator、输入桥和 D3D12 overlay |
-| `DSMEditor.dll` | SHARED | Editor 基础设施和插件宿主服务 |
+| `DSMEditor.dll` | SHARED | Editor 基础设施 |
 | `DSMEditorHost.exe` | EXE | 唯一 Editor 进程入口 |
 | `<Project>Module.dll` | SHARED | 项目 Runtime 逻辑，由 `DSMEngine.exe` 和 EditorHost 复用 |
-| `<Plugin>.dll` | SHARED | Engine 或项目的 Editor 工具插件，通过宿主服务表工作 |
 | `<Tool>.exe` | EXE | 项目可选工具，不进入 Runtime 运行闭包 |
 
 ## 内部静态模块
@@ -28,7 +27,7 @@
 | `DSMAssets` | Mesh、Material、Model、Texture 和私有 Assimp/stb 适配 | `DSMCore`、`DSMGraphics`、`DSMRenderCore` | M2 |
 | `DSMScene` | Scene、GameObject、Component 和渲染数据契约 | `DSMCore`、`DSMMath`、`DSMAssets` | M2 |
 | `DSMRender` | Renderer、具体管线、Pass 和 Upscaler | `DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene` | M2 |
-| `DSMRuntime` | 生命周期、服务集合、插件管理和模块编排 | `DSMPlatform`、`DSMRender`、`DSMProject` | M3 |
+| `DSMRuntime` | 生命周期、服务集合和模块编排 | `DSMPlatform`、`DSMRender`、`DSMProject` | M3 |
 | `DSMProject` | `.dsmproj`、场景序列化、项目路径和加载 | `DSMCore`、`DSMAssets`、`DSMScene` | M5 |
 
 内部静态模块只进入 `DSMEngineRuntime.dll`。任何非静态产品 target 不得直接链接内部静态库。
@@ -44,13 +43,9 @@ DSMEngineRuntime.dll
 DSMEngineRuntime.dll
   <- DSMEngineHost / DSMEngine.exe
        -- runtime manifest --> <Project>Module.dll
-
-DSMEditorHost.exe
-  -- Plugin SDK service tables --> project plugins / third-party plugins
 ```
 
 `DSMEngineRuntime.dll` 不得依赖 `DSMImGui.dll`、`DSMEditor.dll` 或任何第三方 UI 类型。
-插件不直接链接 `DSMEditor.dll` 或 `DSMImGui.dll`。
 ImGuizmo 与 ImGui core 一起编入 `DSMImGui.dll`，因为它们必须访问唯一的 `GImGui` context；
 该 DLL 只由 EditorHost 加载，不进入 Runtime Host 闭包。`DSMImGui.dll` 关闭
 `WINDOWS_EXPORT_ALL_SYMBOLS`，通过 `Engine/Source/Editor/ImGui/DSMImGui.def` 只导出 DSM C 入口和
@@ -60,27 +55,25 @@ Editor 当前实际导入的 ImGui/ImGuizmo 符号。
 
 - 目录名不使用 `DSM` 前缀，目标名继续使用 `DSM` 前缀。`Engine/Source/Runtime/` 下各模块目录分别持有自己的源码和 `CMakeLists.txt`：`Math`、`Core`、`Platform`、`Graphics`、`RenderCore`、`Assets`、`Scene`、`Render`、`Project`、`EngineRuntime` 和 `Launch`。`DSMEngineRuntime.dll` Facade target 由 `EngineRuntime/CMakeLists.txt` 创建，不再保留单独的 `Facade/` 目录。
 - CMake target 图是唯一事实来源。`Engine/BuildSystem/DSMEngineTargets.cmake` 提供公共辅助函数，各模块目录的 `CMakeLists.txt` 声明源码、依赖、include 和外部系统。
-- CMake 在配置期扫描内部 `Projects/*/*.dsmproj`，或读取 `DSM_PROJECT_FILE` 指定的仓库外项目描述，并直接扫描对应插件 manifest；staging 所需的模块图写入 `build/cmake/<preset>/generated/dsm_modules.json`，该生成文件不是源码真源。
-- `.dsmproj` 的 `runtime.plugins` 与 `editor.plugins` 分别匹配项目插件的 `hosts`；同一 manifest 可同时服务两个 Host，但只生成一个目标并部署到对应两个加载目录。
-- CMake 自动把项目 Runtime 模块、插件和 Tools 归入 `DSMProjectTargets`；构建预设不需要硬编码项目目标名。
-- `DSMTool validate-module-graph`（由 `python Engine/Tools/dsm.py verify-module-graph` 调用）校验项目/插件 schema、运行 manifest；传入生成的模块图时同时检查重复目标、非法静态依赖和循环依赖。
+- CMake 在配置期扫描内部 `Projects/*/*.dsmproj`，或读取 `DSM_PROJECT_FILE` 指定的仓库外项目描述；staging 所需的模块图写入 `build/cmake/<preset>/generated/dsm_modules.json`，该生成文件不是源码真源。
+- CMake 自动把项目 Runtime 模块和 Tools 归入 `DSMProjectTargets`；构建预设不需要硬编码项目目标名。
+- `DSMTool validate-module-graph`（由 `python Engine/Tools/dsm.py verify-module-graph` 调用）校验项目 schema 和运行 manifest；传入生成的模块图时同时检查重复目标、非法静态依赖和循环依赖。
 - `Engine/Binaries/<Config>/` 保存 Engine 最终产物；`build/` 保存构建中间物和验证记录。
-- 项目根目录可以是仓库内 `Projects/<Project>/`，也可以是仓库外任意目录；其 `Binaries/<Config>/` 保存项目模块、runtime manifest 和项目插件输出。
+- 项目根目录可以是仓库内 `Projects/<Project>/`，也可以是仓库外任意目录；其 `Binaries/<Config>/` 保存项目模块和 runtime manifest。
 - 项目只有一个 Runtime 模块时，源码根为 `Projects/<Project>/Source/`，只编译该目录顶层 `*.cpp`；多个 Runtime 模块使用 `Source/<Target>/` 子目录，避免多目标重复编译。
 - 项目的 `build.tools` 由 `.dsmproj` 中的逻辑目标声明生成。
-- Engine 的脚本和插件分别归属 `Engine/Tools/`、`Engine/Plugins/`；仓库不维护顶层 `Tools/` 或 `Tests/`。
+- Engine 的脚本归属 `Engine/Tools/`；仓库不维护顶层 `Tools/` 或 `Tests/`。
 
 ## 开发期运行闭包
 
 - CMake 构建目标后调用 `DSMTool stage-runtime`，从生成的模块图和 `externalDeployments` 计算共享 DLL/PDB、DXC 与 Streamline 运行文件。
 - Host 输出目录为 `Engine/Binaries/<Config>[-Capture]/`，其中包含 `DSMEngine.exe`、`DSMEditorHost.exe`、Engine DLL/PDB、运行库和 `dsm.<Target>.closure.json`。
-- 项目输出目录只包含项目模块 DLL/PDB、`*.runtime.json` 与可选插件加载目录，不复制 Host 或 Engine 运行库。
-- SDK 输出为 `Engine/Binaries/<Config>/Sdk/`（Include、Schema、Samples）和独立 `ImportLibs/`；插件输入不包含 Editor/ImGui 导入库。
-- 插件按 `hosts` 输出：Runtime 产物进入项目 `Plugins/<Name>/` 或 Engine `Plugins/<Name>/`，Editor 产物进入项目或 Engine `EditorPlugins/<Name>/`。
+- 项目输出目录只包含项目模块 DLL/PDB 和 `*.runtime.json`，不复制 Host 或 Engine 运行库。
+- SDK 输出为 `Engine/Binaries/<Config>/Sdk/`（Include、Schema）和独立 `ImportLibs/`；只提供项目模块所需的 Runtime 导入库。
 
 ## 公共头与 ABI
 
-- `Engine/Source/Contracts/DSM/` 保存项目模块、外部插件、Host 与 Schema 使用的稳定契约。
+- `Engine/Source/Contracts/DSM/` 保存项目模块、Host 与 Schema 使用的稳定契约。
 - 每个 Runtime/Editor 模块在自己的 `Public/` 中保存模块接口，`Private/` 保存实现和第三方适配；
   路径不重复模块名，项目 SDK 只暴露 `Math`、`Core`、`Scene`、`EngineRuntime` 的公开头。
 - 头文件直接放在模块 `Public/` 根下或具有真实领域含义的子目录中，例如 `Core/Public/VirtualFileSystem/`、
@@ -89,7 +82,7 @@ Editor 当前实际导入的 ImGui/ImGuizmo 符号。
   与 `Scene/Private/Object/`，这些目录不应为了“统一”而展平。
 - 内部静态模块不生成独立 DLL。`DSMEngineRuntime.dll` 只导出显式标注的项目 SDK、Host 和必要
   Editor 接口；`SceneImpl`、EnTT、RenderGraph、ShaderCache、Assimp、spdlog 等实现细节不得进入导出表。
-- `DSMImGui.dll` 通过 `.def` 白名单导入，`DSMEditor.dll`、项目模块和插件使用各自固定导出入口。
+- `DSMImGui.dll` 通过 `.def` 白名单导入，`DSMEditor.dll` 和项目模块使用各自固定导出入口。
 
 ## 场景实体与组件
 

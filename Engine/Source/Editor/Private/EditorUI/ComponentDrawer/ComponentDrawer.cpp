@@ -1,5 +1,6 @@
 #include "ComponentDrawer.h"
 #include "ComponentEditorRegistry.h"
+#include "World.h"
 
 namespace DSM {
     ComponentDrawerManager::ComponentDrawerManager()
@@ -51,6 +52,29 @@ namespace DSM {
         }
 
         ImGui::Separator();
+
+        World world{object.GetWorldHandle()};
+        const auto behaviours =
+            world.GetBehaviours(object.GetEntityId());
+        for(const BehaviourInfo& behaviour : behaviours)
+        {
+            bool enabled = behaviour.enabled;
+            ImGui::PushID(behaviour.stableTypeName.c_str());
+            if(ImGui::Checkbox("##BehaviourEnabled", &enabled))
+            {
+                (void)world.SetBehaviourEnabled(
+                    object.GetEntityId(),
+                    behaviour.stableTypeName,
+                    enabled);
+            }
+            ImGui::SameLine();
+            ImGui::TextUnformatted(behaviour.stableTypeName.c_str());
+            ImGui::PopID();
+        }
+        if(!behaviours.empty())
+        {
+            ImGui::Separator();
+        }
 
         // 绘制各个组件的 UI
         for(auto& drawer : m_Drawers){

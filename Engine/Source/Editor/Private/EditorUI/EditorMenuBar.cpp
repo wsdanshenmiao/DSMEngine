@@ -14,7 +14,6 @@
 #include "ProjectRuntime.h"
 #include "Renderer/GraphicsRenderer.h"
 #include "Macro.h"
-#include "DSMPluginManager.h"
 #include <imgui.h>
 #include <exception>
 
@@ -37,7 +36,6 @@ namespace DSM {
             WorldMenuGUI();
             ViewMenuGUI();
             RenderMenuGUI();
-            PluginMenuGUI();
             ButtonToolBar();
 
             ImGui::EndMainMenuBar();
@@ -52,33 +50,33 @@ namespace DSM {
             auto& project = Project::GetInstance();
 
             if(ImGui::MenuItem("New Scene")){
-                project.NewScene();
+                (void)Runtime::NewScene();
             }
             ImGui::Separator();
             if(ImGui::MenuItem("Open Scene")){
                 auto scenePath = Utility::FileDialogs::OpenFile({{"DSM Scene Files", "*" + std::string(Project::s_SceneFileExtension)}}, "Open Scene");
                 if (!scenePath.empty()) {
-                    project.LoadScene(scenePath[0]);
+                    (void)Runtime::LoadScene(scenePath[0].c_str());
                 }
             }
             ImGui::Separator();
 
 
             if(ImGui::MenuItem("New Project")){
-                project.NewProject();
+                project.NewProject(Runtime::GetActiveWorld());
             }
             ImGui::Separator();
             if(ImGui::MenuItem("Open Project")){
                 auto projPath = Utility::FileDialogs::OpenFile({{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}}, "Open Project");
                 if (!projPath.empty()) {
-                    project.LoadProject(projPath[0]);
+                    (void)Runtime::LoadProject(projPath[0].c_str());
                 }
             }
             ImGui::Separator();
             if(ImGui::MenuItem("Save Project")){
                 auto projPath = Utility::FileDialogs::SaveFile({{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}}, "Save Project");
                 if (!projPath.empty()) {
-                    project.SaveProject(projPath[0]);
+                    (void)Runtime::SaveProject(projPath[0].c_str());
                 }
             }
 
@@ -86,7 +84,7 @@ namespace DSM {
                 if(project.GetFilePath().empty()){
                     auto projPath = Utility::FileDialogs::SaveFile({{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}}, "Save Project");
                     if (!projPath.empty()) {
-                        project.SaveProject(projPath[0]);
+                        (void)Runtime::SaveProject(projPath[0].c_str());
                     }
                 }
                 m_EditorUI->GetEditor()->GetEngine()->Close();
@@ -98,34 +96,6 @@ namespace DSM {
 
     void EditorMenuBar::WorldMenuGUI()
     {
-        // if (ImGui::BeginMenu("Scene")){
-        //     if(ImGui::MenuItem("New Scene")){
-        //         ProjectManager::NewScene();
-        //     }
-        //     ImGui::Separator();
-
-        //     std::string fileExtension = g_SceneFileExtension;
-        //     if(ImGui::MenuItem("Load Scene")){
-        //         std::string filter = "DSM Scene Files (*" + fileExtension + ")\0*" + fileExtension + "\0";
-        //         Utility::FileDialogs::FilterOption filterOption{"DSM Scene Files", "*" + fileExtension};
-        //         auto filepath = Utility::FileDialogs::OpenFile({filterOption}, "Load Scene");
-        //         if(!filepath.empty()){
-        //             ProjectManager::LoadScene(filepath[0]);
-        //         }
-        //     }
-        //     ImGui::Separator();
-
-        //     if(ImGui::MenuItem("Save Scene")){
-        //         std::string filter = "DSM Scene Files (*" + fileExtension + ")\0*" + fileExtension + "\0";
-        //         Utility::FileDialogs::FilterOption filterOption{"DSM Scene Files", "*" + fileExtension};
-        //         auto filepath = Utility::FileDialogs::SaveFile({filterOption}, "Save Scene");
-        //         if(!filepath.empty()){
-        //             ProjectManager::SaveScene(filepath[0]);
-        //         }
-        //     }
-
-        //     ImGui::EndMenu();
-        // }
     }
 
     void EditorMenuBar::ViewMenuGUI()
@@ -187,27 +157,6 @@ namespace DSM {
            ImGui::EndMenu();
        }
    }
-
-    void EditorMenuBar::PluginMenuGUI()
-    {
-        DSMPluginManager* manager = m_EditorUI->GetEditor()->GetPluginManager();
-        if (manager == nullptr || manager->GetCommandCount() == 0) {
-            return;
-        }
-        if (!ImGui::BeginMenu("Plugins")) {
-            return;
-        }
-        const uint32_t commandCount = manager->GetCommandCount();
-        for (uint32_t index = 0; index < commandCount; ++index) {
-            DSMPluginCommandInfoV2 command{};
-            if (manager->GetCommand(index, command) &&
-                command.title != nullptr &&
-                ImGui::MenuItem(command.title)) {
-                manager->InvokeCommand(index);
-            }
-        }
-        ImGui::EndMenu();
-    }
 
     void EditorMenuBar::ButtonToolBar()
     {

@@ -276,7 +276,7 @@ namespace dsm::tools
                 "DXC");
         }
 
-        void test_runtime_manifest_and_plugin(const std::filesystem::path& work)
+        void test_runtime_manifest(const std::filesystem::path& work)
         {
             const auto projectRoot = work / "project";
             const auto outputDirectory =
@@ -356,76 +356,6 @@ namespace dsm::tools
                 [&]() { generate_runtime_manifest(outside); },
                 "必须位于 runtime manifest 所在目录");
 
-            const auto pluginRoot = work / "plugin";
-            const auto pluginModule = pluginRoot / "DSMPlugin.dll";
-            const auto pluginPdb = pluginRoot / "DSMPlugin.pdb";
-            ensure_directory(pluginRoot);
-            write_text_file(pluginModule, "plugin-binary");
-            write_text_file(pluginPdb, "plugin-pdb");
-            const auto sourceManifest =
-                pluginRoot / "Source.dsmplugin.json";
-            Json plugin;
-            plugin["schemaVersion"] = 1;
-            plugin["id"] = "sample.plugin";
-            plugin["displayName"] = "Sample Plugin";
-            plugin["version"] = "1.0.0";
-            plugin["buildTarget"] = "SamplePlugin";
-            plugin["module"] = "Old.dll";
-            plugin["entry"] = "DSM_GetPluginApi";
-            plugin["hosts"] = Json::array({"editor"});
-            plugin["loadPhase"] = "editor";
-            plugin["engineApi"] = 1;
-            plugin["editorApi"] = 1;
-            plugin["pluginAbi"] = 2;
-            plugin["requires"] = Json::array();
-            plugin["provides"] = Json::array();
-            plugin["capabilities"] = Json::array({"sample.panel"});
-            write_json_file(sourceManifest, plugin);
-            const auto firstOutput = work / "plugin-stage" / "one";
-            const auto secondOutput = work / "plugin-stage" / "two";
-            ensure_directory(firstOutput);
-            write_text_file(firstOutput / "SamplePlugin.lib", "lib");
-            write_text_file(firstOutput / "SamplePlugin.exp", "exp");
-            write_text_file(firstOutput / "SamplePlugin.ilk", "ilk");
-            write_text_file(firstOutput / "compile.SamplePlugin.pdb", "pdb");
-
-            StagePluginOptions stage;
-            stage.target = "SamplePlugin";
-            stage.modulePath = pluginModule;
-            stage.sourceManifest = sourceManifest;
-            stage.outputDirectories = {firstOutput, secondOutput};
-            stage_plugin(stage);
-            for (const auto& output : {firstOutput, secondOutput})
-            {
-                expect(
-                    std::filesystem::is_regular_file(output / "DSMPlugin.dll"),
-                    "插件 DLL 已复制");
-                expect(
-                    std::filesystem::is_regular_file(output / "DSMPlugin.pdb"),
-                    "插件 PDB 已复制");
-                const auto stagedManifest =
-                    read_json_file(output / "SamplePlugin.dsmplugin.json", "plugin");
-                expect(
-                    stagedManifest["module"] == "DSMPlugin.dll",
-                    "插件 module 字段");
-                expect(
-                    stagedManifest["engineBuildId"] == "development",
-                    "插件 buildId");
-                expect(
-                    stagedManifest["target"]["os"] == "windows" &&
-                        stagedManifest["target"]["architecture"] == "x64",
-                    "插件 target 字段");
-                expect(
-                    stagedManifest["sha256"] == sha256_bytes("plugin-binary"),
-                    "插件 SHA-256");
-            }
-            expect(
-                !std::filesystem::exists(firstOutput / "SamplePlugin.lib") &&
-                    !std::filesystem::exists(firstOutput / "SamplePlugin.exp") &&
-                    !std::filesystem::exists(firstOutput / "SamplePlugin.ilk") &&
-                    !std::filesystem::exists(
-                        firstOutput / "compile.SamplePlugin.pdb"),
-                "插件 staging 清理副产物");
         }
 
         void test_sdk_staging(const std::filesystem::path& work)
@@ -437,8 +367,7 @@ namespace dsm::tools
             const std::vector<std::string> publicHeaders{
                 "DSM/Engine/ModuleExport.h",
                 "DSM/Engine/DSMEngineRuntimeApi.h",
-                "DSM/ProjectModuleApi/DSMProjectModuleApi.h",
-                "DSM/PluginApi/DSMPluginApi.h"};
+                "DSM/ProjectModuleApi/DSMProjectModuleApi.h"};
             for (const auto& relative : publicHeaders)
             {
                 write_text_file(
@@ -449,7 +378,12 @@ namespace dsm::tools
             for (const auto& group : {
                      "Math",
                      "Core",
-                     "Scene",
+                     "Platform",
+                     "Graphics",
+                     "RenderCore",
+                     "Assets",
+                     "Project",
+                     "Render",
                      "EngineRuntime"})
             {
                 write_text_file(
@@ -458,6 +392,22 @@ namespace dsm::tools
                     "runtime:" + std::string{group});
             }
             write_text_file(
+                root / "Engine" / "Source" / "Runtime" / "Framework" /
+                    "Public" / "Common" / "Header.h",
+                "runtime:Framework/Common");
+            write_text_file(
+                root / "Engine" / "Source" / "Runtime" / "Framework" /
+                    "Public" / "Ecs" / "Header.h",
+                "runtime:Framework/Ecs");
+            write_text_file(
+                root / "Engine" / "Source" / "Runtime" / "Framework" /
+                    "Public" / "Gameplay" / "Header.h",
+                "runtime:Framework/Gameplay");
+            write_text_file(
+                root / "Engine" / "Source" / "ThirdParty" / "entt" /
+                    "single_include" / "entt" / "entt.hpp",
+                "thirdparty:entt");
+            write_text_file(
                 root / "Engine" / "Source" / "Contracts" / "DSM" / "Schema" /
                     "sample.schema.json",
                 "{}");
@@ -465,18 +415,8 @@ namespace dsm::tools
                 root / "Engine" / "Source" / "Contracts" / "DSM" / "Schema" /
                     "ignored.json",
                 "{}");
-            write_text_file(
-                root / "Engine" / "Plugins" / "SamplePlugin" /
-                    "SamplePlugin.cpp",
-                "source");
-            write_text_file(
-                root / "Engine" / "Plugins" / "SamplePlugin" /
-                    "SamplePlugin.dsmplugin.json",
-                "{}");
             for (const auto& library : {
-                     "DSMEngineRuntime.lib",
-                     "DSMEditor.lib",
-                     "DSMImGui.lib"})
+                     "DSMEngineRuntime.lib"})
             {
                 write_text_file(configRoot / library, library);
             }
@@ -492,17 +432,15 @@ namespace dsm::tools
             const auto manifest = read_json_file(sdkRoot / "sdk.json", "sdk");
             expect(manifest["schemaVersion"] == 1, "SDK schemaVersion");
             expect(manifest["configuration"] == "Debug", "SDK configuration");
-            expect(manifest["include"].size() == 11, "SDK include 数量");
-            expect(manifest["importLibs"].size() == 3, "SDK importLibs 数量");
+            expect(manifest["include"].size() == 17, "SDK include 数量");
+            expect(manifest["importLibs"].size() == 1, "SDK importLibs 数量");
             expect(
                 manifest["include"][0]["path"] ==
                     "Include/DSM/Engine/DSMEngineRuntimeApi.h",
                 "SDK 排序和路径前缀");
             for (const auto& relative : {
-                     "Include/DSM/PluginApi/DSMPluginApi.h",
                      "Include/Runtime/Core/Header.h",
-                     "Schema/sample.schema.json",
-                     "Samples/SamplePlugin/SamplePlugin.cpp"})
+                     "Schema/sample.schema.json"})
             {
                 bool found = false;
                 for (const auto& entry : manifest["include"])
@@ -521,7 +459,7 @@ namespace dsm::tools
                 "SDK 仅复制 schema.json");
             expect(
                 std::filesystem::is_regular_file(
-                    configRoot / "ImportLibs" / "DSMEditor.lib"),
+                    configRoot / "ImportLibs" / "DSMEngineRuntime.lib"),
                 "SDK ImportLibs");
         }
 
@@ -552,7 +490,6 @@ namespace dsm::tools
             const auto projectRoot = root / "Projects" / "Graph";
             ensure_directory(projectRoot / "Source");
             ensure_directory(projectRoot / "Content" / "Scenes");
-            ensure_directory(projectRoot / "Plugins" / "GraphPlugin");
             write_text_file(
                 projectRoot / "Source" / "GraphModule.cpp",
                 "int value = 1;");
@@ -569,34 +506,10 @@ namespace dsm::tools
                 "/Game/Scenes/Main.dsmscene";
             project["runtime"]["modules"] = Json::array({
                 Json{{"id", "graph.runtime"}, {"target", "GraphModule"}}});
-            project["editor"] = Json::object();
-            project["editor"]["plugins"] =
-                Json::array({Json{{"id", "graph.plugin"}}});
             project["build"] = Json::object();
             project["build"]["tools"] = Json::array();
             const auto projectFile = projectRoot / "Graph.dsmproj";
             write_json_file(projectFile, project);
-
-            Json plugin;
-            plugin["schemaVersion"] = 1;
-            plugin["id"] = "graph.plugin";
-            plugin["displayName"] = "Graph Plugin";
-            plugin["version"] = "1.0.0";
-            plugin["buildTarget"] = "GraphPlugin";
-            plugin["module"] = "GraphPlugin.dll";
-            plugin["entry"] = "DSM_GetPluginApi";
-            plugin["hosts"] = Json::array({"editor"});
-            plugin["loadPhase"] = "editor";
-            plugin["engineApi"] = 1;
-            plugin["editorApi"] = 1;
-            plugin["pluginAbi"] = 2;
-            plugin["requires"] = Json::array();
-            plugin["provides"] = Json::array();
-            plugin["capabilities"] = Json::array();
-            write_json_file(
-                projectRoot / "Plugins" / "GraphPlugin" /
-                    "GraphPlugin.dsmplugin.json",
-                plugin);
 
             const auto moduleFile =
                 projectRoot / "Binaries" / "Debug" / "GraphModule.dll";
@@ -629,7 +542,6 @@ namespace dsm::tools
             }
             expect(result.moduleCount == 2, "模块图模块数量");
             expect(result.projectCount == 1, "模块图项目数量");
-            expect(result.pluginCount == 1, "模块图插件数量");
         }
 
         struct TemporaryDirectory
@@ -661,7 +573,7 @@ namespace dsm::tools
 
         test_sha256(temporary.path);
         test_runtime_closure(temporary.path);
-        test_runtime_manifest_and_plugin(temporary.path);
+        test_runtime_manifest(temporary.path);
         test_sdk_staging(temporary.path);
         test_module_graph(temporary.path);
 

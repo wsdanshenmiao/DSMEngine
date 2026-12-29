@@ -55,6 +55,12 @@ namespace DSM
         return state != nullptr && state->IsEntityValid(entity);
     }
 
+    bool EcsView::IsActiveInHierarchy(EntityId entity) const noexcept
+    {
+        WorldState* state = ResolveState(m_Handle);
+        return state != nullptr && state->IsEntityActiveInHierarchy(entity);
+    }
+
     Entity EcsView::FindEntity(EntityId entity) const noexcept
     {
         return Contains(entity) ? Entity(m_Handle, entity) : Entity{};

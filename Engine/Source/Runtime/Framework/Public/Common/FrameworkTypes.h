@@ -19,6 +19,14 @@ namespace DSM
         constexpr bool operator==(const EntityId&) const noexcept = default;
     };
 
+    struct EntityIdHash
+    {
+        size_t operator()(EntityId entity) const noexcept
+        {
+            return static_cast<size_t>(entity.value);
+        }
+    };
+
     struct AssetId
     {
         uint64_t value{};

@@ -82,6 +82,20 @@ namespace DSM
 
         // 逻辑查询排除 pendingDestroy；与原生 Registry().valid() 的语义不同。
         bool Contains(EntityId entity) const noexcept;
+        // 返回自身开关与全部祖先共同决定的最终启用状态，并排除 pendingDestroy。
+        bool IsActiveInHierarchy(EntityId entity) const noexcept;
+        static EntityId FromEnttEntity(entt::entity entity) noexcept
+        {
+            return entity == entt::null
+                ? EntityId{}
+                : EntityId{static_cast<uint64_t>(entity) + 1};
+        }
+        static entt::entity ToEnttEntity(EntityId entity) noexcept
+        {
+            return entity.value == 0
+                ? entt::null
+                : static_cast<entt::entity>(entity.value - 1);
+        }
         Entity FindEntity(EntityId entity) const noexcept;
         size_t GetEntityCount() const noexcept;
         size_t GetPendingDestroyCount() const noexcept;

@@ -6,7 +6,7 @@ target_compile_options(DSMEditorHost PRIVATE /utf-8)
 target_include_directories(DSMEditorHost PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine/Source/Editor/Public"
     "${CMAKE_SOURCE_DIR}/Engine"
-    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Launch/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Launch"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Core/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Render/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/RenderCore/Public"

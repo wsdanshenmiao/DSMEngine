@@ -168,63 +168,6 @@ namespace DSM::HostSupport
             parsed.runtimeModuleIds.push_back(id);
         }
 
-        if (runtime.contains("plugins"))
-        {
-            const auto& plugins = runtime["plugins"];
-            if (!plugins.is_array())
-            {
-                error = "runtime.plugins 必须是数组";
-                return false;
-            }
-            std::unordered_set<std::string> pluginIds{};
-            for (const auto& plugin : plugins)
-            {
-                if (!plugin.is_object() || !plugin.contains("id") ||
-                    !plugin["id"].is_string() ||
-                    plugin.at("id").get<std::string>().empty())
-                {
-                    error = "runtime.plugins 条目缺少 id";
-                    return false;
-                }
-                const auto id = plugin.at("id").get<std::string>();
-                if (!pluginIds.emplace(id).second)
-                {
-                    error = "runtime.plugins 存在重复 ID: " + id;
-                    return false;
-                }
-                parsed.runtimePluginIds.push_back(id);
-            }
-        }
-
-        if (root.contains("editor") && root["editor"].is_object() &&
-            root["editor"].contains("plugins"))
-        {
-            const auto& plugins = root["editor"]["plugins"];
-            if (!plugins.is_array())
-            {
-                error = "editor.plugins 必须是数组";
-                return false;
-            }
-            std::unordered_set<std::string> pluginIds{};
-            for (const auto& plugin : plugins)
-            {
-                if (!plugin.is_object() || !plugin.contains("id") ||
-                    !plugin["id"].is_string() ||
-                    plugin.at("id").get<std::string>().empty())
-                {
-                    error = "editor.plugins 条目缺少 id";
-                    return false;
-                }
-                const auto id = plugin.at("id").get<std::string>();
-                if (!pluginIds.emplace(id).second)
-                {
-                    error = "editor.plugins 存在重复 ID: " + id;
-                    return false;
-                }
-                parsed.editorPluginIds.push_back(id);
-            }
-        }
-
         result = std::move(parsed);
         return true;
     }

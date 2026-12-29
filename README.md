@@ -15,13 +15,13 @@ DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项�
 
 ## 当前状态
 
-Runtime 由十个内部静态逻辑模块组成，只由 `DSMEngineRuntime.dll` 私有吸收。各模块通过自己的 `Public/` 暴露稳定接口、通过 `Private/` 保存实现和第三方细节；项目模块使用的白名单接口由 `DSMEngineProjectSdk` 汇总。`DSMImGui.dll` 单独承载共享 ImGui context/allocator，并使用显式导出清单；`DSMEditor.dll` 只暴露显式 Editor API。引擎提供唯一的 `DSMEngine.exe`（目标 `DSMEngineHost`）和 `DSMEditorHost.exe`；项目不提供 `main()`，只交付 `*Module.dll`、可选 Runtime/Editor 插件和 `.dsmproj`。
+Runtime 由十个内部静态逻辑模块组成，只由 `DSMEngineRuntime.dll` 私有吸收。各模块通过自己的 `Public/` 暴露稳定接口、通过 `Private/` 保存实现和第三方细节；项目模块使用的白名单接口由 `DSMEngineProjectSdk` 汇总。`DSMImGui.dll` 单独承载共享 ImGui context/allocator，并使用显式导出清单；`DSMEditor.dll` 只暴露显式 Editor API。引擎提供唯一的 `DSMEngine.exe`（目标 `DSMEngineHost`）和 `DSMEditorHost.exe`；项目不提供 `main()`，只交付 `*Module.dll` 和 `.dsmproj`。
 
 模块目录不机械重复模块名：公共头直接放在 `Public/` 或真实领域子目录中，私有实现保留有语义的边界，例如 `Graphics/Private/D3D12/`、`Scene/Private/Component/` 和 `Scene/Private/Object/`。
 
-每个 Engine 模块在自己的源码目录提供 `CMakeLists.txt`；CMake 直接读取这些文件、`.dsmproj` 和源码插件 manifest 生成目标，并在构建目录生成供 staging 使用的模块图。
+每个 Engine 模块在自己的源码目录提供 `CMakeLists.txt`；CMake 直接读取这些文件和 `.dsmproj` 生成目标，并在构建目录生成供 staging 使用的模块图。
 
-PBR 以及仓库外项目都以项目模块形式由同一个 `DSMEngine.exe` 按 `--project` 与 `--runtime-manifest` 启动；RuntimeHost 加载项目声明的 Runtime 插件，EditorHost 加载同一项目 Runtime 模块和项目声明的 Editor 插件。项目模块 ABI 为 `DSMProjectModuleApiV2`，外部插件 ABI 为纯 C ABI 2，通过 `queryService` 按需获取版本化服务。
+PBR 以及仓库外项目都以项目模块形式由同一个 `DSMEngine.exe` 按 `--project` 与 `--runtime-manifest` 启动；EditorHost 复用同一个项目 Runtime 模块。项目模块 ABI 为 `DSMProjectModuleApiV2`。
 
 ## 目录结构
 
@@ -30,9 +30,8 @@ DSMEngine/
 ├─ Engine/
 │  ├─ Binaries/              # 生成的 Host、DLL、PDB、SDK 与运行库闭包
 │  ├─ BuildSystem/           # CMake 公共构建规则与目标辅助函数
-│  ├─ Plugins/               # Engine 通用插件
 │  ├─ Source/
-│  │  ├─ Contracts/DSM/      # 项目模块/插件契约、C ABI、schema
+│  │  ├─ Contracts/DSM/      # 项目模块契约、C ABI、schema
 │  │  ├─ Runtime/
 │  │  │  └─ <Module>/Public|Private/
 │  │  ├─ Editor/
@@ -43,7 +42,6 @@ DSMEngine/
 ├─ Projects/
 │  ├─ PBR/
 │  │  ├─ Source/             # PBRModule.dll 源码根
-│  │  ├─ Plugins/PBRTools/
 │  │  └─ PBR.dsmproj
 ├─ Docs/
 ├─ CMakeLists.txt
@@ -61,7 +59,7 @@ DSMEngine/
 | `/GameShaders/` | `Projects/<Name>/Shaders/` | 可写 |
 | `/EngineShaders/` | `Engine/Shaders/` | 只读 |
 
-项目使用 `<Project>/<Project>.dsmproj` 描述公共身份、Runtime 模块、Runtime/Editor 插件和可选项目 Tools；二进制目标和 DLL 路径由构建系统生成到项目自己的 `Binaries/<Config>/`。仓库内默认项目为 `Projects/PBR/`，仓库外项目不需要复制或注册到 `Projects/`。
+项目使用 `<Project>/<Project>.dsmproj` 描述公共身份、Runtime 模块和可选项目 Tools；二进制目标和 DLL 路径由构建系统生成到项目自己的 `Binaries/<Config>/`。仓库内默认项目为 `Projects/PBR/`，仓库外项目不需要复制或注册到 `Projects/`。
 
 ## 大型外部资产
 
@@ -109,7 +107,7 @@ cmake --preset engine
 cmake --build --preset engine-debug
 ```
 
-构建 PBR 的 Host、项目模块和 Editor 工具插件：
+构建 PBR 的 Host 和项目模块：
 
 ```powershell
 cmake --preset pbr
@@ -127,7 +125,6 @@ cmake --build --preset pbr-capture-debug
 
 ```powershell
 cmake --build build/cmake/pbr --config Debug --target PBRModule
-cmake --build build/cmake/pbr --config Debug --target PBRTools
 cmake --build build/cmake/pbr --config Release --target DSMEngineHost
 ```
 
@@ -178,7 +175,7 @@ python Engine\Tools\dsm.py build Projects\PBR\PBR.dsmproj
 python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 ```
 
-`Engine/Tools/dsm.py` 提供 `configure`、`check`、`build`、`run`、`editor`、`validate`、`plugin`、`stage-sdk`、`install-dxc`、`verify` 等命令；从 `Engine/Tools/` 也可运行 `python -m dsm`。CMake 构建后置动作调用原生 C++ `DSMTool`，不依赖 PowerShell。
+`Engine/Tools/dsm.py` 提供 `configure`、`check`、`build`、`run`、`editor`、`validate`、`stage-sdk`、`install-dxc`、`verify` 等命令；从 `Engine/Tools/` 也可运行 `python -m dsm`。CMake 构建后置动作调用原生 C++ `DSMTool`，不依赖 PowerShell。
 
 ## 更多文档
 

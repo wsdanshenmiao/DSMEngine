@@ -26,7 +26,7 @@ from .common import (
     run_process,
 )
 from .install import install_dxc
-from .verify import run_verify, verify_sdk_sample
+from .verify import run_verify
 
 
 def _add_configuration_arguments(
@@ -353,33 +353,6 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_plugin(args: argparse.Namespace) -> int:
-    root = repository_root(args.root)
-    config_directory = configuration_directory(args.configuration, args.capture)
-    engine_binaries = root / "Engine" / "Binaries" / config_directory
-    editor_host = engine_binaries / "DSMEditorHost.exe"
-    if not editor_host.is_file():
-        raise DsmError(f"DSMEditorHost.exe 不存在: {editor_host}")
-    if args.plugin_root:
-        plugin_root = resolve_repo_path(args.plugin_root, root)
-    else:
-        plugin_root = engine_binaries / "EditorPlugins"
-    code = run_process(
-        [
-            editor_host,
-            "--headless",
-            "--plugin-root",
-            plugin_root,
-            "--validate-plugin",
-            args.plugin_id,
-        ],
-        cwd=root,
-    )
-    if code != 0:
-        raise CommandError(f"插件验证失败: {args.plugin_id}", code)
-    return 0
-
-
 def _cmd_install_dxc(args: argparse.Namespace) -> int:
     return install_dxc(
         root_value=args.root,
@@ -453,14 +426,6 @@ def _cmd_verify_module_graph(args: argparse.Namespace) -> int:
     if args.json:
         command.append("--json")
     return run_process(command, cwd=root)
-
-
-def _cmd_verify_sdk_sample(args: argparse.Namespace) -> int:
-    return verify_sdk_sample(
-        root_value=args.root,
-        configuration=args.configuration,
-        capture=args.capture,
-    )
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
@@ -546,14 +511,6 @@ def _add_project_commands(subparsers: argparse._SubParsersAction) -> None:
     validate.add_argument("--headless", action="store_true")
     validate.set_defaults(handler=_cmd_validate, accepts_unknown=True)
 
-    plugin = subparsers.add_parser("plugin", help="让 Editor Host 验证部署插件")
-    plugin.add_argument("--plugin-id", required=True)
-    plugin.add_argument("--plugin-root")
-    plugin.add_argument("--root", help="仓库根目录（默认自动定位）")
-    _add_configuration_arguments(plugin)
-    plugin.set_defaults(handler=_cmd_plugin)
-
-
 def _add_tool_commands(subparsers: argparse._SubParsersAction) -> None:
     dxc = subparsers.add_parser("install-dxc", help="下载、校验并安装固定版本 DXC")
     dxc.add_argument("--root", help="仓库根目录")
@@ -570,7 +527,7 @@ def _add_tool_commands(subparsers: argparse._SubParsersAction) -> None:
 
     module_graph = subparsers.add_parser(
         "verify-module-graph",
-        help="校验模块图、项目、插件和 runtime manifest",
+        help="校验模块图、项目和 runtime manifest",
     )
     module_graph.add_argument("--root")
     module_graph.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
@@ -584,14 +541,6 @@ def _add_tool_commands(subparsers: argparse._SubParsersAction) -> None:
     module_graph.add_argument("--json", action="store_true")
     module_graph.set_defaults(handler=_cmd_verify_module_graph)
 
-    sdk_sample = subparsers.add_parser(
-        "verify-sdk-sample",
-        help="独立构建并加载 staged SDK 样例插件",
-    )
-    sdk_sample.add_argument("--root")
-    _add_configuration_arguments(sdk_sample)
-    sdk_sample.set_defaults(handler=_cmd_verify_sdk_sample)
-
     verify = subparsers.add_parser("verify", help="执行白名单验证 gate 并保存日志")
     verify.add_argument(
         "--gate",
@@ -603,7 +552,6 @@ def _add_tool_commands(subparsers: argparse._SubParsersAction) -> None:
             "project-check",
             "project-build",
             "project-validate",
-            "sdk-sample",
             "cmake-build",
         ),
     )

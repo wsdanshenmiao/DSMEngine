@@ -5,6 +5,6 @@ dsm_add_engine_module(
     ID DSMAssets
     ROLE runtime
     SOURCES ${DSM_ASSETS_SOURCES}
-    PUBLIC_DEPS DSMCore DSMGraphics DSMRenderCore
+    PUBLIC_DEPS DSMCore DSMGraphics DSMRenderCore DSMFramework
     PRIVATE_LIBRARIES EngineAssimp
     EXTERNAL_SYSTEMS Assimp DDSTextureLoader stb_image)

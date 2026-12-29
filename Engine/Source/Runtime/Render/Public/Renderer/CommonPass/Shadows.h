@@ -99,32 +99,32 @@ namespace DSM {
             m_CachedOtherShadowMap = nullptr;
         }
 
-        Math::Vector4 ReserveDirectionalShadows(const SceneLightInstanceData& light);
-        Math::Vector4 ReserveOtherShadows(const SceneLightInstanceData& light);
+        Math::Vector4 ReserveDirectionalShadows(const RenderLightInstance& light);
+        Math::Vector4 ReserveOtherShadows(const RenderLightInstance& light);
 
     private:
         void RenderDirectionalShadow(
             ICommandList& commandList,
-            std::span<const SceneLightInstanceData> directionalLights,
+            std::span<const RenderLightInstance> directionalLights,
             const Camera& camera);
         void RenderDirectionalShadow(
             ICommandList& commandList,
             const Math::BoundingSphere& boundingSphere,
-            const SceneLightInstanceData& light,
+            const RenderLightInstance& light,
             size_t index,
             size_t split,
             size_t tileSize);
 
         void RenderOtherShadow(
             ICommandList& commandList,
-            std::span<const SceneLightInstanceData> otherLights);
+            std::span<const RenderLightInstance> otherLights);
         void RenderPointLightShadow(
             ICommandList& commandList,
-            const SceneLightInstanceData& light,
+            const RenderLightInstance& light,
             size_t index);
         void RenderSpotLightShadow(
             ICommandList& commandList,
-            const SceneLightInstanceData& light,
+            const RenderLightInstance& light,
             size_t index);
 
         void DrawModelShadow(
@@ -141,7 +141,7 @@ namespace DSM {
             const Math::Matrix4& viewProj,
             Viewport viewport,
             bool isDirectionalLightShadow,
-            std::span<const GameObject> objects);
+            std::span<const EntityId> objects);
 
         Viewport GetTileViewport(size_t index, size_t split, size_t tileSize) const;
 
@@ -187,8 +187,8 @@ namespace DSM {
 
         ShadowMatrixArray m_DirectionalShadowMatrices{};
         std::array<ShaderResource::OtherLightShadowData, sm_MaxShadowedOtherLightCount> m_OtherLightShadowData{};
-        std::vector<SceneLightInstanceData> m_ReservedDirectionalLights{};
-        std::vector<SceneLightInstanceData> m_ReservedOtherLights{};
+        std::vector<RenderLightInstance> m_ReservedDirectionalLights{};
+        std::vector<RenderLightInstance> m_ReservedOtherLights{};
         size_t m_OtherLightShadowCount{0};
 
         FramebufferHandle m_DirectionalShadowFB;

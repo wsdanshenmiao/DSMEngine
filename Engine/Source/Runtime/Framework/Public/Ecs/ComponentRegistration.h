@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <concepts>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -57,6 +58,15 @@ namespace DSM
             void* registry,
             uint32_t entity){};
         uint32_t (*removeAll)(void* registry){};
+        void* (*createDefault)(){};
+        void (*destroyDefault)(void* value){};
+        bool (*resetStorage)(void* registry){};
+    };
+
+    struct SerializableComponentType
+    {
+        ComponentTypeId id{};
+        std::string stableName{};
     };
 
     struct ComponentRegistrationDescriptor
@@ -79,6 +89,22 @@ namespace DSM
         WorldHandle world,
         ComponentTypeId type,
         std::string_view ownerModuleId);
+    DSM_RUNTIME_API std::vector<SerializableComponentType>
+    GetSerializableComponentTypes(WorldHandle world);
+    DSM_RUNTIME_API bool SaveComponentValue(
+        WorldHandle world,
+        EntityId entity,
+        ComponentTypeId type,
+        std::string& output);
+    DSM_RUNTIME_API bool ValidateComponentValue(
+        WorldHandle world,
+        ComponentTypeId type,
+        std::string_view input) noexcept;
+    DSM_RUNTIME_API bool LoadComponentValue(
+        WorldHandle world,
+        EntityId entity,
+        ComponentTypeId type,
+        std::string_view input);
 
     template <FrameworkComponent T>
     ComponentRegistrationDescriptor MakeComponentRegistrationDescriptor(
@@ -128,6 +154,26 @@ namespace DSM
                     registry.remove<Value>(entity);
                 }
                 return static_cast<uint32_t>(entities.size());
+            },
+            []() -> void*
+            {
+                if constexpr(std::default_initializable<Value>)
+                {
+                    return new Value{};
+                }
+                else
+                {
+                    return nullptr;
+                }
+            },
+            [](void* value)
+            {
+                delete static_cast<Value*>(value);
+            },
+            [](void* rawRegistry) -> bool
+            {
+                auto& registry = *static_cast<entt::registry*>(rawRegistry);
+                return registry.reset(entt::type_hash<Value>::value());
             }};
 
         constexpr std::string_view stableName =

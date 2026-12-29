@@ -180,15 +180,25 @@ function(dsm_add_runtime_facade target)
         FEATURES ${ARG_FEATURES})
 
     if(NOT TARGET DSMEngineProjectSdk)
+        set(project_public_includes
+            "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts")
+        foreach(module_target IN LISTS static_modules)
+            get_target_property(module_public_includes
+                ${module_target}
+                DSM_MODULE_PUBLIC_INCLUDES)
+            if(NOT module_public_includes STREQUAL
+                "module_public_includes-NOTFOUND")
+                list(APPEND project_public_includes ${module_public_includes})
+            endif()
+        endforeach()
+        list(REMOVE_DUPLICATES project_public_includes)
+
         add_library(DSMEngineProjectSdk INTERFACE)
         target_include_directories(DSMEngineProjectSdk INTERFACE
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Math/Public"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Core/Public"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Common"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Gameplay"
-            "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public")
-        target_link_libraries(DSMEngineProjectSdk INTERFACE ${target})
+            ${project_public_includes})
+        target_link_libraries(DSMEngineProjectSdk INTERFACE
+            ${target}
+            EngineEnTT)
     endif()
 
 endfunction()

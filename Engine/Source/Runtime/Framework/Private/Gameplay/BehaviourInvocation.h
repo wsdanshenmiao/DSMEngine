@@ -73,12 +73,22 @@ namespace DSM
             m_Next.push_back(std::move(invocation));
         }
 
-        void CommitNextPhase() noexcept
+        void CommitNextPhase()
         {
-            // 只对本阶段已登记的实例排序；PreparePhase 回调中新加的项留在 m_Next。
+            // 当前项跨阶段保留；上一阶段回调中新加的项追加进来后统一排序。
+            if(m_Next.empty())
+            {
+                return;
+            }
+            m_Current.reserve(m_Current.size() + m_Next.size());
+            m_Current.insert(
+                m_Current.end(),
+                std::make_move_iterator(m_Next.begin()),
+                std::make_move_iterator(m_Next.end()));
+            m_Next.clear();
             std::sort(
-                m_Next.begin(),
-                m_Next.end(),
+                m_Current.begin(),
+                m_Current.end(),
                 [](const BehaviourInvocation& lhs, const BehaviourInvocation& rhs)
                 {
                     if(lhs.updateOrder != rhs.updateOrder)
@@ -87,8 +97,17 @@ namespace DSM
                     }
                     return lhs.attachSequence < rhs.attachSequence;
                 });
-            m_Current = std::move(m_Next);
-            m_Next.clear();
+        }
+
+        template <typename Keep>
+        void Compact(Keep&& keep)
+        {
+            std::erase_if(
+                m_Current,
+                [&](const BehaviourInvocation& invocation)
+                {
+                    return !keep(invocation);
+                });
         }
 
         void Clear() noexcept

@@ -15,12 +15,7 @@
 #include <algorithm>
 
 namespace DSM {
-    // 基于瓦片的光照计算 pass（compute）。
-    //
-    // 光源收集 + 阴影槽位分配已拆到 LightCullPass，阴影图渲染拆到 ShadowsPass：
-    //   LightCullPass(G) -> ShadowsPass(G) -> LightingPass(C)
-    // 三者原本是同一个 LightingPass 的内部顺序，拆开是为了让 Shadows 成为独立 graph 节点，
-    // 从而由 graph 的队列分段自动插入跨队列等待。
+    // 基于瓦片的光照计算 pass（compute）
     class LightingPass
     {
     public:

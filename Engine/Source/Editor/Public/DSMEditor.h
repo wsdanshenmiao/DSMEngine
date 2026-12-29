@@ -14,7 +14,6 @@ namespace DSM {
     class GraphicsRenderer;
     class EditorUI;
     class Widget;
-    class DSMPluginManager;
 
     class DSMEDITOR_API DSMEditor
     {
@@ -29,8 +28,6 @@ namespace DSM {
         void ShutDownEditor();
 
         DSMEngine* GetEngine() const { return m_Engine; }
-        void SetPluginManager(DSMPluginManager* pluginManager) { m_PluginManager = pluginManager; }
-        DSMPluginManager* GetPluginManager() const { return m_PluginManager; }
 
         void SetShouldResizeRenderer(size_t width, size_t height) {
             m_ShouldResizeRenderer = true;
@@ -44,7 +41,6 @@ namespace DSM {
     private:
         std::unique_ptr<EditorUI> m_EditorUI;
         DSMEngine* m_Engine;
-        DSMPluginManager* m_PluginManager = nullptr;
         bool m_ShouldResizeRenderer = false;
         size_t m_ResizeWidth = 0;
         size_t m_ResizeHeight = 0;

@@ -31,10 +31,23 @@ namespace DSM
             std::string_view stableTypeName,
             std::string_view ownerModuleId);
         bool AddBehaviour(EcsView& world, EntityId entity, std::type_index runtimeType);
+        bool AddBehaviourByName(
+            EcsView& world,
+            EntityId entity,
+            std::string_view stableTypeName);
+        bool IsBehaviourRegistered(std::string_view stableTypeName) const noexcept;
         Behaviour* TryGetBehaviour(
             EcsView& world,
             EntityId entity,
             std::type_index runtimeType) noexcept;
+        std::vector<BehaviourInfo> GetBehaviours(
+            EcsView& world,
+            EntityId entity) const;
+        bool SetBehaviourEnabled(
+            EcsView& world,
+            EntityId entity,
+            std::string_view stableTypeName,
+            bool enabled);
         bool RemoveBehaviour(EcsView& world, EntityId entity, std::type_index runtimeType);
         bool SetBehaviourEnabled(EcsView& world, Behaviour* instance, bool enabled);
         bool QueryBehaviourActiveAndEnabled(EcsView& world, const Behaviour* instance) const noexcept;

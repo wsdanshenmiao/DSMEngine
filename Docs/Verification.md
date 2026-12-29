@@ -17,7 +17,7 @@
 - 构建图、目标或工程生成规则变化：先运行 `python Engine\Tools\dsm.py verify-module-graph --project-file Projects\PBR\PBR.dsmproj`，再运行 `cmake --preset engine`；Visual Studio generator 会在配置阶段直接生成工程文件。
 - CMake 构建入口或第三方接入变化：运行 `cmake --preset pbr` 与 `cmake --build --preset pbr-debug`；Capture 对应 `pbr-capture` 与 `pbr-capture-debug`。
 - 项目锚点或资源路径变化：运行 `python Engine\Tools\dsm.py check Projects\<名>\<名>.dsmproj`，并确认 runtime manifest 与项目描述一致。
-- 项目、插件或 Host 生命周期变化：运行 `python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj`，再按需运行 `python Engine\Tools\dsm.py verify-sdk-sample --configuration Debug`。
+- 项目或 Host 生命周期变化：运行 `python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj`。
 - release、性能、优化或配置敏感变更：运行 `cmake --preset engine` 与 `cmake --build --preset engine-release`；项目使用 `pbr`/`pbr-release` 或 `pbr-capture-debug`。
 - 多阶段、跨模块或需要多条验证路径的任务：在 `Docs/ExecPlans/Active/` 的 ExecPlan 中写明验证矩阵。
 
@@ -28,7 +28,6 @@ python Engine\Tools\dsm.py verify --gate cmake-build --preset engine --target DS
 python Engine\Tools\dsm.py verify --gate shader-includes --task shader-change
 python Engine\Tools\dsm.py verify --gate module-graph --project-file Projects\PBR\PBR.dsmproj --task graph-change
 python Engine\Tools\dsm.py verify --gate project-check --project-file Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py verify --gate sdk-sample --configuration Debug --task sdk-change
 ```
 
 包装器只向终端输出状态、退出码、日志路径和少量关键诊断；完整 stdout/stderr 与

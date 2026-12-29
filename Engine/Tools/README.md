@@ -3,7 +3,7 @@
 DSMEngine 工具链分为三层，PowerShell 不再承担实现或兼容包装：
 
 - CMake 负责构建图、目标依赖、编译链接、简单复制和调用 Host 工具。
-- C++ Host 工具 `DSMTool`（`Engine/Tools/DSMTools/`）负责模块图校验、Runtime closure、SDK、插件、runtime manifest 等强类型逻辑。
+- C++ Host 工具 `DSMTool`（`Engine/Tools/DSMTools/`）负责模块图校验、Runtime closure、SDK、runtime manifest 等强类型逻辑。
 - Python 3 标准库 CLI（`Engine/Tools/dsm.py`、`Engine/Tools/dsm/`）负责 configure/build/run/validate、DXC 安装、验证 gate、仓库检查和 CI 编排。
 
 `DSMTool` 只依赖 C++ 标准库与仓库 `nlohmann/json`，不链接 Runtime、Editor 或第三方图形库。CMake 后置动作通过 `$<TARGET_FILE:DSMTool>` 调用它，并把 `dsm_modules.json`、配置目录和输出路径直接传入。
@@ -20,7 +20,6 @@ python Engine\Tools\dsm.py build Projects\PBR\PBR.dsmproj
 python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj -- --validate-runtime
 python Engine\Tools\dsm.py editor Projects\PBR\PBR.dsmproj --headless -- --validate-project
-python Engine\Tools\dsm.py plugin --plugin-id pbr.editor-tools
 ```
 
 也可以在 `Engine/Tools/` 下使用模块入口：
@@ -31,8 +30,8 @@ python -m dsm --help
 
 `dsm` 命令：
 
-- 项目编排：`configure`、`check`、`build`、`run`、`editor`、`validate`、`plugin`。
-- Host 工具编排：`stage-sdk`、`verify-module-graph`、`verify-sdk-sample`。
+- 项目编排：`configure`、`check`、`build`、`run`、`editor`、`validate`。
+- Host 工具编排：`stage-sdk`、`verify-module-graph`。
 - 依赖与验证：`install-dxc`、`verify`、`check-shader-includes`、`check-repository`、`install-git-hooks`。
 
 `run`、`editor`、`validate` 和 `configure`/`build` 接受未知尾随参数并转发给目标程序或 CMake；参数较多时建议加 `--` 分隔。项目路径既可以是仓库内相对路径，也可以是仓库外绝对路径。
@@ -49,11 +48,10 @@ cmake --build build/cmake/pbr --config Debug --target DSMTool
 子命令职责：
 
 - `stage-runtime`：遍历 `dsm_modules.json` 的公开/私有依赖，复制共享 DLL/可选 PDB、DXC、Streamline，并生成兼容的 `dsm.<Target>.closure.json`。
-- `stage-sdk`：生成 `Sdk/` 与 `ImportLibs/`，包含公共头、Schema、SamplePlugin 和 `sdk.json` 哈希清单。
-- `stage-plugin`：复制插件 DLL/可选 PDB，生成部署 manifest 与 SHA-256，并清理导入库/ilk 等副产物。
+- `stage-sdk`：生成 `Sdk/` 与 `ImportLibs/`，包含项目模块公共头、Schema、Runtime 导入库和 `sdk.json` 哈希清单。
 - `generate-runtime-manifest`：按项目声明合并模块条目，保持 runtime manifest schema、projectId、相对路径和 ABI 字段。
-- `validate-module-graph`：校验模块图、项目/插件 schema 和 runtime manifest，支持 `--json`。
-- `self-test`：在不依赖外部测试框架的临时目录内覆盖依赖遍历、错误输入、可选 PDB、DXC/Streamline 开关、runtime/plugin/SDK 产物。
+- `validate-module-graph`：校验模块图、项目 schema 和 runtime manifest，支持 `--json`。
+- `self-test`：在不依赖外部测试框架的临时目录内覆盖依赖遍历、错误输入、可选 PDB、DXC/Streamline 开关、runtime/SDK 产物。
 
 `validate-module-graph` 与 `stage-runtime` 会拒绝重复模块、缺失依赖、循环依赖、非法文件名、绝对部署路径和越出根目录的相对路径。
 
@@ -78,7 +76,6 @@ python Engine\Tools\dsm.py verify --gate docs --task docs-change
 python Engine\Tools\dsm.py verify --gate cmake-build --preset pbr --target PBRModule --task pbr-change
 python Engine\Tools\dsm.py verify --gate project-build --project-file Projects\PBR\PBR.dsmproj
 python Engine\Tools\dsm.py verify --gate project-validate --project-file Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py verify --gate sdk-sample --configuration Debug --task sdk-change
 ```
 
 退出码为 `0` 通过、`1` 验证失败、`2` 前置条件阻塞；`status.raw.json` 记录命令、时间、实际进程退出码、产物和诊断摘要。

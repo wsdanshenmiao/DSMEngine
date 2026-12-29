@@ -5,91 +5,107 @@
 #include "ComponentDrawer.h"
 #include "Component/Light.h"
 
-namespace DSM {
+namespace DSM
+{
     struct LightDrawer : public IComponentDrawer
     {
         bool CanDraw(const GameObject& object) override
         {
-            return object.HasComponent<Light>();
+            return object.Has<LightData>();
         }
 
         const char* GetName() override { return "Light"; }
 
         void DrawUI(const GameObject& object) override
         {
-            if (!object.HasComponent<Light>()) {
+            LightData* light = object.TryGet<LightData>();
+            if(light == nullptr)
+            {
                 return;
             }
-
-            Light light = object.GetComponent<Light>();
             ImGui::PushItemWidth(-FLT_MIN);
 
-            int type = int(light.GetType());
-            const char* items[] = { "Directional", "Point", "Spot" };
-            DrawPropertyRow("Type", [&]() {
-                if (ImGui::Combo("##Value", &type, items, IM_ARRAYSIZE(items))) {
-                    light.SetType(LightType(type));
+            int type = static_cast<int>(light->kind);
+            const char* items[] = {"Directional", "Point", "Spot"};
+            DrawPropertyRow("Type", [&]()
+            {
+                if(ImGui::Combo("##Value", &type, items, IM_ARRAYSIZE(items)))
+                {
+                    light->kind = static_cast<LightKind>(type);
                 }
             });
 
-            Math::Vector4 color = light.GetColor();
-            float colorVal[4] = {
-                float(color.Get(0)),
-                float(color.Get(1)),
-                float(color.Get(2)),
-                float(color.Get(3))
-            };
-            DrawPropertyRow("Color", [&]() {
-                if (DrawColorEditorRight(colorVal)) {
-                    color.Set(0, colorVal[0]);
-                    color.Set(1, colorVal[1]);
-                    color.Set(2, colorVal[2]);
-                    color.Set(3, colorVal[3]);
-                    light.SetColor(color);
+            float colorValues[4] = {
+                float(light->color.Get(0)),
+                float(light->color.Get(1)),
+                float(light->color.Get(2)),
+                float(light->color.Get(3))};
+            DrawPropertyRow("Color", [&]()
+            {
+                if(DrawColorEditorRight(colorValues))
+                {
+                    light->color = Math::Vector4{
+                        colorValues[0],
+                        colorValues[1],
+                        colorValues[2],
+                        colorValues[3]};
                 }
             });
 
-            Math::Vector3 direction = light.GetDirection();
-            bool changed = DrawVec3Control("Direction", direction);
-            if(changed)
-                light.SetDirection(direction);
+            (void)DrawVec3Control("Direction", light->direction);
+            (void)DrawVec3Control("Position", light->position);
 
-            Math::Vector3 position = light.GetPosition();
-            changed = DrawVec3Control("Position", position);
-            if(changed)
-                light.SetPosition(position);
-
-            float range = light.GetRange();
-            float editedRange = DrawFloatControl("Range", range, 0.1f, 0.0f, std::numeric_limits<float>::max());
-            if (editedRange != range) {
-                light.SetRange(std::max(0.0f, editedRange));
+            float range = light->range;
+            float editedRange = DrawFloatControl(
+                "Range",
+                range,
+                0.1f,
+                0.0f,
+                std::numeric_limits<float>::max());
+            if(editedRange != range)
+            {
+                light->range = std::max(0.0f, editedRange);
             }
 
             float halfPi = std::numbers::pi_v<float> / 2.1f;
-            float innerAngle = light.GetInnerAngle();
-            float editedInnerAngle = DrawSliderFloatControl("Inner Angle", innerAngle, 0.0f, halfPi);
-            if (editedInnerAngle != innerAngle) {
-                light.SetInnerAngle(editedInnerAngle);
+            float innerAngle = light->innerAngle;
+            float editedInnerAngle = DrawSliderFloatControl(
+                "Inner Angle",
+                innerAngle,
+                0.0f,
+                halfPi);
+            if(editedInnerAngle != innerAngle)
+            {
+                light->innerAngle = editedInnerAngle;
             }
 
-            float outerAngle = light.GetOuterAngle();
-            float editedOuterAngle = DrawSliderFloatControl("Outer Angle", outerAngle, editedInnerAngle, halfPi);
-            if (editedOuterAngle != outerAngle) {
-                light.SetOuterAngle(std::max(editedInnerAngle, editedOuterAngle));
+            float outerAngle = light->outerAngle;
+            float editedOuterAngle = DrawSliderFloatControl(
+                "Outer Angle",
+                outerAngle,
+                editedInnerAngle,
+                halfPi);
+            if(editedOuterAngle != outerAngle)
+            {
+                light->outerAngle =
+                    std::max(editedInnerAngle, editedOuterAngle);
             }
             ImGui::PopItemWidth();
         }
 
         void AddComponent(const GameObject& object) override
         {
-            (void)object.AddComponent<Light>();
+            if(!object.Has<LightData>())
+            {
+                (void)object.AddComponent<LightData>();
+            }
         }
 
         void RemoveComponent(const GameObject& object) override
         {
-            (void)object.RemoveComponent<Light>();
+            object.RemoveComponent<LightData>();
         }
     };
 }
 
-#endif // __LIGHT_DRAWER_H__
+#endif

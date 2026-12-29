@@ -5,7 +5,7 @@
 #include "Material.h"
 #include "Mesh.h"
 #include "Renderer/GraphicsRenderer.h"
-#include "SceneRenderData.h"
+#include "Renderer/CommonPass/RenderWorldData.h"
 #include "Shader/ShaderCache.h"
 #include "Shaders/Common/ResourceData.h"
 #include "Collision/BVH.h"
@@ -40,9 +40,9 @@ namespace DSM {
     public:
         struct RenderObject
         {
-            GameObject object{};
-            std::shared_ptr<Mesh> mesh{};
-            std::vector<std::shared_ptr<Material>> subMeshMaterials{};
+            EntityId entity{};
+            Mesh* mesh{};
+            std::vector<Material*> subMeshMaterials{};
             bool castShadow = true;
             bool transparent = false;
         };
@@ -75,8 +75,8 @@ namespace DSM {
         inline const auto& GetLastFrameObjectIndex() const noexcept { return m_LastFrameObjectIndex; }
         inline const auto& GetObjectMaterialIndex() const noexcept { return m_ObjectMaterialIndex; }
         inline const auto& GetRenderObjects() const noexcept { return m_RenderObjects; }
-        inline const auto& GetSceneSnapshot() const noexcept { return m_SceneSnapshot; }
-        const RenderObject* FindRenderObject(GameObject object) const noexcept;
+        inline const auto& GetRenderWorldData() const noexcept { return m_RenderWorldData; }
+        const RenderObject* FindRenderObject(EntityId entity) const noexcept;
 
         inline Math::BVHTree& GetBVH() noexcept { return m_BVH; }
 
@@ -84,7 +84,9 @@ namespace DSM {
         {
             m_CommonSamplers[(size_t)slot] = sampler;
         }
-        void UpdateRenderResource(const Camera& camera);
+        void UpdateRenderResource(const Camera& camera, WorldHandle world);
+        uint64_t GetExtractionEpoch() const noexcept { return m_ExtractionEpoch; }
+        void InvalidateExtractionIdentity() noexcept { m_ActiveWorldValue = 0; }
 
 
     private:
@@ -95,25 +97,25 @@ namespace DSM {
 
         std::array<SamplerHandle, (size_t)SamplerSlot::Count> m_CommonSamplers;
 
-        // BVH 树，包含场景中所有 MeshRenderer 组件对应的公开对象句柄
+        // BVH 树，叶子键只保存 EntityId。
         Math::BVHTree m_BVH;
         // 没有包围盒的物体列表
-        std::vector<GameObject> m_NoBoundsObjects{};
+        std::vector<EntityId> m_NoBoundsObjects{};
         // 不透明的物体列表
-        std::vector<GameObject> m_OpaqueObjects{};
+        std::vector<EntityId> m_OpaqueObjects{};
         // 透明的物体列表
-        std::vector<GameObject> m_TransparentObjects{};
+        std::vector<EntityId> m_TransparentObjects{};
         // 当前帧在相机视锥内的物体列表
-        std::vector<GameObject> m_ObjInFrustum{};
+        std::vector<EntityId> m_ObjInFrustum{};
         // 物体的全局索引
-        std::unordered_map<GameObject, size_t> m_ObjectIndex{};
+        std::unordered_map<EntityId, size_t, EntityIdHash> m_ObjectIndex{};
         // 物体上一帧的全局索引
-        std::unordered_map<GameObject, size_t> m_LastFrameObjectIndex{};
+        std::unordered_map<EntityId, size_t, EntityIdHash> m_LastFrameObjectIndex{};
         // 物体对应的材质索引列表
-        std::unordered_map<GameObject, std::vector<size_t>> m_ObjectMaterialIndex{};
+        std::unordered_map<EntityId, std::vector<size_t>, EntityIdHash> m_ObjectMaterialIndex{};
         // 当前帧渲染对象快照，渲染 Pass 只读取这里的数据
         std::vector<RenderObject> m_RenderObjects{};
-        std::unordered_map<GameObject, size_t> m_RenderObjectIndex{};
+        std::unordered_map<EntityId, size_t, EntityIdHash> m_RenderObjectIndex{};
 
         BufferHandle m_MeshBuffer{};
         BufferHandle m_LastFrameMeshBuffer{};
@@ -129,11 +131,14 @@ namespace DSM {
         // 改为成员后 clear() 复用容量。
         std::vector<ShaderResource::MeshData> m_MeshData{};
         std::vector<ShaderResource::MaterialData> m_MaterialData{};
-        SceneRenderSnapshot m_SceneSnapshot{};
-        std::unordered_map<std::shared_ptr<Material>, size_t> m_MaterialMap{};
+        RenderWorldData m_RenderWorldData{};
+        std::unordered_map<Material*, size_t> m_MaterialMap{};
+        std::shared_ptr<Material> m_DefaultMaterial{};
         // BVH 差集用的存活集合与待删节点列表，避免每帧按值复制整张叶子表
-        std::unordered_set<GameObject> m_AliveObjects{};
+        std::unordered_set<EntityId, EntityIdHash> m_AliveObjects{};
         std::vector<std::shared_ptr<Math::BVHTree::BVHNode>> m_NodesToErase{};
+        uint64_t m_ActiveWorldValue{};
+        uint64_t m_ExtractionEpoch{};
     };
 
 

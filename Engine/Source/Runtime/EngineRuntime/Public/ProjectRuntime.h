@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DSM/Engine/ModuleExport.h"
-#include "Scene.h"
+#include "World.h"
 
 #include <cstdint>
 
@@ -35,6 +35,11 @@ namespace DSM
         DSM_RUNTIME_API bool UnregisterRenderPipeline(const char* pipelineId);
         DSM_RUNTIME_API bool SelectRenderPipeline(const char* pipelineId);
 
-        DSM_RUNTIME_API Scene GetActiveScene() noexcept;
+        DSM_RUNTIME_API World GetActiveWorld() noexcept;
+        DSM_RUNTIME_API bool NewScene();
+        DSM_RUNTIME_API bool SaveProject(const char* projectFile);
+        DSM_RUNTIME_API bool SaveScene(const char* sceneVirtualPath);
+        DSM_RUNTIME_API bool UnloadProjectModule(const char* ownerModuleId);
+        DSM_RUNTIME_API bool VerifySceneRoundTrip();
     }
 }

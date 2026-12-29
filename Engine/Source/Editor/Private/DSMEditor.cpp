@@ -6,6 +6,7 @@
 #include "Input/InputSystem.h"
 #include "EditorUI/EditorUI.h"
 #include "Project.h"
+#include "ProjectRuntime.h"
 
 #include <filesystem>
 #include <imgui.h>
@@ -94,7 +95,7 @@ namespace DSM{
     void DSMEditor::ShutDownEditor()
     {
         // 退出时先保存当前的项目
-        Project::GetInstance().SaveProject(Project::GetInstance().GetFilePath());
+        (void)Runtime::SaveProject(Project::GetInstance().GetFilePath().c_str());
         if (auto input = GetEngineGlobalContext().inputSystem) {
             input->ClearCameraInputOverride();
         }

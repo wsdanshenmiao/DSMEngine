@@ -52,6 +52,7 @@ namespace DSM
         bool IsEntityValid(EntityId entity) const noexcept;
         size_t GetEntityCount() const noexcept;
         size_t GetPendingDestroyCount() const noexcept;
+        std::vector<EntityId> GetRootEntities() const;
 
         bool SetEntityEnabled(EntityId entity, bool enabled);
         bool SetParent(EntityId child, EntityId parent);
@@ -67,7 +68,16 @@ namespace DSM
             std::string_view stableTypeName,
             std::string_view ownerModuleId);
         bool AddBehaviour(EntityId entity, std::type_index runtimeType);
+        bool AddBehaviourByName(
+            EntityId entity,
+            std::string_view stableTypeName);
+        bool IsBehaviourRegistered(std::string_view stableTypeName) const noexcept;
         Behaviour* TryGetBehaviour(EntityId entity, std::type_index runtimeType) noexcept;
+        std::vector<BehaviourInfo> GetBehaviours(EntityId entity) const;
+        bool SetBehaviourEnabled(
+            EntityId entity,
+            std::string_view stableTypeName,
+            bool enabled);
         bool RemoveBehaviour(EntityId entity, std::type_index runtimeType);
         bool SetBehaviourEnabled(Behaviour* instance, bool enabled);
         bool QueryBehaviourActiveAndEnabled(const Behaviour* instance) const noexcept;

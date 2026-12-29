@@ -101,7 +101,11 @@ namespace
         {
             std::printf("%s\n", summary);
         }
-        return result ? 0 : 1;
+        if (!result)
+        {
+            return 1;
+        }
+        return DSM::PbrValidation::ValidateDlssValidationComponent() ? 0 : 2;
     }
 
     const DSMProjectModuleApiV2 g_api{

@@ -25,9 +25,6 @@ namespace dsm::tools
                    "[--streamline ON|OFF] [--dxc-runtime-directory <dir>] [--root <dir>]\n"
                 << "  DSMTool stage-sdk --root <dir> [--configuration Debug|Release] "
                    "[--capture]\n"
-                << "  DSMTool stage-plugin --target <name> --module-path <dll> "
-                   "--source-manifest <json> --output-directory <dir> "
-                   "[--output-directory <dir> ...] [--build-id <id>]\n"
                 << "  DSMTool generate-runtime-manifest --project-file <file> "
                    "--module-path <dll> --output-path <json> [--module-id <id>] "
                    "[--build-id <id>]\n"
@@ -159,67 +156,6 @@ namespace dsm::tools
                 }
             }
             stage_sdk(options);
-            return 0;
-        }
-
-        int run_stage_plugin(const std::vector<std::string>& arguments)
-        {
-            StagePluginOptions options;
-            for (std::size_t index = 2; index < arguments.size(); ++index)
-            {
-                const auto& argument = arguments[index];
-                if (is_help(argument))
-                {
-                    print_usage(std::cout);
-                    return 0;
-                }
-                if (argument == "--target")
-                {
-                    options.target = take_value(arguments, index, argument);
-                }
-                else if (argument == "--module-path")
-                {
-                    options.modulePath = path_from_utf8(
-                        take_value(arguments, index, argument));
-                }
-                else if (argument == "--source-manifest")
-                {
-                    options.sourceManifest = path_from_utf8(
-                        take_value(arguments, index, argument));
-                }
-                else if (argument == "--output-directory")
-                {
-                    options.outputDirectories.push_back(path_from_utf8(
-                        take_value(arguments, index, argument)));
-                }
-                else if (argument == "--output-directories")
-                {
-                    const auto values = split_semicolon(
-                        take_value(arguments, index, argument));
-                    for (const auto& value : values)
-                    {
-                        options.outputDirectories.push_back(
-                            path_from_utf8(value));
-                    }
-                }
-                else if (argument == "--build-id")
-                {
-                    options.buildId = take_value(arguments, index, argument);
-                }
-                else
-                {
-                    throw UsageError("stage-plugin 未知参数: " + argument);
-                }
-            }
-            if (options.target.empty() || options.modulePath.empty() ||
-                options.sourceManifest.empty() ||
-                options.outputDirectories.empty())
-            {
-                throw UsageError(
-                    "stage-plugin 需要 --target、--module-path、"
-                    "--source-manifest 和 --output-directory");
-            }
-            stage_plugin(options);
             return 0;
         }
 
@@ -374,10 +310,6 @@ namespace dsm::tools
             if (command == "stage-sdk")
             {
                 return run_stage_sdk(arguments);
-            }
-            if (command == "stage-plugin")
-            {
-                return run_stage_plugin(arguments);
             }
             if (command == "generate-runtime-manifest")
             {

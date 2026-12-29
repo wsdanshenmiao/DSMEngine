@@ -9,6 +9,7 @@
 #include "EditorUI/EditorSceneHierarchy.h"
 #include "EditorUI/EditorContentBrowser.h"
 #include "EditorRuntimeApi.h"
+#include "ProjectRuntime.h"
 #include "Window.h"
 #include "ContentPaths.h"
 #include "Macro.h"
@@ -18,28 +19,12 @@
 #include "PlatformUtils.h"
 #include "TextureManager.h"
 #include "DSMImGui.h"
-#include "DSMPluginManager.h"
 
 #include <ImGuizmo.h>
 #include <filesystem>
 #include <string>
 
 namespace DSM {
-    namespace {
-        void PluginUiText(void*, const char* value)
-        {
-            if (value != nullptr) {
-                ImGui::TextUnformatted(value);
-            }
-        }
-
-        int32_t PluginUiButton(void*, const char* label)
-        {
-            return label != nullptr && ImGui::Button(label) ? 1 : 0;
-        }
-
-    }
-
     EditorUI::EditorUI(DSMEditor* editor)
         :m_Editor(editor),
         m_ProjectRootAtLayoutInit(Project::GetInstance().GetProjectRoot().lexically_normal()),
@@ -194,7 +179,7 @@ namespace DSM {
                 if(!projPath.empty()) {
                     std::filesystem::path projectFilePath = projPath[0];
                     applyProjectPathAndEnsureFolders(projectFilePath);
-                    project.SaveProject(projPath[0]);
+                    (void)Runtime::SaveProject(projPath[0].c_str());
                     ImGui::CloseCurrentPopup();
                 }
             }
@@ -204,7 +189,7 @@ namespace DSM {
                 auto projPath = Utility::FileDialogs::OpenFile(projectFilters, "Load Project");
                 if(!projPath.empty()) {
                     applyProjectPathAndEnsureFolders(std::filesystem::path(projPath[0]));
-                    if (project.LoadProject(projPath[0])) {
+                    if (Runtime::LoadProject(projPath[0].c_str())) {
                         ImGui::CloseCurrentPopup();
                     }
                 }
@@ -266,25 +251,8 @@ namespace DSM {
         for(auto& widget : m_Widgets){
             widget->OnGUI();
         }
-        Runtime::EditorDispatchSceneGui();
+        Runtime::EditorDispatchGui();
 
-        if (DSMPluginManager* manager = m_Editor->GetPluginManager(); manager != nullptr) {
-            DSMEditorUiContextV2 ui{};
-            ui.structSize = sizeof(ui);
-            ui.text = &PluginUiText;
-            ui.button = &PluginUiButton;
-            const uint32_t panelCount = manager->GetPanelCount();
-            for (uint32_t index = 0; index < panelCount; ++index) {
-                DSMPluginPanelInfoV2 panel{};
-                if (!manager->GetPanel(index, panel) || panel.title == nullptr) {
-                    continue;
-                }
-                if (ImGui::Begin(panel.title)) {
-                    manager->InvokePanel(index, &ui);
-                }
-                ImGui::End();
-            }
-        }
         m_MenuBar->OnGUI();
 
         // End the dockspace window

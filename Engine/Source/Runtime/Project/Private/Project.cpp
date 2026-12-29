@@ -1,12 +1,16 @@
 #include "Project.h"
+
 #include "ContentPaths.h"
 #include "Macro.h"
 #include "Serializer/Serializer.h"
 
+#include <chrono>
 #include <filesystem>
 
-namespace DSM {
-    namespace {
+namespace DSM
+{
+    namespace
+    {
         std::filesystem::path AbsolutePath(const std::filesystem::path& path)
         {
             std::error_code error;
@@ -21,10 +25,12 @@ namespace DSM {
 
         std::string ToVirtualPath(const std::filesystem::path& path)
         {
-            if (IsVirtualPath(path)) {
+            if(IsVirtualPath(path))
+            {
                 return path.generic_string();
             }
-            if (auto virtualPath = ContentPaths::ToVirtualPath(AbsolutePath(path)); virtualPath) {
+            if(auto virtualPath = ContentPaths::ToVirtualPath(AbsolutePath(path)))
+            {
                 return virtualPath->ToString();
             }
             return {};
@@ -43,20 +49,11 @@ namespace DSM {
         return instance;
     }
 
-    Scene Project::GetScene() const
-    {
-        return GetActiveScene();
-    }
-
-    void Project::ActivateScene(Scene scene)
-    {
-        DSM::SetActiveScene(scene);
-        m_SceneFilePath = scene.IsValid() ? std::string{scene.GetFilePath()} : std::string{};
-    }
-
     std::filesystem::path Project::GetProjectRoot() const
     {
-        return m_FilePath.empty() ? std::filesystem::path{} : AbsolutePath(m_FilePath).parent_path();
+        return m_FilePath.empty()
+            ? std::filesystem::path{}
+            : AbsolutePath(m_FilePath).parent_path();
     }
 
     std::filesystem::path Project::GetContentDirectory() const
@@ -74,31 +71,41 @@ namespace DSM {
         return GetProjectRoot() / s_SavedFolderName;
     }
 
-    std::filesystem::path Project::ResolveProjectPath(const std::filesystem::path& path) const
+    std::filesystem::path Project::ResolveProjectPath(
+        const std::filesystem::path& path) const
     {
-        if (path.empty()) {
+        if(path.empty())
+        {
             return {};
         }
-        if (IsVirtualPath(path)) {
-            auto resolved = ContentPaths::ResolveVirtualForRead(path.generic_string());
+        if(IsVirtualPath(path))
+        {
+            auto resolved =
+                ContentPaths::ResolveVirtualForRead(path.generic_string());
             return resolved ? *resolved : std::filesystem::path{};
         }
-        if (path.is_absolute()) {
+        if(path.is_absolute())
+        {
             return path.lexically_normal();
         }
         return (GetProjectRoot() / path).lexically_normal();
     }
 
-    std::filesystem::path Project::ResolveAssetPath(const std::filesystem::path& path) const
+    std::filesystem::path Project::ResolveAssetPath(
+        const std::filesystem::path& path) const
     {
-        if (path.empty()) {
+        if(path.empty())
+        {
             return {};
         }
-        if (IsVirtualPath(path)) {
-            auto resolved = ContentPaths::ResolveVirtualForRead(path.generic_string());
+        if(IsVirtualPath(path))
+        {
+            auto resolved =
+                ContentPaths::ResolveVirtualForRead(path.generic_string());
             return resolved ? *resolved : std::filesystem::path{};
         }
-        if (path.is_absolute()) {
+        if(path.is_absolute())
+        {
             return path.lexically_normal();
         }
         auto resolved = ContentPaths::ResolveVirtualForRead(
@@ -106,192 +113,233 @@ namespace DSM {
         return resolved ? *resolved : std::filesystem::path{};
     }
 
-    std::string Project::MakeProjectRelativePath(const std::filesystem::path& path) const
+    std::string Project::MakeProjectRelativePath(
+        const std::filesystem::path& path) const
     {
         return ToVirtualPath(path);
     }
 
-    void Project::NewProject()
+    void Project::NewProject(World world)
     {
-        auto& project = Project::GetInstance();
-        NewScene();
-        if (!project.m_FilePath.empty()) {
-            SaveProject(project.m_FilePath);
-        }
+        NewScene(world);
     }
 
-    bool Project::LoadProject(const std::string& filepath)
+    bool Project::LoadProject(
+        const std::string& filepath,
+        World world)
     {
-        if (filepath.empty()) {
+        if(filepath.empty())
+        {
             return false;
         }
 
         const auto projectPath = AbsolutePath(filepath);
-        if (projectPath.extension() != s_ProjectFileExtension) {
-            DSM_CORE_WARN("Could not load file {}, is not a project file", filepath);
+        if(projectPath.extension() != s_ProjectFileExtension)
+        {
+            DSM_CORE_WARN(
+                "Could not load file {}, is not a project file",
+                filepath);
             return false;
         }
 
-        Project loadedProject;
-        if (!Serializer::DeserializeFromFile(projectPath.string(), loadedProject)) {
+        Project loadedProject{};
+        if(!Serializer::DeserializeFromFile(
+               projectPath.string(),
+               loadedProject))
+        {
             return false;
         }
         loadedProject.m_FilePath = projectPath.string();
-        if (!loadedProject.m_SceneFilePath.empty() &&
-            !IsProjectVirtualPath(loadedProject.m_SceneFilePath)) {
-            DSM_CORE_WARN("项目启动场景必须使用 /Game/ 虚拟路径: {}", loadedProject.m_SceneFilePath);
+        if(!loadedProject.m_SceneFilePath.empty() &&
+            !IsProjectVirtualPath(loadedProject.m_SceneFilePath))
+        {
+            DSM_CORE_WARN(
+                "项目启动场景必须使用 /Game/ 虚拟路径: {}",
+                loadedProject.m_SceneFilePath);
             return false;
         }
 
-        const auto previousName = m_Name;
-        const auto previousProjectId = m_ProjectId;
-        const auto previousFilePath = m_FilePath;
-        const auto previousSceneFilePath = m_SceneFilePath;
-        const auto previousStartupTarget = m_StartupTarget;
-        const auto previousRuntimeModuleId = m_RuntimeModuleId;
-        const auto previousRuntimeModuleTarget = m_RuntimeModuleTarget;
-        const auto previousEditorPluginIds = m_EditorPluginIds;
-
+        const auto previousRoot = ContentPaths::GetProjectRoot();
         ContentPaths::SetProjectRoot(projectPath.parent_path());
-        Scene newScene = CreateScene();
-        const auto sceneVirtualPath = loadedProject.m_SceneFilePath;
-        const auto scenePath = ResolveProjectPath(sceneVirtualPath);
-        if (!sceneVirtualPath.empty()) {
-            if (scenePath.empty() ||
-                !Serializer::DeserializeFromFile(scenePath.string(), newScene)) {
-                DSM_CORE_WARN("Could not load scene file {}", sceneVirtualPath);
-                m_Name = previousName;
-                m_ProjectId = previousProjectId;
-                m_FilePath = previousFilePath;
-                m_SceneFilePath = previousSceneFilePath;
-                m_StartupTarget = previousStartupTarget;
-                m_RuntimeModuleId = previousRuntimeModuleId;
-                m_RuntimeModuleTarget = previousRuntimeModuleTarget;
-                m_EditorPluginIds = previousEditorPluginIds;
-                ContentPaths::SetProjectRoot(
-                    previousFilePath.empty() ? std::filesystem::path{} : AbsolutePath(previousFilePath).parent_path());
-                return false;
+
+        bool sceneLoaded = true;
+        if(!loadedProject.m_SceneFilePath.empty())
+        {
+            const auto scenePath =
+                loadedProject.ResolveProjectPath(loadedProject.m_SceneFilePath);
+            sceneLoaded = !scenePath.empty() &&
+                Serializer::DeserializeSceneFromFile(
+                    scenePath.string(),
+                    world);
+            if(!sceneLoaded)
+            {
+                DSM_CORE_WARN(
+                    "Could not load scene file {}",
+                    loadedProject.m_SceneFilePath);
             }
-            newScene.SetFilePath(sceneVirtualPath);
+        }
+        else
+        {
+            Serializer::ClearWorld(world);
         }
 
-        m_Name = loadedProject.m_Name;
-        m_ProjectId = loadedProject.m_ProjectId;
-        m_StartupTarget = loadedProject.m_StartupTarget;
-        m_RuntimeModuleId = loadedProject.m_RuntimeModuleId;
-        m_RuntimeModuleTarget = loadedProject.m_RuntimeModuleTarget;
-        m_EditorPluginIds = loadedProject.m_EditorPluginIds;
-        m_FilePath = projectPath.string();
-        m_SceneFilePath = sceneVirtualPath;
-        ContentPaths::SetProjectRoot(projectPath.parent_path());
-        ActivateScene(newScene);
+        if(!sceneLoaded)
+        {
+            ContentPaths::SetProjectRoot(previousRoot);
+            return false;
+        }
+
+        m_Name = std::move(loadedProject.m_Name);
+        m_ProjectId = std::move(loadedProject.m_ProjectId);
+        m_FilePath = std::move(loadedProject.m_FilePath);
+        m_SceneFilePath = std::move(loadedProject.m_SceneFilePath);
+        m_StartupTarget = std::move(loadedProject.m_StartupTarget);
+        m_RuntimeModuleId = std::move(loadedProject.m_RuntimeModuleId);
+        m_RuntimeModuleTarget =
+            std::move(loadedProject.m_RuntimeModuleTarget);
         return true;
     }
 
-    void Project::SaveProject(const std::string& filepath)
+    void Project::SaveProject(
+        const std::string& filepath,
+        World world)
     {
-        if (filepath.empty()) {
+        if(filepath.empty())
+        {
             return;
         }
-
         const auto projectPath = AbsolutePath(filepath);
-        if (projectPath.extension() != s_ProjectFileExtension) {
+        if(projectPath.extension() != s_ProjectFileExtension)
+        {
             return;
         }
 
-        auto& project = Project::GetInstance();
-        project.m_FilePath = projectPath.string();
+        m_FilePath = projectPath.string();
         ContentPaths::SetProjectRoot(projectPath.parent_path());
 
-        const Scene scene = GetScene();
-        if (scene.IsValid() && scene.IsDirty()) {
-            if (scene.GetFilePath().empty()) {
-                SaveScene("/Game/Scenes/Untitled.dsmscene");
-            }
-            else {
-                SaveScene(std::string{scene.GetFilePath()});
-            }
+        if(m_SceneFilePath.empty())
+        {
+            m_SceneFilePath = "/Game/Scenes/Untitled.dsmscene";
         }
-        if (scene.IsValid()) {
-            project.m_SceneFilePath = std::string{scene.GetFilePath()};
+        if(world.IsValid() && !m_SceneFilePath.empty())
+        {
+            (void)SaveScene(m_SceneFilePath, world);
         }
 
         std::filesystem::create_directories(projectPath.parent_path());
-        Serializer::SerializeToFile(projectPath.string(), project);
+        (void)Serializer::SerializeToFile(projectPath.string(), *this);
     }
 
-    void Project::NewScene()
+    void Project::NewScene(World world)
     {
-        const Scene scene = GetScene();
-        if (scene.IsValid() && scene.IsDirty() && !scene.GetFilePath().empty()) {
-            SaveScene(std::string{scene.GetFilePath()});
-        }
-
-        const Scene newScene = CreateScene();
-        ActivateScene(newScene);
-        if (newScene.IsValid()) {
-            newScene.SetFilePath({});
-        }
+        Serializer::ClearWorld(world);
         m_SceneFilePath.clear();
     }
 
-    void Project::LoadScene(const std::string& filepath)
+    bool Project::LoadScene(
+        const std::string& filepath,
+        World world)
     {
-        if (filepath.empty() || m_FilePath.empty()) {
-            return;
+        if(filepath.empty() || m_FilePath.empty())
+        {
+            return false;
         }
 
         const auto physicalPath = AbsolutePath(filepath);
         const auto sceneVirtualPath = IsVirtualPath(filepath)
-            ? filepath : ToVirtualPath(physicalPath);
-        if (!IsProjectVirtualPath(sceneVirtualPath) ||
-            std::filesystem::path(sceneVirtualPath).extension() != s_SceneFileExtension) {
-            DSM_CORE_WARN("Could not load file {}, is not a scene file", filepath);
-            return;
+            ? filepath
+            : ToVirtualPath(physicalPath);
+        if(!IsProjectVirtualPath(sceneVirtualPath) ||
+            std::filesystem::path(sceneVirtualPath).extension() !=
+                s_SceneFileExtension)
+        {
+            DSM_CORE_WARN(
+                "Could not load file {}, is not a scene file",
+                filepath);
+            return false;
         }
 
         const auto scenePath = ResolveProjectPath(sceneVirtualPath);
-        Scene newScene = CreateScene();
-        if (scenePath.empty() ||
-            !Serializer::DeserializeFromFile(scenePath.string(), newScene)) {
-            DSM_CORE_WARN("Could not load scene file {}", sceneVirtualPath);
-            return;
+        if(scenePath.empty() ||
+            !Serializer::DeserializeSceneFromFile(
+                scenePath.string(),
+                world))
+        {
+            DSM_CORE_WARN(
+                "Could not load scene file {}",
+                sceneVirtualPath);
+            return false;
         }
 
-        const Scene currentScene = GetScene();
-        if (currentScene.IsValid() && currentScene.IsDirty() &&
-            !currentScene.GetFilePath().empty()) {
-            SaveScene(std::string{currentScene.GetFilePath()});
-        }
-
-        newScene.SetFilePath(sceneVirtualPath);
-        ActivateScene(newScene);
         m_SceneFilePath = sceneVirtualPath;
+        return true;
     }
 
-    void Project::SaveScene(const std::string& filepath)
+    bool Project::SaveScene(
+        const std::string& filepath,
+        World world)
     {
-        if (filepath.empty()) {
-            return;
+        if(filepath.empty() || !world.IsValid())
+        {
+            return false;
         }
 
-        const Scene scene = GetScene();
-        const auto virtualPath = IsVirtualPath(filepath) ? filepath : ToVirtualPath(filepath);
-        if (!scene.IsValid() || !scene.IsDirty() || !IsProjectVirtualPath(virtualPath) ||
-            std::filesystem::path(virtualPath).extension() != s_SceneFileExtension) {
-            return;
+        const auto virtualPath = IsVirtualPath(filepath)
+            ? filepath
+            : ToVirtualPath(filepath);
+        if(!IsProjectVirtualPath(virtualPath) ||
+            std::filesystem::path(virtualPath).extension() !=
+                s_SceneFileExtension)
+        {
+            return false;
         }
 
         auto physicalPath = ContentPaths::ResolveVirtualForWrite(virtualPath);
-        if (!physicalPath) {
+        if(!physicalPath)
+        {
             DSM_CORE_WARN("场景保存路径不可写: {}", virtualPath);
-            return;
+            return false;
         }
         std::filesystem::create_directories(physicalPath->parent_path());
-        if (Serializer::SerializeToFile(physicalPath->string(), scene)) {
-            scene.SetFilePath(virtualPath);
-            scene.SetDirty(false);
-            m_SceneFilePath = virtualPath;
+        if(!Serializer::SerializeSceneToFile(
+               physicalPath->string(),
+               world,
+               virtualPath))
+        {
+            return false;
         }
+        m_SceneFilePath = virtualPath;
+        return true;
+    }
+
+    bool Project::RoundTripScene(
+        World world,
+        std::string_view virtualScenePath)
+    {
+        if(!world.IsValid())
+        {
+            return false;
+        }
+        std::error_code error{};
+        const auto tempDirectory = std::filesystem::temp_directory_path(error);
+        if(error)
+        {
+            return false;
+        }
+        const auto stamp = std::chrono::steady_clock::now()
+                               .time_since_epoch()
+                               .count();
+        const auto temporary = tempDirectory /
+            ("dsm-scene-roundtrip-" + std::to_string(stamp) + ".dsmscene");
+        const bool saved = Serializer::SerializeSceneToFile(
+            temporary.string(),
+            world,
+            virtualScenePath);
+        const bool loaded = saved &&
+            Serializer::DeserializeSceneFromFile(
+                temporary.string(),
+                world);
+        std::filesystem::remove(temporary, error);
+        return saved && loaded;
     }
 }

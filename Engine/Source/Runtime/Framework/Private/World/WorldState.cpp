@@ -91,6 +91,11 @@ namespace DSM
         return m_Ecs.GetPendingDestroyCount();
     }
 
+    std::vector<EntityId> WorldState::GetRootEntities() const
+    {
+        return m_Shutdown ? std::vector<EntityId>{} : m_Ecs.GetRootEntities();
+    }
+
     bool WorldState::SetEntityEnabled(EntityId entity, bool enabled)
     {
         if(m_Shutdown)
@@ -167,6 +172,23 @@ namespace DSM
         return m_Gameplay.AddBehaviour(view, entity, runtimeType);
     }
 
+    bool WorldState::AddBehaviourByName(
+        EntityId entity,
+        std::string_view stableTypeName)
+    {
+        if(m_Shutdown)
+        {
+            return false;
+        }
+        auto view = GetEcsView();
+        return m_Gameplay.AddBehaviourByName(view, entity, stableTypeName);
+    }
+
+    bool WorldState::IsBehaviourRegistered(std::string_view stableTypeName) const noexcept
+    {
+        return !m_Shutdown && m_Gameplay.IsBehaviourRegistered(stableTypeName);
+    }
+
     Behaviour* WorldState::TryGetBehaviour(
         EntityId entity,
         std::type_index runtimeType) noexcept
@@ -177,6 +199,38 @@ namespace DSM
         }
         auto view = GetEcsView();
         return m_Gameplay.TryGetBehaviour(view, entity, runtimeType);
+    }
+
+    std::vector<BehaviourInfo> WorldState::GetBehaviours(EntityId entity) const
+    {
+        if(m_Shutdown)
+        {
+            return {};
+        }
+        EcsView view{m_Handle};
+        return m_Gameplay.GetBehaviours(view, entity);
+    }
+
+    bool WorldState::SetBehaviourEnabled(
+        EntityId entity,
+        std::string_view stableTypeName,
+        bool enabled)
+    {
+        if(m_Shutdown)
+        {
+            return false;
+        }
+        auto view = GetEcsView();
+        const bool changed = m_Gameplay.SetBehaviourEnabled(
+            view,
+            entity,
+            stableTypeName,
+            enabled);
+        if(changed && !m_Running && !m_InCleanup)
+        {
+            ProcessPendingCleanup();
+        }
+        return changed;
     }
 
     bool WorldState::RemoveBehaviour(EntityId entity, std::type_index runtimeType)
@@ -311,8 +365,7 @@ namespace DSM
             }
             changed |= m_Gameplay.ProcessPendingRemovals(world);
             changed |= m_Gameplay.CompletePendingModuleUnloads(world);
-            changed |= m_Ecs.Components().CompletePendingOwnerUnloads(
-                m_Ecs.Registry());
+            changed |= m_Ecs.Components().CompletePendingOwnerUnloads(m_Ecs.Registry());
             m_Gameplay.SettlePendingEnableStates(world);
         }
         // 正常情况下用户回调最终会收敛；超限说明项目代码持续制造待清理项，调试期立即暴露。

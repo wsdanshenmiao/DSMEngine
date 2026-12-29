@@ -1,9 +1,9 @@
 #pragma once
-#ifndef __SCENEMANAGER_H__
-#define __SCENEMANAGER_H__
+#ifndef __DSM_PROJECT_H__
+#define __DSM_PROJECT_H__
 
 #include "DSM/Engine/ModuleExport.h"
-#include "Scene.h"
+#include "World.h"
 #include "Utils/Singleton.h"
 
 #include <array>
@@ -20,13 +20,24 @@ namespace DSM {
     public:
         DSM_PROJECT_API static Project& GetInstance();
 
-        DSM_PROJECT_API void NewProject();
-        DSM_PROJECT_API bool LoadProject(const std::string& filepath);
-        DSM_PROJECT_API void SaveProject(const std::string& filepath);
+        DSM_PROJECT_API void NewProject(World world);
+        DSM_PROJECT_API bool LoadProject(
+            const std::string& filepath,
+            World world);
+        DSM_PROJECT_API void SaveProject(
+            const std::string& filepath,
+            World world);
 
-        DSM_PROJECT_API void NewScene();
-        DSM_PROJECT_API void LoadScene(const std::string& filepath);
-        DSM_PROJECT_API void SaveScene(const std::string& filepath);
+        DSM_PROJECT_API void NewScene(World world);
+        DSM_PROJECT_API bool LoadScene(
+            const std::string& filepath,
+            World world);
+        DSM_PROJECT_API bool SaveScene(
+            const std::string& filepath,
+            World world);
+        DSM_PROJECT_API bool RoundTripScene(
+            World world,
+            std::string_view virtualScenePath);
 
         bool IsProjectOpen() const { return !m_FilePath.empty(); }
 
@@ -37,8 +48,6 @@ namespace DSM {
         const std::string& GetStartupTarget() const { return m_StartupTarget; }
         const std::string& GetRuntimeModuleId() const { return m_RuntimeModuleId; }
         const std::string& GetRuntimeModuleTarget() const { return m_RuntimeModuleTarget; }
-        const std::vector<std::string>& GetEditorPluginIds() const { return m_EditorPluginIds; }
-        Scene GetScene() const;
 
         DSM_PROJECT_API std::filesystem::path GetProjectRoot() const;
         DSM_PROJECT_API std::filesystem::path GetContentDirectory() const;
@@ -54,10 +63,6 @@ namespace DSM {
         void SetStartupTarget(const std::string& target) { m_StartupTarget = target; }
         void SetRuntimeModuleId(const std::string& moduleId) { m_RuntimeModuleId = moduleId; }
         void SetRuntimeModuleTarget(const std::string& moduleTarget) { m_RuntimeModuleTarget = moduleTarget; }
-        void SetEditorPluginIds(std::vector<std::string> pluginIds) { m_EditorPluginIds = std::move(pluginIds); }
-
-    private:
-        void ActivateScene(Scene scene);
 
     public:
         inline static constexpr const char* s_SceneFileExtension = ".dsmscene";
@@ -155,7 +160,6 @@ namespace DSM {
         std::string m_StartupTarget{"PBR"};
         std::string m_RuntimeModuleId{"pbr.runtime"};
         std::string m_RuntimeModuleTarget{"PBRModule"};
-        std::vector<std::string> m_EditorPluginIds{};
     };
 }
 

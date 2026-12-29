@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "DSM/Engine/ModuleExport.h"
 #include "ComponentAccess.h"
 
@@ -43,6 +44,13 @@ namespace DSM
         std::string_view ownerModuleId{};
         int updateOrder{};
         bool allowMultiplePerEntity{};
+    };
+
+    struct BehaviourInfo
+    {
+        std::string stableTypeName{};
+        bool enabled{true};
+        bool activeAndEnabled{false};
     };
 
     struct BehaviourTypeId
@@ -155,10 +163,25 @@ namespace DSM
             WorldHandle world,
             EntityId entity,
             std::type_index runtimeType);
+        DSM_RUNTIME_API bool AddBehaviourByName(
+            WorldHandle world,
+            EntityId entity,
+            std::string_view stableTypeName);
+        DSM_RUNTIME_API bool IsBehaviourRegistered(
+            WorldHandle world,
+            std::string_view stableTypeName) noexcept;
         DSM_RUNTIME_API Behaviour* TryGetBehaviour(
             WorldHandle world,
             EntityId entity,
             std::type_index runtimeType) noexcept;
+        DSM_RUNTIME_API std::vector<BehaviourInfo> GetBehaviours(
+            WorldHandle world,
+            EntityId entity);
+        DSM_RUNTIME_API bool SetBehaviourEnabled(
+            WorldHandle world,
+            EntityId entity,
+            std::string_view stableTypeName,
+            bool enabled);
         DSM_RUNTIME_API void RemoveBehaviour(
             WorldHandle world,
             EntityId entity,

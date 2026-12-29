@@ -11,7 +11,7 @@
 #include <algorithm>
 
 namespace DSM {
-    // 全屏速度阶段：读取上一帧/当前帧矩阵和 Depth SRV，不绑定 DSV。
+    // 运动矢量阶段：读取上一帧/当前帧矩阵和 Depth SRV，不绑定 DSV。
     class MotionVectorPass final : public IMotionVectorProvider
     {
     public:

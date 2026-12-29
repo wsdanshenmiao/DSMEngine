@@ -42,6 +42,7 @@ namespace DSM
 
         GameObject CreateGameObject(std::string_view name = {});
         GameObject FindGameObject(EntityId entity) noexcept;
+        std::vector<GameObject> GetRootGameObjects() const;
 
         template <typename T>
         BehaviourRegistrationResult RegisterBehaviour(
@@ -64,6 +65,31 @@ namespace DSM
         void AddBehaviour(EntityId entity)
         {
             Detail::AddBehaviour(m_Handle, entity, std::type_index(typeid(T)));
+        }
+
+        // 序列化与 Editor 不依赖项目编译期类型，只按稳定类型名操作。
+        bool AddBehaviour(EntityId entity, std::string_view stableTypeName)
+        {
+            return Detail::AddBehaviourByName(m_Handle, entity, stableTypeName);
+        }
+        bool IsBehaviourRegistered(std::string_view stableTypeName) const noexcept
+        {
+            return Detail::IsBehaviourRegistered(m_Handle, stableTypeName);
+        }
+        std::vector<BehaviourInfo> GetBehaviours(EntityId entity) const
+        {
+            return Detail::GetBehaviours(m_Handle, entity);
+        }
+        bool SetBehaviourEnabled(
+            EntityId entity,
+            std::string_view stableTypeName,
+            bool enabled)
+        {
+            return Detail::SetBehaviourEnabled(
+                m_Handle,
+                entity,
+                stableTypeName,
+                enabled);
         }
 
         template <typename T>

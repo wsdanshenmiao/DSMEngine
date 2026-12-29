@@ -2,7 +2,8 @@
 
 #include "DSMEngine.h"
 #include "Project.h"
-#include "Scene.h"
+#include "RuntimeWorlds.h"
+#include "Renderer/CommonPass/RenderResource.h"
 #include "Renderer/ForwardRenderer/ForwardRenderPipeline.h"
 #include "Renderer/DeferredRenderer/DeferredRenderPipeline.h"
 
@@ -112,7 +113,12 @@ namespace DSM::Runtime
         if (projectFile == nullptr || projectFile[0] == '\0') {
             return false;
         }
-        return Project::GetInstance().LoadProject(projectFile);
+        const World world = Detail::GetActiveRuntimeWorld();
+        if (!Project::GetInstance().LoadProject(projectFile, world)) {
+            return false;
+        }
+        RenderResource::GetInstance().InvalidateExtractionIdentity();
+        return true;
     }
 
     bool LoadScene(const char* sceneVirtualPath)
@@ -121,20 +127,23 @@ namespace DSM::Runtime
             return false;
         }
         auto& project = Project::GetInstance();
-        project.LoadScene(sceneVirtualPath);
-        const auto scene = project.GetScene();
-        return scene.IsValid() && scene.GetFilePath() == sceneVirtualPath;
+        const World world = Detail::GetActiveRuntimeWorld();
+        if (!project.LoadScene(sceneVirtualPath, world)) {
+            return false;
+        }
+        RenderResource::GetInstance().InvalidateExtractionIdentity();
+        return project.GetSceneFilePath() == sceneVirtualPath;
     }
 
     bool ValidateLoadedProject(char* summary, uint32_t capacity)
     {
         const auto& project = Project::GetInstance();
-        const auto scene = project.GetScene();
-        if (!project.IsProjectOpen() || !scene.IsValid()) {
+        const World world = Detail::GetActiveRuntimeWorld();
+        if (!project.IsProjectOpen() || !world.IsValid()) {
             return false;
         }
         const std::string text = "项目验证通过: projectId=" + project.GetProjectId() +
-            "，对象=" + std::to_string(scene.GetObjectCount()) +
+            "，对象=" + std::to_string(world.GetEntityCount()) +
             "，场景=" + project.GetSceneFilePath();
         if (summary != nullptr && capacity > 0) {
             std::snprintf(summary, capacity, "%s", text.c_str());
@@ -220,8 +229,49 @@ namespace DSM::Runtime
         return true;
     }
 
-    Scene GetActiveScene() noexcept
+    World GetActiveWorld() noexcept
     {
-        return DSM::GetActiveScene();
+        return Detail::GetActiveRuntimeWorld();
+    }
+
+    bool NewScene()
+    {
+        Project::GetInstance().NewScene(Detail::GetActiveRuntimeWorld());
+        RenderResource::GetInstance().InvalidateExtractionIdentity();
+        return true;
+    }
+
+    bool SaveProject(const char* projectFile)
+    {
+        if (projectFile == nullptr || projectFile[0] == '\0') {
+            return false;
+        }
+        auto& project = Project::GetInstance();
+        project.SaveProject(projectFile, Detail::GetActiveRuntimeWorld());
+        return project.IsProjectOpen();
+    }
+
+    bool SaveScene(const char* sceneVirtualPath)
+    {
+        if (sceneVirtualPath == nullptr || sceneVirtualPath[0] == '\0') {
+            return false;
+        }
+        return Project::GetInstance().SaveScene(
+            sceneVirtualPath,
+            Detail::GetActiveRuntimeWorld());
+    }
+
+    bool UnloadProjectModule(const char* ownerModuleId)
+    {
+        return ownerModuleId != nullptr &&
+            Detail::UnloadRuntimeModule(ownerModuleId);
+    }
+
+    bool VerifySceneRoundTrip()
+    {
+        auto& project = Project::GetInstance();
+        return project.RoundTripScene(
+            Detail::GetActiveRuntimeWorld(),
+            project.GetSceneFilePath());
     }
 }

@@ -3,13 +3,6 @@
         "tools": []
     },
     "displayName": "PBR",
-    "editor": {
-        "plugins": [
-            {
-                "id": "pbr.editor-tools"
-            }
-        ]
-    },
     "projectId": "pbr",
     "runtime": {
         "contentRoot": "Content",

@@ -1,5 +1,7 @@
 #pragma once
 
+// Host EXE 内部共享实现，不属于引擎公共 SDK。
+
 #include "DSM/ProjectModuleApi/DSMProjectModuleApi.h"
 
 #include <windows.h>
@@ -20,8 +22,6 @@ namespace DSM::HostSupport
         std::filesystem::path projectRoot;
         std::filesystem::path contentRoot;
         std::vector<std::string> runtimeModuleIds;
-        std::vector<std::string> runtimePluginIds;
-        std::vector<std::string> editorPluginIds;
     };
 
     struct RuntimeManifestModule

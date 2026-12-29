@@ -139,6 +139,20 @@ namespace DSM
         return m_Registry.valid(entity) && !IsPendingDestroy(id);
     }
 
+    std::vector<EntityId> EcsState::GetRootEntities() const
+    {
+        std::vector<EntityId> roots{};
+        roots.reserve(m_Roots.size());
+        for(const EntityId root : m_Roots)
+        {
+            if(IsEntityValid(root))
+            {
+                roots.push_back(root);
+            }
+        }
+        return roots;
+    }
+
     bool EcsState::SetEntityEnabled(EntityId id, bool enabled)
     {
         const auto entity = ToEntt(id);

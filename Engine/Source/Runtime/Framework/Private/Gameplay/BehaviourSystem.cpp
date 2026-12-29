@@ -195,6 +195,22 @@ namespace DSM
         return true;
     }
 
+    bool GameplayState::AddBehaviourByName(
+        EcsView& world,
+        EntityId entity,
+        std::string_view stableTypeName)
+    {
+        const auto* descriptor = m_Types.FindByName(stableTypeName);
+        return descriptor != nullptr &&
+            AddBehaviour(world, entity, descriptor->runtimeType);
+    }
+
+    bool GameplayState::IsBehaviourRegistered(
+        std::string_view stableTypeName) const noexcept
+    {
+        return m_Types.FindByName(stableTypeName) != nullptr;
+    }
+
     Behaviour* GameplayState::TryGetBehaviour(
         EcsView& world,
         EntityId entity,
@@ -223,6 +239,79 @@ namespace DSM
             }
         }
         return nullptr;
+    }
+
+    std::vector<BehaviourInfo> GameplayState::GetBehaviours(
+        EcsView& world,
+        EntityId entity) const
+    {
+        std::vector<BehaviourInfo> result{};
+        if(!world.Contains(entity))
+        {
+            return result;
+        }
+        const auto& registry = world.Registry();
+        const auto raw = ToEntt(entity);
+        const auto* set = registry.try_get<BehaviourSet>(raw);
+        if(set == nullptr)
+        {
+            return result;
+        }
+        const auto* lifecycle = registry.try_get<EntityLifecycleState>(raw);
+        const bool active = lifecycle != nullptr &&
+            lifecycle->activeInHierarchy &&
+            !lifecycle->pendingDestroy;
+        for(const auto& entry : set->entries)
+        {
+            if(entry.instance == nullptr ||
+                entry.pendingRemove ||
+                entry.failed)
+            {
+                continue;
+            }
+            result.push_back(BehaviourInfo{
+                entry.type.name,
+                entry.instance->IsEnabled(),
+                active &&
+                    entry.disableRequired &&
+                    entry.instance->IsEnabled()});
+        }
+        return result;
+    }
+
+    bool GameplayState::SetBehaviourEnabled(
+        EcsView& world,
+        EntityId entity,
+        std::string_view stableTypeName,
+        bool enabled)
+    {
+        if(!world.Contains(entity))
+        {
+            return false;
+        }
+        auto& registry = const_cast<entt::registry&>(world.Registry());
+        auto* set = registry.try_get<BehaviourSet>(ToEntt(entity));
+        if(set == nullptr)
+        {
+            return false;
+        }
+        bool changed = false;
+        for(auto& entry : set->entries)
+        {
+            if(entry.type.name != stableTypeName ||
+                entry.instance == nullptr ||
+                entry.pendingRemove ||
+                entry.failed)
+            {
+                continue;
+            }
+            if(entry.instance->IsEnabled() != enabled)
+            {
+                entry.instance->m_Enabled = enabled;
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     bool GameplayState::RemoveBehaviour(
@@ -641,6 +730,18 @@ namespace DSM
     {
         m_System.RunPhase(world, phase, deltaTime, m_Invocations);
         m_PhaseActive = false;
+        m_Invocations.Compact(
+            [&](const BehaviourInvocation& invocation)
+            {
+                const auto* entry = ResolveEntry(
+                    world,
+                    invocation.entity,
+                    invocation.instance,
+                    invocation.generation);
+                return entry != nullptr &&
+                    !entry->pendingRemove &&
+                    !entry->failed;
+            });
     }
 
     void GameplayState::PreparePhase(EcsView& world)
@@ -702,6 +803,18 @@ namespace DSM
     {
         SettlePendingEnableStates(world);
         ProcessPendingRemovals(world);
+        m_Invocations.Compact(
+            [&](const BehaviourInvocation& invocation)
+            {
+                const auto* entry = ResolveEntry(
+                    world,
+                    invocation.entity,
+                    invocation.instance,
+                    invocation.generation);
+                return entry != nullptr &&
+                    !entry->pendingRemove &&
+                    !entry->failed;
+            });
     }
 
     void GameplayState::OnEntityDestroying(EcsView& world, EntityId entity)
@@ -937,6 +1050,52 @@ namespace DSM
         if(m_Owner != nullptr)
         {
             m_Owner->FinalizePendingTransitions(world);
+        }
+    }
+
+    namespace Detail
+    {
+        bool AddBehaviourByName(
+            WorldHandle world,
+            EntityId entity,
+            std::string_view stableTypeName)
+        {
+            WorldState* state = GetWorldTable().Resolve(world);
+            return state != nullptr &&
+                state->AddBehaviourByName(entity, stableTypeName);
+        }
+
+        bool IsBehaviourRegistered(
+            WorldHandle world,
+            std::string_view stableTypeName) noexcept
+        {
+            WorldState* state = GetWorldTable().Resolve(world);
+            return state != nullptr &&
+                state->IsBehaviourRegistered(stableTypeName);
+        }
+
+        std::vector<BehaviourInfo> GetBehaviours(
+            WorldHandle world,
+            EntityId entity)
+        {
+            WorldState* state = GetWorldTable().Resolve(world);
+            return state != nullptr
+                ? state->GetBehaviours(entity)
+                : std::vector<BehaviourInfo>{};
+        }
+
+        bool SetBehaviourEnabled(
+            WorldHandle world,
+            EntityId entity,
+            std::string_view stableTypeName,
+            bool enabled)
+        {
+            WorldState* state = GetWorldTable().Resolve(world);
+            return state != nullptr &&
+                state->SetBehaviourEnabled(
+                    entity,
+                    stableTypeName,
+                    enabled);
         }
     }
 }

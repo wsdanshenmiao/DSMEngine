@@ -104,6 +104,23 @@ namespace DSM
             : GameObject{};
     }
 
+    std::vector<GameObject> World::GetRootGameObjects() const
+    {
+        const WorldState* state = GetWorldTable().Resolve(m_Handle);
+        if(state == nullptr)
+        {
+            return {};
+        }
+        std::vector<GameObject> result{};
+        const auto roots = state->GetRootEntities();
+        result.reserve(roots.size());
+        for(const EntityId entity : roots)
+        {
+            result.emplace_back(m_Handle, entity);
+        }
+        return result;
+    }
+
     BehaviourRegistrationResult World::UnregisterBehaviour(
         std::string_view stableTypeName,
         std::string_view ownerModuleId)

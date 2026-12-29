@@ -53,6 +53,7 @@ namespace DSM
     }
 
     ComponentRegistrationResult ComponentRegistry::Unregister(
+        entt::registry& registry,
         ComponentTypeId type,
         std::string_view ownerModuleId)
     {
@@ -72,6 +73,10 @@ namespace DSM
         if(m_UnloadingOwners.contains(it->second.ownerModuleId))
         {
             return ComponentRegistrationResult::ModuleUnloading;
+        }
+        if(it->second.operations.resetStorage != nullptr)
+        {
+            (void)it->second.operations.resetStorage(&registry);
         }
         m_Types.erase(it);
         return ComponentRegistrationResult::Ok;
@@ -110,6 +115,13 @@ namespace DSM
             }
         }
         return nullptr;
+    }
+
+    ComponentDescriptor* ComponentRegistry::FindMutableByType(
+        ComponentTypeId type) noexcept
+    {
+        const auto found = m_Types.find(type.value);
+        return found != m_Types.end() ? &found->second : nullptr;
     }
 
     bool ComponentRegistry::Has(
@@ -153,8 +165,7 @@ namespace DSM
             return nullptr;
         }
         const uint32_t rawEntity = static_cast<uint32_t>(ToEntt(entity));
-        const bool existed =
-            descriptor->operations.tryGet(&registry, rawEntity) != nullptr;
+        const bool existed = descriptor->operations.tryGet(&registry, rawEntity) != nullptr;
         void* result = descriptor->operations.emplace(
             &registry,
             rawEntity,
@@ -185,6 +196,158 @@ namespace DSM
             DecrementLive(*descriptor);
         }
         return removed;
+    }
+
+    std::vector<SerializableComponentType>
+    ComponentRegistry::GetSerializableTypes() const
+    {
+        std::vector<SerializableComponentType> result{};
+        for(const auto& [hash, descriptor] : m_Types)
+        {
+            (void)hash;
+            if(descriptor.save && descriptor.load)
+            {
+                result.push_back({descriptor.id, descriptor.stableName});
+            }
+        }
+        std::sort(
+            result.begin(),
+            result.end(),
+            [](const SerializableComponentType& lhs,
+                const SerializableComponentType& rhs)
+            {
+                return lhs.stableName < rhs.stableName;
+            });
+        return result;
+    }
+
+    bool ComponentRegistry::Save(
+        const entt::registry& registry,
+        EntityId entity,
+        ComponentTypeId type,
+        std::string& output) const
+    {
+        const auto found = m_Types.find(type.value);
+        if(found == m_Types.end() ||
+            !found->second.save ||
+            found->second.operations.tryGet == nullptr)
+        {
+            return false;
+        }
+        try
+        {
+            void* component = found->second.operations.tryGet(
+                &const_cast<entt::registry&>(registry),
+                static_cast<uint32_t>(ToEntt(entity)));
+            if(component == nullptr)
+            {
+                return false;
+            }
+            output.clear();
+            found->second.save(component, output);
+            return true;
+        }
+        catch(...)
+        {
+            return false;
+        }
+    }
+
+    bool ComponentRegistry::Validate(
+        ComponentTypeId type,
+        std::string_view input) const noexcept
+    {
+        const auto found = m_Types.find(type.value);
+        if(found == m_Types.end() ||
+            !found->second.load ||
+            found->second.operations.createDefault == nullptr ||
+            found->second.operations.destroyDefault == nullptr)
+        {
+            return false;
+        }
+        void* value = nullptr;
+        try
+        {
+            value = found->second.operations.createDefault();
+            if(value == nullptr)
+            {
+                return false;
+            }
+            found->second.load(value, input);
+            found->second.operations.destroyDefault(value);
+            return true;
+        }
+        catch(...)
+        {
+            if(value != nullptr)
+            {
+                found->second.operations.destroyDefault(value);
+            }
+            return false;
+        }
+    }
+
+    bool ComponentRegistry::Load(
+        entt::registry& registry,
+        EntityId entity,
+        ComponentTypeId type,
+        std::string_view input)
+    {
+        ComponentDescriptor* descriptor = FindMutableByType(type);
+        if(descriptor == nullptr ||
+            !descriptor->load ||
+            descriptor->operations.emplace == nullptr ||
+            descriptor->operations.tryGet == nullptr ||
+            descriptor->operations.destroyDefault == nullptr ||
+            m_UnloadingOwners.contains(descriptor->ownerModuleId))
+        {
+            return false;
+        }
+        const uint32_t raw = static_cast<uint32_t>(ToEntt(entity));
+        try
+        {
+            if(void* existing = descriptor->operations.tryGet(
+                   &registry,
+                   raw))
+            {
+                descriptor->load(existing, input);
+                return true;
+            }
+            if(descriptor->operations.createDefault == nullptr)
+            {
+                return false;
+            }
+            void* value = descriptor->operations.createDefault();
+            if(value == nullptr)
+            {
+                return false;
+            }
+            try
+            {
+                descriptor->load(value, input);
+                void* stored = descriptor->operations.emplace(
+                    &registry,
+                    raw,
+                    value,
+                    false);
+                descriptor->operations.destroyDefault(value);
+                if(stored == nullptr)
+                {
+                    return false;
+                }
+                ++descriptor->liveCount;
+                return true;
+            }
+            catch(...)
+            {
+                descriptor->operations.destroyDefault(value);
+                throw;
+            }
+        }
+        catch(...)
+        {
+            return false;
+        }
     }
 
     void ComponentRegistry::OnEntityDestroying(entt::registry& registry, EntityId entity)
@@ -220,10 +383,13 @@ namespace DSM
                     ++typeIt;
                     continue;
                 }
-                const uint32_t removed =
-                    descriptor.operations.removeAll(&registry);
+                const uint32_t removed = descriptor.operations.removeAll(&registry);
                 assert(removed == descriptor.liveCount &&
                     "component live count drifted from registry");
+                if(descriptor.operations.resetStorage != nullptr)
+                {
+                    (void)descriptor.operations.resetStorage(&registry);
+                }
                 descriptor.liveCount = 0;
                 typeIt = m_Types.erase(typeIt);
                 changed = true;

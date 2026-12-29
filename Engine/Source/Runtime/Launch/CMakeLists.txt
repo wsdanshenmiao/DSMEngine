@@ -4,7 +4,7 @@ add_executable(DSMEngineHost
 target_compile_features(DSMEngineHost PRIVATE cxx_std_23)
 target_compile_options(DSMEngineHost PRIVATE /utf-8)
 target_include_directories(DSMEngineHost PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/Public"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/RenderCore/Public")
 target_link_libraries(DSMEngineHost PRIVATE
     DSMEngineProjectSdk

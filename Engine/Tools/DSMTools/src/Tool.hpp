@@ -42,15 +42,6 @@ namespace dsm::tools
         bool capture = false;
     };
 
-    struct StagePluginOptions
-    {
-        std::string target;
-        std::filesystem::path modulePath;
-        std::filesystem::path sourceManifest;
-        std::vector<std::filesystem::path> outputDirectories;
-        std::string buildId = "development";
-    };
-
     struct GenerateRuntimeManifestOptions
     {
         std::filesystem::path projectFile;
@@ -77,13 +68,11 @@ namespace dsm::tools
         std::string manifest;
         std::size_t moduleCount = 0;
         std::size_t projectCount = 0;
-        std::size_t pluginCount = 0;
         std::vector<std::string> errors;
     };
 
     void stage_runtime_closure(const StageRuntimeOptions& options);
     void stage_sdk(const StageSdkOptions& options);
-    void stage_plugin(const StagePluginOptions& options);
     void generate_runtime_manifest(const GenerateRuntimeManifestOptions& options);
     ModuleGraphValidationResult validate_module_graph(
         const ValidateModuleGraphOptions& options);

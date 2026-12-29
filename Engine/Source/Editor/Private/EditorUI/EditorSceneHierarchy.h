@@ -27,7 +27,7 @@ namespace DSM {
 
     private:
         GameObject m_SelectedObject{};
-        std::vector<ObjectHandle> m_ObjShouldDeleted{};
+        std::vector<EntityId> m_ObjShouldDeleted{};
     };
 
 } // namespace DSM

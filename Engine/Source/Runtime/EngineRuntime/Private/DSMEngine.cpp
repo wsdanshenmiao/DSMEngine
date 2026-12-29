@@ -8,7 +8,8 @@
 #include "Upscaler/UpscalerContext.h"
 #include "Event/ApplicationEvent.h"
 #include "Input/InputSystem.h"
-#include "Scene.h"
+#include "RuntimeWorlds.h"
+#include "Renderer/CommonPass/RenderResource.h"
 #include "InstrumentorTimer.h"
 #include "InstrumentorMacro.h"
 #include "Project.h"
@@ -84,7 +85,7 @@ namespace DSM {
             renderParams.callback = params.graphicsMessageCallback;
             renderParams.upscalerMode = params.upscalerMode;
             sm_GlobalContext.renderer = std::make_shared<GraphicsRenderer>(renderParams);
-            SetActiveScene(CreateScene());
+            Runtime::Detail::ResetRuntimeWorlds();
 
             sm_GlobalContext.window->SetEventCallback([this](Event& event) {
                 EventDispatcher dispatcher{event};
@@ -110,8 +111,7 @@ namespace DSM {
         }
 
         ContentPaths::ClearProjectRoot();
-        SetActiveScene({});
-        ClearSceneRegistry();
+        Runtime::Detail::ShutdownRuntimeWorlds();
         sm_GlobalContext.renderer = nullptr;
         UpscalerContext::Get().Shutdown();
         SetPrimaryInputSystem(nullptr);
@@ -126,8 +126,7 @@ namespace DSM {
     void DSMEngine::ShutDownEngine()
     {
         ContentPaths::ClearProjectRoot();
-        SetActiveScene({});
-        ClearSceneRegistry();
+        Runtime::Detail::ShutdownRuntimeWorlds();
         DSMEngine::sm_GlobalContext.renderer = nullptr;
         UpscalerContext::Get().Shutdown();
         SetPrimaryInputSystem(nullptr);
@@ -153,7 +152,22 @@ namespace DSM {
         CalculateFPS();
 
         DSMEngine::sm_GlobalContext.window->Update();
-        UpdateActiveScene(deltaTime);
+        Runtime::Detail::TickRuntimeWorlds(deltaTime);
+        if (DSMEngine::sm_GlobalContext.renderer != nullptr) {
+            auto& renderResource = RenderResource::GetInstance();
+            const uint64_t previousEpoch = renderResource.GetExtractionEpoch();
+            renderResource.UpdateRenderResource(
+                DSMEngine::sm_GlobalContext.renderer->GetCamera(),
+                Runtime::Detail::GetActiveRuntimeWorld().GetHandle());
+            if (renderResource.GetExtractionEpoch() != previousEpoch) {
+                const auto& extracted = renderResource.GetRenderWorldData();
+                DSM_CORE_INFO(
+                    "Render 提取完成: 网格={}，灯光={}，相机={}",
+                    extracted.meshes.size(),
+                    extracted.lights.size(),
+                    extracted.cameras.size());
+            }
+        }
 
         Render(deltaTime);
     }

@@ -14,7 +14,6 @@ DSMEngine 是基于 CMake、MSVC、C++23 和 Direct3D 12 的 Windows 引擎。
 - Engine Content：`Engine/Content/`
 - Engine CMake 公共构建规则：`Engine/BuildSystem/`
 - Engine 构建与验证工具：`Engine/Tools/`
-- Engine 插件：`Engine/Plugins/`
 - Engine 第三方依赖：`Engine/Source/ThirdParty/`
 - 项目：`Projects/PBR/`；项目也可以位于仓库外并通过显式 `.dsmproj` 路径构建
 - 项目描述：`Projects/*/*.dsmproj`
@@ -22,7 +21,7 @@ DSMEngine 是基于 CMake、MSVC、C++23 和 Direct3D 12 的 Windows 引擎。
 
 Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene`、`DSMRender`、`DSMProject` 和 `DSMRuntime`，源码分别位于 `Engine/Source/Runtime/` 下不带 `DSM` 前缀的本地模块目录，并在各自目录的 `CMakeLists.txt` 中声明。每个模块只使用 `Public/` 与 `Private/`，公共头直接放在 `Public/` 根下并由模块 target 向依赖者传播。它们以静态/对象闭包只由 `DSMEngineRuntime.dll` 私有吸收，任何非静态产品 target 不得绕过该边界。
 
-当前物理动态边界为 `DSMEngineRuntime.dll`、`DSMImGui.dll`、`DSMEditor.dll`、项目 `*Module.dll` 和插件 DLL。`DSMEngineHost` 输出唯一 Runtime 入口 `DSMEngine.exe`，`DSMEditorHost` 输出唯一 Editor 入口；项目不提供 `main/WinMain`，只通过版本化 `DSMProjectModuleApiV2` 和 `DSMEngineProjectSdk` 接入。外部插件使用纯 C ABI 2、`queryService` 和版本化服务表；项目插件按 manifest 的 `hosts` 在 `.dsmproj` 的 `runtime.plugins` / `editor.plugins` 中声明，分别由 RuntimeHost 与 EditorHost 加载。CMake 直接消费 `.dsmproj`、源码插件 manifest 和各模块本地 `CMakeLists.txt`，并在 `build/cmake/<preset>/generated/dsm_modules.json` 生成供 staging 使用的模块图；该文件不是源码清单。CMake 后置动作调用原生 C++ `DSMTool`，按生成的模块图部署开发期运行闭包、SDK、插件和 runtime manifest；Python CLI 负责开发者编排与验证。
+当前物理动态边界为 `DSMEngineRuntime.dll`、`DSMImGui.dll`、`DSMEditor.dll` 和项目 `*Module.dll`。`DSMEngineHost` 输出唯一 Runtime 入口 `DSMEngine.exe`，`DSMEditorHost` 输出唯一 Editor 入口；项目不提供 `main/WinMain`，只通过版本化 `DSMProjectModuleApiV2` 和 `DSMEngineProjectSdk` 接入，并由两个 Host 按 runtime manifest 复用同一项目模块。CMake 直接消费 `.dsmproj` 和各模块本地 `CMakeLists.txt`，并在 `build/cmake/<preset>/generated/dsm_modules.json` 生成供 staging 使用的模块图；该文件不是源码清单。CMake 后置动作调用原生 C++ `DSMTool`，按生成的模块图部署开发期运行闭包、SDK 和 runtime manifest；Python CLI 负责开发者编排与验证。
 
 ## 文档地图
 
@@ -78,8 +77,6 @@ cmake --build --preset pbr-debug
 cmake --preset pbr-capture
 cmake --build --preset pbr-capture-debug
 cmake --build build/cmake/pbr --config Debug --target PBRModule
-cmake --build build/cmake/pbr --config Debug --target PBRTools
-cmake --build build/cmake/pbr --config Debug --target DSMSamplePlugin
 
 python Engine\Tools\dsm.py check Projects\PBR\PBR.dsmproj
 python Engine\Tools\dsm.py build Projects\PBR\PBR.dsmproj

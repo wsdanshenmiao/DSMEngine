@@ -5,7 +5,7 @@ dsm_add_engine_module(
     ID DSMRuntime
     ROLE runtime
     SOURCES ${DSM_RUNTIME_SOURCES}
-    PUBLIC_DEPS DSMPlatform DSMRender
+    PUBLIC_DEPS DSMPlatform DSMRender DSMFramework
     PRIVATE_DEPS DSMProject
     FEATURES streamline)
 

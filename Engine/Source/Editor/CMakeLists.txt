@@ -19,7 +19,8 @@ target_include_directories(DSMEditor PUBLIC
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Graphics/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/RenderCore/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Assets/Public"
-    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Scene/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Common"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Gameplay"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Render/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Project/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public")

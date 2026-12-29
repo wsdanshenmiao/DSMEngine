@@ -4,6 +4,7 @@
 #include "Window.h"
 #include "TextureManager.h"
 #include "Model.h"
+#include "AssetRegistry.h"
 #include "WindowUI.h"
 #include "InstrumentorTimer.h"
 #include "Upscaler/UpscalerContext.h"
@@ -117,6 +118,7 @@ namespace DSM{
 
     RendererDX12::~RendererDX12()
     {
+        AssetRegistry::Get().Clear();
         TextureManager::Destroy();
         Model::Destroy();
         // 需要等待GPU处理完所有事件，否则交换链的资源无法正常释放

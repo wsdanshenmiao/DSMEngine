@@ -15,14 +15,13 @@
 | `DSMEditor.dll` | SHARED | Editor 基础设施与宿主服务，显式导出 `DSM_EDITOR_API`，依赖 Runtime 和 ImGui |
 | `DSMEditorHost.exe` | EXE | 唯一 Editor 进程入口，依赖 `DSMEditor.dll`、`DSMImGui.dll` 与 `DSMEngineRuntime.dll` |
 | `PBRModule.dll` 等 | SHARED | 项目 Runtime 模块，只导出 `DSM_ProjectModule_GetApi`，由两个 Host 运行时加载 |
-| `PBRTools.dll` 等 | SHARED | Editor 工具插件，只导出 `DSM_GetPluginApi`，通过宿主服务表工作 |
 
 Runtime 内部静态/对象模块为：
 
 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene`、
 `DSMRender`、`DSMProject`、`DSMRuntime`。
 
-它们只由 `DSMEngineRuntime.dll` 私有链接。项目模块、Editor、插件和其他产品目标不得直接链接
+它们只由 `DSMEngineRuntime.dll` 私有链接。项目模块、Editor 和其他产品目标不得直接链接
 这些静态模块，否则单例、分配器和 GPU 缓存会在多个 PE 中出现副本。
 
 ```text
@@ -35,7 +34,6 @@ DSMEngineRuntime.dll <- DSMEngine.exe
 DSMEngineRuntime.dll <- DSMImGui.dll <- DSMEditor.dll <- DSMEditorHost.exe
 
 DSMEngine.exe / DSMEditorHost.exe --manifest--> <Project>Module.dll
-DSMEditorHost.exe --service table-------------> <ProjectEditorPlugin>.dll
 ```
 
 ## 第三方依赖归属
@@ -57,8 +55,8 @@ DSMEditorHost.exe --service table-------------> <ProjectEditorPlugin>.dll
 ## 导出规则
 
 - `DSMEngineRuntime.dll` 关闭自动导出全部符号，只导出各 Runtime 模块显式标注的 Public API、Host 接口和必要 Editor 桥接函数；不使用 `/WHOLEARCHIVE`、不扫描静态库生成 `.def`。内部模块 `Private/`、RenderGraph、ShaderCache、SceneImpl、EnTT、Assimp、spdlog 均不导出。
-- `DSMEditor.dll` 关闭自动导出全部符号，只导出 `DSMEditor` 的显式 `DSM_EDITOR_API` 接口；外部插件契约位于 `Engine/Source/Contracts/DSM/PluginApi/`。
-- 项目模块只导出 `DSM_ProjectModule_GetApi`，使用 `DSMProjectModuleApiV2`；插件只导出 `DSM_GetPluginApi`，使用纯 C ABI 2 和 `queryService` 版本化服务表。
+- `DSMEditor.dll` 关闭自动导出全部符号，只导出 `DSMEditor` 的显式 `DSM_EDITOR_API` 接口。
+- 项目模块只导出 `DSM_ProjectModule_GetApi`，使用 `DSMProjectModuleApiV2`。
 - `DSMImGui.dll` 关闭自动导出和 `WINDOWS_EXPORT_ALL_SYMBOLS`，通过 `Engine/Source/Editor/ImGui/DSMImGui.def` 只导出 `DSMImGui_*` 和 Editor 当前实际导入的 ImGui/ImGuizmo 符号；它不属于 Runtime 公共 SDK。
 - 任何 Runtime 导出或依赖中都不应出现 Assimp、pugixml、stb 等私有第三方符号。
 
@@ -83,15 +81,11 @@ C++ 接口要求同工具链、同标准库和同构建配置，不承诺跨编�
 
 - Engine 最终产物：`Engine/Binaries/<Config>[-Capture]/`
 - 项目模块与 manifest：`Projects/<Project>/Binaries/<Config>[-Capture]/`
-- 项目 Editor 插件：`Projects/<Project>/Binaries/<Config>[-Capture]/EditorPlugins/<Name>/`
-- Engine Runtime 插件：`Engine/Binaries/<Config>[-Capture]/Plugins/<Name>/`
-- Engine Editor 插件：`Engine/Binaries/<Config>[-Capture]/EditorPlugins/<Name>/`
-- SDK 输入：`Engine/Binaries/<Config>/Sdk/`（`Include`、`Schema`、`Samples`）
-- 宿主/同构建组件导入库：`Engine/Binaries/<Config>/ImportLibs/`（`DSMEngineRuntime.lib`、`DSMEditor.lib`、`DSMImGui.lib`）
+- SDK 输入：`Engine/Binaries/<Config>/Sdk/`（`Include`、`Schema`）
+- 项目模块导入库：`Engine/Binaries/<Config>/ImportLibs/DSMEngineRuntime.lib`
 
 项目运行目录不复制 `DSMEngine.exe`、Runtime/Editor DLL、DXC/Streamline 运行库或项目数据；它只保存项目
-模块、runtime manifest 和可选项目插件。插件不链接 `DSMEditor.lib`/`DSMImGui.lib`，只使用 `Sdk/Include`
-和 `Sdk/Schema`。
+模块和 runtime manifest。
 
 ## 运行库与配置
 
@@ -137,16 +131,9 @@ dumpbin /exports Projects\PBR\Binaries\Debug\PBRModule.dll
 - 默认 `DSMEngineRuntime.dll` 依赖 `sl.interposer.dll` 和 `dxcompiler.dll`；Capture 不依赖 Streamline。
 - `DSMEngineRuntime.dll` 依赖中没有 Editor/ImGui；导出中没有 Assimp/pugixml/stb 符号。
 - `DSMEditorHost.exe` 直接依赖 `DSMEditor.dll`/`DSMEngineRuntime.dll`，`DSMEditor.dll` 依赖 `DSMImGui.dll`。
-- 项目模块只导出 `DSM_ProjectModule_GetApi`；插件只导出 `DSM_GetPluginApi`。
-
-SDK 独立样例编译与加载：
-
-```powershell
-python Engine\Tools\dsm.py stage-sdk --configuration Debug
-python Engine\Tools\dsm.py verify-sdk-sample --configuration Debug
-```
+- 项目模块只导出 `DSM_ProjectModule_GetApi`。
 
 ## 剩余限制
 
-- 同构建 C++ ABI 仍要求相同 MSVC、标准库与运行时配置；外部插件的稳定边界是 C ABI。
+- 同构建 C++ ABI 仍要求相同 MSVC、标准库与运行时配置；项目模块边界是稳定 C ABI 2。
 - `DSMEngine` 目前只支持 Windows/MSVC，其他平台尚不属于验证范围。

@@ -16,13 +16,11 @@ from .common import (
     configuration_directory,
     find_cmake,
     find_host_tool,
-    invoke_host_tool,
     python_executable,
     repository_root,
     resolve_project_path,
     run_checked,
     run_process,
-    safe_remove_tree,
 )
 
 
@@ -183,16 +181,6 @@ def run_verify(
             configuration,
         ]
         display_executable = "python"
-    elif gate == "sdk-sample":
-        gate_label = f"sdk-sample:{configuration}"
-        command = [
-            python,
-            str(launcher),
-            "verify-sdk-sample",
-            "--configuration",
-            configuration,
-        ]
-        display_executable = "python"
     elif gate == "cmake-build":
         if not target:
             raise DsmError("Gate cmake-build 需要 --target")
@@ -304,172 +292,3 @@ def run_verify(
         for diagnostic in diagnostics:
             print(f"  - {diagnostic}")
     return script_exit_code
-
-
-def _find_dumpbin() -> str:
-    direct = shutil.which("dumpbin.exe") or shutil.which("dumpbin")
-    if direct:
-        return direct
-    program_files_x86 = Path(
-        os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
-    )
-    vswhere = (
-        program_files_x86
-        / "Microsoft Visual Studio"
-        / "Installer"
-        / "vswhere.exe"
-    )
-    if not vswhere.is_file():
-        raise DsmError("未找到 dumpbin.exe 或 vswhere.exe")
-    completed = subprocess.run(
-        [
-            str(vswhere),
-            "-latest",
-            "-products",
-            "*",
-            "-requires",
-            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-            "-property",
-            "installationPath",
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    installation = completed.stdout.strip()
-    if completed.returncode != 0 or not installation:
-        raise DsmError("未找到带 MSVC x64 工具链的 Visual Studio 安装")
-    msvc_root = Path(installation) / "VC" / "Tools" / "MSVC"
-    candidates = sorted(
-        msvc_root.glob("*/bin/Hostx64/x64/dumpbin.exe"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
-    if not candidates:
-        raise DsmError(f"未找到 dumpbin.exe: {msvc_root}")
-    return str(candidates[0])
-
-
-def _cmake_quote(path: Path) -> str:
-    return path.resolve().as_posix().replace('"', '\\"')
-
-
-def verify_sdk_sample(
-    *,
-    root_value: str | None = None,
-    configuration: str = "Debug",
-    capture: bool = False,
-) -> int:
-    root = repository_root(root_value)
-    config_directory = configuration_directory(configuration, capture)
-    sdk_root = root / "Engine" / "Binaries" / config_directory / "Sdk"
-    sample_root = sdk_root / "Samples" / "SamplePlugin"
-    include_root = sdk_root / "Include"
-    verification_root = root / "build" / "verification"
-    output_root = verification_root / "sdk-sample" / config_directory
-    if not (include_root / "DSM" / "PluginApi" / "DSMPluginApi.h").is_file():
-        raise DsmError(
-            f"SDK 尚未 staging，请先运行 python Engine/Tools/dsm.py stage-sdk "
-            f"--configuration {configuration}"
-        )
-    if not (sample_root / "SamplePlugin.cpp").is_file():
-        raise DsmError(f"SDK 样例源码不存在: {sample_root}")
-
-    safe_remove_tree(verification_root, output_root)
-    output_root.mkdir(parents=True, exist_ok=True)
-    project_dir = output_root / "cmake-project"
-    build_dir = output_root / "cmake-build"
-    import_dir = output_root / "import"
-    project_dir.mkdir(parents=True, exist_ok=True)
-    import_dir.mkdir(parents=True, exist_ok=True)
-    source_file = sample_root / "SamplePlugin.cpp"
-    source_manifest = sample_root / "SamplePlugin.dsmplugin.json"
-    cmake_lists = f"""cmake_minimum_required(VERSION 3.25)
-project(DSMSamplePlugin LANGUAGES CXX)
-add_library(DSMSamplePlugin SHARED "{_cmake_quote(source_file)}")
-target_compile_features(DSMSamplePlugin PRIVATE cxx_std_23)
-target_compile_definitions(DSMSamplePlugin PRIVATE DSM_PLUGIN_BUILD)
-target_include_directories(DSMSamplePlugin PRIVATE "{_cmake_quote(include_root)}")
-if(MSVC)
-    target_compile_options(DSMSamplePlugin PRIVATE /utf-8)
-endif()
-set_target_properties(DSMSamplePlugin PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "{_cmake_quote(output_root)}"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "{_cmake_quote(output_root)}"
-    PDB_OUTPUT_DIRECTORY_DEBUG "{_cmake_quote(output_root)}"
-    PDB_OUTPUT_DIRECTORY_RELEASE "{_cmake_quote(output_root)}"
-    ARCHIVE_OUTPUT_DIRECTORY_DEBUG "{_cmake_quote(import_dir)}"
-    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "{_cmake_quote(import_dir)}")
-"""
-    (project_dir / "CMakeLists.txt").write_text(
-        cmake_lists, encoding="utf-8", newline="\n"
-    )
-    cmake = find_cmake()
-    run_checked(
-        [cmake, "-S", str(project_dir), "-B", str(build_dir)],
-        "SDK 样例 CMake 配置失败",
-        cwd=root,
-    )
-    run_checked(
-        [cmake, "--build", str(build_dir), "--config", configuration, "--parallel"],
-        "SDK 样例独立构建失败",
-        cwd=root,
-    )
-    module = output_root / ("DSMSamplePlugin.dll" if os.name == "nt" else "DSMSamplePlugin.so")
-    if not module.is_file():
-        raise DsmError(f"SDK 样例构建后缺少模块: {module}")
-    stage_code = invoke_host_tool(
-        root,
-        configuration,
-        "stage-plugin",
-        [
-            "--target",
-            "DSMSamplePlugin",
-            "--module-path",
-            str(module),
-            "--source-manifest",
-            str(source_manifest),
-            "--output-directory",
-            str(output_root),
-            "--build-id",
-            "development",
-        ],
-    )
-    if stage_code != 0:
-        raise DsmError("SDK 样例插件 staging 失败")
-    dumpbin = _find_dumpbin()
-    completed = subprocess.run(
-        [dumpbin, "/nologo", "/dependents", str(module)],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    if completed.returncode != 0:
-        raise DsmError(f"dumpbin 检查失败，退出码 {completed.returncode}")
-    dependency_text = (completed.stdout + "\n" + completed.stderr).lower()
-    for forbidden in ("dsmeditor.dll", "dsmimgui.dll", "dsmengineruntime.dll"):
-        if forbidden in dependency_text:
-            raise DsmError(f"SDK 样例不得依赖 {forbidden}")
-    editor_host = root / "Engine" / "Binaries" / config_directory / "DSMEditorHost.exe"
-    if not editor_host.is_file():
-        raise DsmError(f"DSMEditorHost.exe 不存在: {editor_host}")
-    code = run_process(
-        [
-            editor_host,
-            "--headless",
-            "--plugin-root",
-            output_root,
-            "--validate-plugin",
-            "dsm.sample-plugin",
-        ],
-        cwd=root,
-    )
-    if code != 0:
-        raise DsmError(f"SDK 样例加载验证失败，退出码 {code}")
-    print(f"SDK 样例验证通过：{module}")
-    return 0

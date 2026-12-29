@@ -654,18 +654,16 @@ namespace dsm::tools
 
         const auto includeRoot = sdkRoot / "Include";
         const auto schemaRoot = sdkRoot / "Schema";
-        const auto sampleRoot = sdkRoot / "Samples" / "SamplePlugin";
         for (const auto& directory :
-            {includeRoot, schemaRoot, sampleRoot, importRoot})
+            {includeRoot, schemaRoot, importRoot})
         {
             ensure_directory(directory);
         }
 
-        const std::array<std::string, 4> publicHeaders{
+        const std::array<std::string, 3> publicHeaders{
             "DSM/Engine/ModuleExport.h",
             "DSM/Engine/DSMEngineRuntimeApi.h",
-            "DSM/ProjectModuleApi/DSMProjectModuleApi.h",
-            "DSM/PluginApi/DSMPluginApi.h"};
+            "DSM/ProjectModuleApi/DSMProjectModuleApi.h"};
         for (const auto& relative : publicHeaders)
         {
             const auto source = root / "Engine" / "Source" / "Contracts" /
@@ -683,11 +681,20 @@ namespace dsm::tools
             std::string source;
             std::string destination;
         };
-        const std::array<HeaderGroup, 4> headerGroups{{
+        const std::array<HeaderGroup, 13> headerGroups{{
             {"Engine/Source/Runtime/Math/Public", "Runtime/Math"},
             {"Engine/Source/Runtime/Core/Public", "Runtime/Core"},
-            {"Engine/Source/Runtime/Scene/Public", "Runtime/Scene"},
-            {"Engine/Source/Runtime/EngineRuntime/Public", "Runtime/EngineRuntime"}}};
+            {"Engine/Source/Runtime/Platform/Public", "Runtime/Platform"},
+            {"Engine/Source/Runtime/Graphics/Public", "Runtime/Graphics"},
+            {"Engine/Source/Runtime/RenderCore/Public", "Runtime/RenderCore"},
+            {"Engine/Source/Runtime/Assets/Public", "Runtime/Assets"},
+            {"Engine/Source/Runtime/Framework/Public/Common", "Runtime/Framework/Common"},
+            {"Engine/Source/Runtime/Framework/Public/Ecs", "Runtime/Framework/Ecs"},
+            {"Engine/Source/Runtime/Framework/Public/Gameplay", "Runtime/Framework/Gameplay"},
+            {"Engine/Source/Runtime/Project/Public", "Runtime/Project"},
+            {"Engine/Source/Runtime/Render/Public", "Runtime/Render"},
+            {"Engine/Source/Runtime/EngineRuntime/Public", "Runtime/EngineRuntime"},
+            {"Engine/Source/ThirdParty/entt/single_include", "ThirdParty/entt"}}};
         for (const auto& group : headerGroups)
         {
             const auto sourceRoot = root / path_from_utf8(group.source);
@@ -739,22 +746,8 @@ namespace dsm::tools
                 false);
         }
 
-        const auto sampleSource = root / "Engine" / "Plugins" / "SamplePlugin";
-        auto sampleFiles = collect_files_direct(sampleSource);
-        sort_paths(sampleFiles);
-        for (const auto& sampleFile : sampleFiles)
-        {
-            copy_file(
-                sampleFile,
-                sampleRoot / sampleFile.filename(),
-                "SDK 样例",
-                false);
-        }
-
-        const std::array<std::string, 3> requiredImports{
-            "DSMEngineRuntime.lib",
-            "DSMEditor.lib",
-            "DSMImGui.lib"};
+        const std::array<std::string, 1> requiredImports{
+            "DSMEngineRuntime.lib"};
         for (const auto& libraryName : requiredImports)
         {
             const auto source = configRoot / path_from_utf8(libraryName);
@@ -808,117 +801,6 @@ namespace dsm::tools
         manifest["importLibs"] = std::move(importEntries);
         write_json_file(sdkRoot / "sdk.json", manifest);
         std::cout << "SDK staged: " << path_to_utf8(sdkRoot) << "\n";
-    }
-
-    void stage_plugin(const StagePluginOptions& options)
-    {
-        if (!is_safe_file_name(options.target))
-        {
-            throw ToolError("插件 target 名不得包含路径: " + options.target);
-        }
-        const auto modulePath = normalized_absolute(options.modulePath);
-        const auto sourceManifest =
-            normalized_absolute(options.sourceManifest);
-        require_regular_file(modulePath, "插件模块");
-        require_regular_file(sourceManifest, "插件源码 manifest");
-        Json source = read_json_file(sourceManifest, "插件源码 manifest");
-        const std::array<const char*, 7> required{
-            "schemaVersion",
-            "id",
-            "version",
-            "hosts",
-            "loadPhase",
-            "entry",
-            "pluginAbi"};
-        for (const auto* key : required)
-        {
-            if (!source.contains(key))
-            {
-                throw ToolError(
-                    "插件源码 manifest 缺少字段 " + std::string{key} +
-                    ": " + path_to_utf8(sourceManifest));
-            }
-        }
-
-        std::vector<std::filesystem::path> outputDirectories;
-        for (const auto& path : options.outputDirectories)
-        {
-            if (path.empty())
-            {
-                throw ToolError(
-                    "插件输出目录不能为空: " + options.target);
-            }
-            const auto normalized = normalized_absolute(path);
-            const bool duplicate = std::any_of(
-                outputDirectories.begin(),
-                outputDirectories.end(),
-                [&](const auto& existing)
-                {
-                    return path_equal(existing, normalized);
-                });
-            if (!duplicate)
-            {
-                outputDirectories.push_back(normalized);
-            }
-        }
-        if (outputDirectories.empty())
-        {
-            throw UsageError("stage-plugin 至少需要一个 --output-directory");
-        }
-
-        auto pdbPath = modulePath;
-        pdbPath.replace_extension(".pdb");
-        std::error_code pdbError;
-        const bool hasPdb =
-            std::filesystem::is_regular_file(pdbPath, pdbError) && !pdbError;
-        const std::string moduleName = path_to_utf8(modulePath.filename());
-
-        for (const auto& outputDirectory : outputDirectories)
-        {
-            ensure_directory(outputDirectory);
-            const auto stagedModule = outputDirectory /
-                path_from_utf8(moduleName);
-            if (!path_equal(modulePath, stagedModule))
-            {
-                copy_file(
-                    modulePath,
-                    stagedModule,
-                    "插件模块",
-                    false);
-            }
-            if (hasPdb)
-            {
-                const auto stagedPdb = outputDirectory /
-                    path_from_utf8(path_to_utf8(pdbPath.filename()));
-                if (!path_equal(pdbPath, stagedPdb))
-                {
-                    copy_file(
-                        pdbPath,
-                        stagedPdb,
-                        "插件 PDB",
-                        false);
-                }
-            }
-
-            Json manifest = source;
-            for (const auto* generatedKey :
-                {"module", "engineBuildId", "target", "sha256"})
-            {
-                manifest.erase(generatedKey);
-            }
-            manifest["module"] = moduleName;
-            manifest["engineBuildId"] = options.buildId;
-            Json target;
-            target["os"] = "windows";
-            target["architecture"] = "x64";
-            manifest["target"] = std::move(target);
-            manifest["sha256"] = sha256_file(stagedModule);
-            const auto manifestOutput = outputDirectory /
-                path_from_utf8(options.target + ".dsmplugin.json");
-            write_json_file(manifestOutput, manifest);
-            remove_sidecars(outputDirectory, options.target);
-        }
-        std::cout << "Plugin staged: " << options.target << "\n";
     }
 
     void generate_runtime_manifest(

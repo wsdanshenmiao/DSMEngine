@@ -18,21 +18,11 @@ namespace dsm::tools
             std::filesystem::path root;
             std::vector<std::string> errors;
             std::unordered_map<std::string, std::string> targetOwners;
-            std::unordered_map<std::string, std::string> pluginIds;
 
             void addError(std::string message)
             {
                 errors.push_back(std::move(message));
             }
-        };
-
-        struct SourcePlugin
-        {
-            std::string id;
-            std::string target;
-            std::vector<std::string> hosts;
-            std::string phase;
-            std::string file;
         };
 
         bool string_ends_with_ci(std::string_view value, std::string_view suffix)
@@ -178,180 +168,6 @@ namespace dsm::tools
                         to_lower_ascii(path_to_generic_utf8(right));
                 });
             return files;
-        }
-
-        std::optional<SourcePlugin> read_source_plugin(
-            ValidationContext& context,
-            const std::filesystem::path& file,
-            const std::string& category)
-        {
-            Json manifest;
-            try
-            {
-                manifest = read_json_file(file, "插件 manifest");
-            }
-            catch (const std::exception& error)
-            {
-                context.addError(
-                    "插件 manifest JSON 无效: " + path_to_utf8(file) +
-                    ": " + error.what());
-                return std::nullopt;
-            }
-            const std::array<const char*, 15> required{
-                "schemaVersion",
-                "id",
-                "displayName",
-                "version",
-                "buildTarget",
-                "module",
-                "entry",
-                "hosts",
-                "loadPhase",
-                "engineApi",
-                "editorApi",
-                "pluginAbi",
-                "requires",
-                "provides",
-                "capabilities"};
-            for (const auto* key : required)
-            {
-                if (!manifest.contains(key))
-                {
-                    context.addError(
-                        "插件源码 manifest 缺少 " + std::string{key} +
-                        ": " + path_to_utf8(file));
-                    return std::nullopt;
-                }
-            }
-            if (!has_integer_value(manifest, "schemaVersion", 1))
-            {
-                context.addError(
-                    "插件源码 manifest schemaVersion 必须为 1: " +
-                    path_to_utf8(file));
-            }
-            if (!has_integer_value(manifest, "pluginAbi", 2))
-            {
-                context.addError(
-                    "插件源码 manifest pluginAbi 必须为 2: " +
-                    path_to_utf8(file));
-            }
-            const auto target = optional_string(manifest, "buildTarget");
-            if (trim_ascii(target).empty())
-            {
-                context.addError(
-                    "插件源码 manifest buildTarget 必须是构建目标名字符串: " +
-                    path_to_utf8(file));
-            }
-            if (manifest.contains("target"))
-            {
-                context.addError(
-                    "插件源码 manifest 不得包含部署字段 target，构建目标请使用 "
-                    "buildTarget: " + path_to_utf8(file));
-            }
-            for (const auto* generated :
-                {"engineBuildId", "sha256"})
-            {
-                if (manifest.contains(generated))
-                {
-                    context.addError(
-                        "插件源码 manifest 不得包含生成字段 " +
-                        std::string{generated} + ": " + path_to_utf8(file));
-                }
-            }
-            const auto phase = optional_string(manifest, "loadPhase");
-            if (phase != "runtime" && phase != "editor" &&
-                phase != "engine" && phase != "project")
-            {
-                context.addError(
-                    "插件 loadPhase 无效: " + path_to_utf8(file));
-            }
-            const auto hosts = read_string_array(
-                context,
-                manifest,
-                "hosts",
-                "插件 hosts: " + path_to_utf8(file.filename()),
-                false);
-            if (hosts.empty())
-            {
-                context.addError(
-                    "插件 hosts 不能为空: " + path_to_utf8(file));
-            }
-            const bool hasRuntime =
-                std::find(hosts.begin(), hosts.end(), "runtime") != hosts.end();
-            const bool hasEditor =
-                std::find(hosts.begin(), hosts.end(), "editor") != hosts.end();
-            for (const auto& host : hosts)
-            {
-                if (host != "runtime" && host != "editor")
-                {
-                    context.addError(
-                        "插件 hosts 含未知值 [" + host + "]: " +
-                        path_to_utf8(file));
-                }
-            }
-            if (hasRuntime && !hasEditor &&
-                phase != "engine" && phase != "project")
-            {
-                context.addError(
-                    "仅 Runtime 插件只允许 engine/project 阶段: " +
-                    path_to_utf8(file));
-            }
-            else if (hasEditor && !hasRuntime &&
-                phase != "project" && phase != "editor")
-            {
-                context.addError(
-                    "仅 Editor 插件只允许 project/editor 阶段: " +
-                    path_to_utf8(file));
-            }
-            else if (hasRuntime && hasEditor &&
-                phase != "engine" && phase != "project")
-            {
-                context.addError(
-                    "双 Host 插件只允许 engine/project 阶段: " +
-                    path_to_utf8(file));
-            }
-            for (const auto* field :
-                {"requires", "provides", "capabilities"})
-            {
-                (void)read_string_array(
-                    context,
-                    manifest,
-                    field,
-                    "插件 " + std::string{field} + ": " +
-                        path_to_utf8(file.filename()),
-                    false);
-            }
-
-            const auto id = optional_string(manifest, "id");
-            if (trim_ascii(id).empty())
-            {
-                context.addError(
-                    "插件 id 为空: " + path_to_utf8(file));
-            }
-            else
-            {
-                const auto inserted =
-                    context.pluginIds.emplace(id, path_to_utf8(file));
-                if (!inserted.second)
-                {
-                    context.addError(
-                        "插件 ID 重复: " + id + " (" + path_to_utf8(file) +
-                        ", " + inserted.first->second + ")");
-                }
-            }
-            if (!target.empty())
-            {
-                const auto inserted = context.targetOwners.emplace(
-                    target,
-                    path_to_utf8(file));
-                if (!inserted.second)
-                {
-                    context.addError(
-                        category + " 插件 target 与现有目标重名: " + target +
-                        " (" + path_to_utf8(file) + ")");
-                }
-            }
-            return SourcePlugin{id, target, hosts, phase, path_to_utf8(file)};
         }
 
         void test_runtime_manifest(
@@ -914,7 +730,7 @@ namespace dsm::tools
                     "projectId/displayName: " + path_to_utf8(descriptorPath));
             }
             for (const auto* forbidden :
-                {"modules", "plugins", "tools"})
+                {"modules", "tools"})
             {
                 if (descriptor.contains(forbidden))
                 {
@@ -1068,155 +884,6 @@ namespace dsm::tools
                 }
             }
 
-            std::unordered_map<std::string, SourcePlugin> sourcePlugins;
-            const auto pluginRoot = projectDirectory / "Plugins";
-            for (const auto& manifestFile : collect_matching_files(
-                     pluginRoot,
-                     ".dsmplugin.json"))
-            {
-                auto plugin = read_source_plugin(
-                    context,
-                    manifestFile,
-                    "project");
-                if (!plugin)
-                {
-                    continue;
-                }
-                if (!sourcePlugins.emplace(plugin->id, *plugin).second)
-                {
-                    context.addError(
-                        "项目插件 ID 重复: " + plugin->id);
-                }
-            }
-
-            std::unordered_set<std::string> declaredRuntimePlugins;
-            std::unordered_set<std::string> declaredEditorPlugins;
-            if (runtime != nullptr)
-            {
-                const auto runtimePluginsIt = runtime->find("plugins");
-                if (runtimePluginsIt != runtime->end() &&
-                    runtimePluginsIt->is_array())
-                {
-                    for (const auto& declared : *runtimePluginsIt)
-                    {
-                        if (!declared.is_object())
-                        {
-                            continue;
-                        }
-                        const auto id = optional_string(declared, "id");
-                        if (trim_ascii(id).empty())
-                        {
-                            context.addError(
-                                "runtime.plugins 条目缺少 id: " +
-                                path_to_utf8(descriptorPath));
-                            continue;
-                        }
-                        if (!declaredRuntimePlugins.insert(id).second)
-                        {
-                            context.addError(
-                                "runtime.plugins 声明重复: " + id);
-                            continue;
-                        }
-                        const auto source = sourcePlugins.find(id);
-                        if (source == sourcePlugins.end())
-                        {
-                            context.addError(
-                                "runtime.plugins 声明的插件没有源码 manifest: " +
-                                id);
-                        }
-                        else if (std::find(
-                                     source->second.hosts.begin(),
-                                     source->second.hosts.end(),
-                                     "runtime") == source->second.hosts.end())
-                        {
-                            context.addError(
-                                "runtime.plugins 声明的插件未提供 runtime host: " +
-                                id);
-                        }
-                    }
-                }
-            }
-            const auto editorIt = descriptor.find("editor");
-            if (editorIt != descriptor.end() && editorIt->is_object())
-            {
-                const auto editorPluginsIt = editorIt->find("plugins");
-                if (editorPluginsIt != editorIt->end() &&
-                    editorPluginsIt->is_array())
-                {
-                    for (const auto& declared : *editorPluginsIt)
-                    {
-                        if (!declared.is_object())
-                        {
-                            continue;
-                        }
-                        const auto id = optional_string(declared, "id");
-                        if (trim_ascii(id).empty())
-                        {
-                            context.addError(
-                                "editor.plugins 条目缺少 id: " +
-                                path_to_utf8(descriptorPath));
-                            continue;
-                        }
-                        if (!declaredEditorPlugins.insert(id).second)
-                        {
-                            context.addError(
-                                "editor.plugins 声明重复: " + id);
-                            continue;
-                        }
-                        const auto source = sourcePlugins.find(id);
-                        if (source == sourcePlugins.end())
-                        {
-                            context.addError(
-                                "editor.plugins 声明的插件没有源码 manifest: " +
-                                id);
-                        }
-                        else if (std::find(
-                                     source->second.hosts.begin(),
-                                     source->second.hosts.end(),
-                                     "editor") == source->second.hosts.end())
-                        {
-                            context.addError(
-                                "editor.plugins 声明的插件未提供 editor host: " +
-                                id);
-                        }
-                    }
-                }
-            }
-            for (const auto& pair : sourcePlugins)
-            {
-                const auto& plugin = pair.second;
-                const bool runtimeDeclared =
-                    declaredRuntimePlugins.contains(plugin.id);
-                const bool editorDeclared =
-                    declaredEditorPlugins.contains(plugin.id);
-                if (!runtimeDeclared && !editorDeclared)
-                {
-                    context.addError(
-                        "项目存在未在 runtime.plugins 或 editor.plugins "
-                        "声明的插件: " + plugin.id);
-                }
-                const bool hasRuntime = std::find(
-                    plugin.hosts.begin(),
-                    plugin.hosts.end(),
-                    "runtime") != plugin.hosts.end();
-                const bool hasEditor = std::find(
-                    plugin.hosts.begin(),
-                    plugin.hosts.end(),
-                    "editor") != plugin.hosts.end();
-                if (hasRuntime && !runtimeDeclared)
-                {
-                    context.addError(
-                        "项目 Runtime 插件未在 runtime.plugins 声明: " +
-                        plugin.id);
-                }
-                if (hasEditor && !editorDeclared)
-                {
-                    context.addError(
-                        "项目 Editor 插件未在 editor.plugins 声明: " +
-                        plugin.id);
-                }
-            }
-
             const auto buildIt = descriptor.find("build");
             if (buildIt != descriptor.end() && buildIt->is_object())
             {
@@ -1326,19 +993,11 @@ namespace dsm::tools
             }
         }
 
-        for (const auto& manifestFile : collect_matching_files(
-                 context.root / "Engine" / "Plugins",
-                 ".dsmplugin.json"))
-        {
-            (void)read_source_plugin(context, manifestFile, "engine");
-        }
-
         ModuleGraphValidationResult result;
         result.ok = context.errors.empty();
         result.manifest = hasManifest ? path_to_utf8(manifestPath) : "";
         result.moduleCount = moduleCount;
         result.projectCount = projectCount;
-        result.pluginCount = context.pluginIds.size();
         result.errors = context.errors;
 
         if (options.jsonOutput)
@@ -1355,7 +1014,6 @@ namespace dsm::tools
             }
             output["moduleCount"] = result.moduleCount;
             output["projectCount"] = result.projectCount;
-            output["pluginCount"] = result.pluginCount;
             output["errors"] = result.errors;
             std::cout << output.dump(2) << "\n";
         }
@@ -1365,13 +1023,12 @@ namespace dsm::tools
             {
                 std::cout << "模块图检查通过：" << result.moduleCount
                           << " 个 Engine 模块，" << result.projectCount
-                          << " 个项目，" << result.pluginCount << " 个插件\n";
+                          << " 个项目\n";
             }
             else
             {
                 std::cout << "模块图检查通过：" << result.projectCount
-                          << " 个项目，" << result.pluginCount
-                          << " 个插件（尚未加载 CMake 生成的模块图）\n";
+                          << " 个项目（尚未加载 CMake 生成的模块图）\n";
             }
         }
         else
