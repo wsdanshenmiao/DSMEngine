@@ -6,8 +6,8 @@
 
 - `Engine/Source/Runtime/Render/RenderGraph/`
 - `Engine/Source/Runtime/Render/Renderer/`
-- PBR 的 Forward/Deferred 管线
-- `Projects/PBR/Source/PBR/PBR.cpp` 的 smoke 和 profiling 入口
+- RenderLab 的 Forward/Deferred 管线
+- `Projects/RenderLab/Source/RenderLab/RenderLab.cpp` 的 smoke 和 profiling 入口
 
 ## 结论
 
@@ -19,7 +19,7 @@ RenderGraph 编译和剔除本身不是主要开销。优化前测量到的图�
 3. 因此 Shadows、TAA、Lit、DeferredLighting、SSAO、Bloom 和 ToneMapping
    会在第 4 帧开始持续重建缓存，形成固定 CPU 开销。
 
-另一个干扰因素是 PBR 打开项目后默认启动 Instrumentor。Instrumentor 每个事件都会
+另一个干扰因素是 RenderLab 打开项目后默认启动 Instrumentor。Instrumentor 每个事件都会
 flush JSON；同一场景下，profiling 版本 P50 可达到无 profiling 版本的两倍以上。
 
 ## 已修复问题
@@ -35,14 +35,14 @@ flush JSON；同一场景下，profiling 版本 P50 可达到无 profiling 版�
 | P1 | LightCull 没有 Dispatch，却强制切换 Compute 队列 | 改为 Graphics，与 Shadows 同批 |
 | P1 | PostEffect 依赖 TAA 最终颜色，却没有并行机会 | PostEffect Dispatch 放回 Graphics，减少一个批次 |
 | P1 | MotionVector 同 Pass 混用 Depth SRV 和 DSV | 拆成全屏 SRV Pass 与对象 DSV Pass |
-| P1 | PBR 默认开启 Instrumentor | 改为显式 `--profile` 才启用 |
+| P1 | RenderLab 默认开启 Instrumentor | 改为显式 `--profile` 才启用 |
 | P2 | Render Target `load` 被声明成纯 Write | `load=true` 改为 ReadWrite |
 | P2 | Imported/Extracted Buffer 写入不作为 Cull Root | 已补齐根判定 |
 | P2 | 同一 Pass 多个只读状态被覆盖 | 只读状态按位合并 |
 
 ## 性能数据
 
-环境：RTX 4060 Laptop，Release，PBR 项目，300 帧，排除前 20 帧。
+环境：RTX 4060 Laptop，Release，RenderLab 项目，300 帧，排除前 20 帧。
 
 优化前：
 
@@ -168,7 +168,7 @@ flush JSON；同一场景下，profiling 版本 P50 可达到无 profiling 版�
 - 获取全局 mutex。
 - 向未打开的 ofstream 写入并 flush。
 
-因此 `--profile` 未开启只代表不创建 trace 文件，并不代表 profiling 开销真正关闭。PBR
+因此 `--profile` 未开启只代表不创建 trace 文件，并不代表 profiling 开销真正关闭。RenderLab
 一帧会创建多个计时事件，这些无效写入叠加后台负载后会把实测帧时间显著放大。
 
 修复位于 `Engine/Source/Runtime/Core/InstrumentorTimer.h`：

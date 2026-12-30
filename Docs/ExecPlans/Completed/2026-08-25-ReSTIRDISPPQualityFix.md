@@ -35,7 +35,7 @@
 
 - 自动生成同一验证场景的 1、2、4、8 SPP 图片，以相同预热策略与高 SPP Reference 比较。
 - 增加像素亮度 NRMSE，并要求高 SPP 相对 1 SPP 明确改善，同时检查平均能量没有随 SPP 缩放。
-- 执行静态检查、Debug/Release RestirDI、PBR、VS 工程、DebugLayer Render、120 帧 Editor 和人工目检；失败则保留 attempt 并循环修复。
+- 执行静态检查、Debug/Release RestirDI、RenderLab、VS 工程、DebugLayer Render、120 帧 Editor 和人工目检；失败则保留 attempt 并循环修复。
 
 ## 验证 (Validation)
 
@@ -44,7 +44,7 @@
 - `git diff --check`
 - 检查 `Runtime/Graphics/**`、`ThirdParty/**` 无改动，两个受保护文件 SHA256 不变。
 - 检查 RestirDI 无 Forward、Deferred、CommonPass 或 RenderResource 引用。
-- `xmake f -m debug`、`xmake build RestirDI`、`xmake build PBR`、`xmake project -k vsxmake2022`
+- `xmake f -m debug`、`xmake build RestirDI`、`xmake build RenderLab`、`xmake project -k vsxmake2022`
 - `xmake f -m release`、`xmake build RestirDI`，随后恢复 Debug。
 - `RestirDI.exe --validate-render --output <attempt>/render`
 - `RestirDI.exe --validate-editor --frames 120 --output <attempt>/editor`
@@ -54,7 +54,7 @@
 最终证据位于 `build/verification/restir-di-spp-quality/2026-08-25/attempt-9/`：
 
 - 静态检查通过：`git diff --check` 为 0；`Runtime/Graphics/**`、`ThirdParty/**` 无改动；受保护文件 SHA256 未变化；RestirDI 无 Forward、Deferred、CommonPass 或 RenderResource 引用。
-- Debug RestirDI、Debug PBR、`vsxmake2022`、Release RestirDI 均构建成功，最终配置已恢复 Debug。
+- Debug RestirDI、Debug RenderLab、`vsxmake2022`、Release RestirDI 均构建成功，最终配置已恢复 Debug。
 - Render 验证退出码为 0，`numeric_passed`、`spp_passed`、`spp_quality_passed`、`debug_layer_passed` 全部为 true。
 - 1/2/4/8 SPP 的实际最大 Visibility 样本计数分别为 1/2/4/8；平均亮度分别为 0.20907、0.20998、0.20960、0.20906，没有随 SPP 发生能量缩放。
 - 相对 8×512、有效 4096 SPP Reference，HDR pixel NRMSE 为 0.28133、0.20888、0.16099、0.11421；色调映射 RMSE 为 0.21399、0.16252、0.13248、0.10792，两条曲线均随 SPP 逐级下降。

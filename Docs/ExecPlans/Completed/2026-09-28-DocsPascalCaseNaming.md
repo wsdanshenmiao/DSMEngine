@@ -29,7 +29,7 @@
 - `rg` 扫描第一方文本旧目录路径残留、旧文档文件名；明确历史文本/外部链接残留的例外。
 - 检查 Markdown/HTML 相对链接从新路径解析后的存在性，与迁移前的已知断链作对照。
 - `git check-attr filter -- Docs/Knowledge/<PDF>` 返回 `lfs`；二进制文件 SHA-256 不变。
-- `git diff --check`、`Tools/dsm.ps1 check Projects/PBR/PBR.dsmproj`、`xmake build DSMEngine`。
+- `git diff --check`、`Tools/dsm.ps1 check Projects/RenderLab/RenderLab.dsmproj`、`xmake build DSMEngine`。
 
 ## 进展 (Progress)
 

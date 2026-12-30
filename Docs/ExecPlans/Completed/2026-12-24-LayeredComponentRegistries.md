@@ -2,7 +2,7 @@
 当前里程碑：M3 完成
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、PBR Debug/Release 与外部项目 SDK 验证通过
+最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、RenderLab Debug/Release 与外部项目 SDK 验证通过
 本轮需要先读的文件：Engine/Source/Runtime/Project/Private/Serializer/Serializer.h、Engine/Source/Editor/Private/EditorUI/ComponentDrawer/ComponentDrawer.cpp
 
 # 组件序列化与 Editor 注册解耦
@@ -45,18 +45,18 @@ Project 建立独立的组件序列化注册表，按稳定字符串键保存组
 - 在 SceneBoundsTests 中增加场景保存/读取验证：新格式使用稳定键、旧顶层键可读取、组件值保持一致。
 - 搜索确认 SceneImpl serializer 不再使用 `AllComponents` 或组件 `typeid(T).name()`。
 - 构建 Debug/Release Runtime、Host、Editor、SceneBoundsTests。
-- 运行 SceneBoundsTests、PBR Debug/Release 验证和外部项目 SDK 验证。
+- 运行 SceneBoundsTests、RenderLab Debug/Release 验证和外部项目 SDK 验证。
 
 ## 验证 (Validation)
 
-从仓库根目录执行 `cmake --preset engine`、目标 `DSMEngineRuntime`、`DSMEngineHost`、`DSMEditorHost`、`SceneBoundsTests`；执行 PBR Debug/Release 构建与 `dsm.ps1 validate`；执行 `VerifyExternalProject.ps1 -Configuration Debug`。Debug 运行进程需将 MSVC 14.44 `debug_nonredist/x64/Microsoft.VC143.DebugCRT` 加入当前进程 PATH。
+从仓库根目录执行 `cmake --preset engine`、目标 `DSMEngineRuntime`、`DSMEngineHost`、`DSMEditorHost`、`SceneBoundsTests`；执行 RenderLab Debug/Release 构建与 `dsm.ps1 validate`；执行 `VerifyExternalProject.ps1 -Configuration Debug`。Debug 运行进程需将 MSVC 14.44 `debug_nonredist/x64/Microsoft.VC143.DebugCRT` 加入当前进程 PATH。
 
 ## 进展 (Progress)
 
 - 2026-12-24：确认旧场景组件键和 Editor Drawer 硬编码位置，开始 M1。
 - 2026-12-24：完成 M1，新增 Project 组件序列化注册表与五类编解码文件，Scene 新格式使用 `components` 稳定键并兼容旧顶层 `class DSM::...` 字段，删除 `AllComponents`。
 - 2026-12-24：完成 M2，新增 Editor Drawer 注册表和显式内建 Editor 注册函数，ComponentDrawerManager 不再包含具体组件 Drawer。
-- 2026-12-24：完成 M3，新增新旧场景格式测试并完成 Debug/Release、PBR 与外部项目验证。
+- 2026-12-24：完成 M3，新增新旧场景格式测试并完成 Debug/Release、RenderLab 与外部项目验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -74,4 +74,4 @@ Project 建立独立的组件序列化注册表，按稳定字符串键保存组
 
 Scene 不再枚举组件类型保存 JSON，运行时不依赖 `typeid(T).name()`。Project Registry 用稳定字符串键保存并兼容读取旧场景；Editor 由独立 Drawer Registry 创建面板，管理器不再认识具体组件。
 
-运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Engine 与 PBR 目标构建、Debug/Release SceneBoundsTests、Debug/Release PBR 验证以及外部项目 SDK 验证全部通过。未引入第三方反射库，也没有新增动态项目组件或插件卸载规则。
+运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Engine 与 RenderLab 目标构建、Debug/Release SceneBoundsTests、Debug/Release RenderLab 验证以及外部项目 SDK 验证全部通过。未引入第三方反射库，也没有新增动态项目组件或插件卸载规则。

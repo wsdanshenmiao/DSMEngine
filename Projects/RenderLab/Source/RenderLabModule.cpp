@@ -1,5 +1,5 @@
 #include "DSM/ProjectModuleApi/DSMProjectModuleApi.h"
-#include "PbrDlssValidationScripts.h"
+#include "RenderLabDlssValidationScripts.h"
 #include "ProjectRuntime.h"
 
 #include <cstdio>
@@ -54,7 +54,7 @@ namespace
         }
         g_state = {};
         g_state.services = *services;
-        if (!DSM::PbrValidation::RegisterDlssValidationScripts())
+        if (!DSM::RenderLabValidation::RegisterDlssValidationScripts())
         {
             g_state = {};
             return 2;
@@ -89,7 +89,7 @@ namespace
 
     int32_t ShutdownModule(void*)
     {
-        return DSM::Runtime::UnloadProjectModule("pbr.runtime") ? 0 : 5;
+        return DSM::Runtime::UnloadProjectModule("renderlab.runtime") ? 0 : 5;
     }
 
     int32_t ValidateProject(void*)
@@ -104,14 +104,14 @@ namespace
         {
             return 1;
         }
-        return DSM::PbrValidation::ValidateDlssValidationComponent() ? 0 : 2;
+        return DSM::RenderLabValidation::ValidateDlssValidationComponent() ? 0 : 2;
     }
 
     const DSMProjectModuleApiV2 g_api{
         sizeof(DSMProjectModuleApiV2),
         DSM_PROJECT_MODULE_ABI_MAJOR,
         DSM_PROJECT_MODULE_ABI_MINOR,
-        "pbr.runtime",
+        "renderlab.runtime",
         "development",
         &RegisterModule,
         &StartupModule,

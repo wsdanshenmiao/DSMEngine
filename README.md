@@ -2,7 +2,7 @@
 
 DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项目。仓库统一使用 CMake 构建。
 
-仓库包含 Runtime、Editor 和 PBR 示例项目；项目也可以位于仓库外并通过 `.dsmproj` 显式接入。
+仓库包含 Runtime、Editor 和 RenderLab 示例项目；项目也可以位于仓库外并通过 `.dsmproj` 显式接入。
 
 ## 项目特点
 
@@ -21,7 +21,7 @@ Runtime 由十个内部静态逻辑模块组成，只由 `DSMEngineRuntime.dll` 
 
 每个 Engine 模块在自己的源码目录提供 `CMakeLists.txt`；CMake 直接读取这些文件和 `.dsmproj` 生成目标，并在构建目录生成供 staging 使用的模块图。
 
-PBR 以及仓库外项目都以项目模块形式由同一个 `DSMEngine.exe` 按 `--project` 与 `--runtime-manifest` 启动；EditorHost 复用同一个项目 Runtime 模块。项目模块 ABI 为 `DSMProjectModuleApiV2`。
+RenderLab 以及仓库外项目都以项目模块形式由同一个 `DSMEngine.exe` 按 `--project` 与 `--runtime-manifest` 启动；EditorHost 复用同一个项目 Runtime 模块。项目模块 ABI 为 `DSMProjectModuleApiV2`。
 
 ## 目录结构
 
@@ -40,9 +40,9 @@ DSMEngine/
 │  ├─ Content/
 │  └─ Tools/
 ├─ Projects/
-│  ├─ PBR/
-│  │  ├─ Source/             # PBRModule.dll 源码根
-│  │  └─ PBR.dsmproj
+│  ├─ RenderLab/
+│  │  ├─ Source/             # RenderLabModule.dll 源码根
+│  │  └─ RenderLab.dsmproj
 ├─ Docs/
 ├─ CMakeLists.txt
 └─ CMakePresets.json
@@ -59,7 +59,7 @@ DSMEngine/
 | `/GameShaders/` | `Projects/<Name>/Shaders/` | 可写 |
 | `/EngineShaders/` | `Engine/Shaders/` | 只读 |
 
-项目使用 `<Project>/<Project>.dsmproj` 描述公共身份、Runtime 模块和可选项目 Tools；二进制目标和 DLL 路径由构建系统生成到项目自己的 `Binaries/<Config>/`。仓库内默认项目为 `Projects/PBR/`，仓库外项目不需要复制或注册到 `Projects/`。
+项目使用 `<Project>/<Project>.dsmproj` 描述公共身份、Runtime 模块和可选项目 Tools；二进制目标和 DLL 路径由构建系统生成到项目自己的 `Binaries/<Config>/`。仓库内默认项目为 `Projects/RenderLab/`，仓库外项目不需要复制或注册到 `Projects/`。
 
 ## 大型外部资产
 
@@ -107,25 +107,25 @@ cmake --preset engine
 cmake --build --preset engine-debug
 ```
 
-构建 PBR 的 Host 和项目模块：
+构建 RenderLab 的 Host 和项目模块：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-debug
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
 ```
 
 Capture 配置：
 
 ```powershell
-cmake --preset pbr-capture
-cmake --build --preset pbr-capture-debug
+cmake --preset renderlab-capture
+cmake --build --preset renderlab-capture-debug
 ```
 
 构建单个目标：
 
 ```powershell
-cmake --build build/cmake/pbr --config Debug --target PBRModule
-cmake --build build/cmake/pbr --config Release --target DSMEngineHost
+cmake --build build/cmake/renderlab --config Debug --target RenderLabModule
+cmake --build build/cmake/renderlab --config Release --target DSMEngineHost
 ```
 
 Release 构建：
@@ -133,46 +133,46 @@ Release 构建：
 ```powershell
 cmake --preset engine
 cmake --build --preset engine-release
-cmake --preset pbr
-cmake --build --preset pbr-release
+cmake --preset renderlab
+cmake --build --preset renderlab-release
 ```
 
 仓库已包含 Streamline `2.14.16` 的最小 DLSS SR/DLAA 运行子集。默认配置启用
-Streamline；无 NVIDIA 环境可使用 TAA 或 `--no-streamline`。`pbr-capture` preset
+Streamline；无 NVIDIA 环境可使用 TAA 或 `--no-streamline`。`renderlab-capture` preset
 关闭 Streamline 并输出到 `Debug-Capture`/`Release-Capture`。
 
 ## 运行示例
 
-运行 PBR：
+运行 RenderLab：
 
 ```powershell
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 使用 Deferred Renderer：
 
 ```powershell
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --deferred
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --deferred
 ```
 
 使用 DLSS Quality：
 
 ```powershell
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --upscaler=dlss-quality
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --upscaler=dlss-quality
 ```
 
 打开 Editor：
 
 ```powershell
-.\Engine\Binaries\Debug\DSMEditorHost.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+.\Engine\Binaries\Debug\DSMEditorHost.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 统一项目入口：
 
 ```powershell
-python Engine\Tools\dsm.py check Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py build Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py check Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py build Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
 ```
 
 `Engine/Tools/dsm.py` 提供 `configure`、`check`、`build`、`run`、`editor`、`validate`、`stage-sdk`、`install-dxc`、`verify` 等命令；从 `Engine/Tools/` 也可运行 `python -m dsm`。CMake 构建后置动作调用原生 C++ `DSMTool`，不依赖 PowerShell。

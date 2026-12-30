@@ -510,7 +510,7 @@ namespace nlohmann {
                 const auto& module = runtime.at("modules").front();
                 project.SetRuntimeModuleId(module.value("id", std::string{}));
                 project.SetRuntimeModuleTarget(module.value("target", std::string{}));
-                project.SetStartupTarget(module.value("target", std::string{"PBR"}));
+                project.SetStartupTarget(module.value("target", std::string{"RenderLab"}));
             }
         }
     };

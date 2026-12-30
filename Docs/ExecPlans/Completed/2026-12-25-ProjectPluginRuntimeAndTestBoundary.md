@@ -6,7 +6,7 @@
 当前里程碑：M4 完成并归档
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：CMake PBR Debug 定向构建、PBR validate、SDK 样例、插件契约和仓库外项目 Debug 验证全部通过
+最近一次有效验证：CMake RenderLab Debug 定向构建、RenderLab validate、SDK 样例、插件契约和仓库外项目 Debug 验证全部通过
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、`Docs/Verification.md`、`Engine/BuildSystem/DSMProjects.cmake`、`Engine/Tools/VerifyModuleGraph.ps1`、`Engine/Tools/dsm.ps1`、`Engine/Source/Runtime/Launch/main.cpp`、`Engine/Source/Editor/Launch/main.cpp`
 
 ## 摘要 (Summary)
@@ -38,10 +38,10 @@
 
 默认工作目录为仓库根目录。验证产物写入 `.tmp/verification/project-plugin-runtime/`。
 
-- `.\Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\PBR\PBR.dsmproj`
-- `cmake --preset pbr`
-- 定向构建 `DSMEngineHost`、`DSMEditorHost`、`PBRModule`、`PBRTools`
-- `.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj`
+- `.\Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\RenderLab\RenderLab.dsmproj`
+- `cmake --preset renderlab`
+- 定向构建 `DSMEngineHost`、`DSMEditorHost`、`RenderLabModule`、`RenderLabTools`
+- `.\Engine\Tools\dsm.ps1 validate Projects\RenderLab\RenderLab.dsmproj`
 - `.\Engine\Tests\Integration\VerifyExternalProject.ps1 -Configuration Debug`，其中外部 fixture 同时包含 Runtime 项目插件和声明 `testedModules` 的项目测试
 - `.\Engine\Tools\VerifySdkSample.ps1`
 - `git diff --check` 及新文件行尾检查
@@ -80,9 +80,9 @@
 
 验证结果（默认目录 `E:\Code\DSMEngine`）：
 
-- `cmake --preset pbr` 通过；`cmake --build build/cmake/pbr --config Debug --target DSMEngineHost DSMEditorHost PBRModule PBRTools --parallel 8` 通过。
-- `.\Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\PBR\PBR.dsmproj` 通过。
-- `.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj` 通过，Runtime Host、Editor Host 和 PBRTools 验证均为 0。
+- `cmake --preset renderlab` 通过；`cmake --build build/cmake/renderlab --config Debug --target DSMEngineHost DSMEditorHost RenderLabModule RenderLabTools --parallel 8` 通过。
+- `.\Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\RenderLab\RenderLab.dsmproj` 通过。
+- `.\Engine\Tools\dsm.ps1 validate Projects\RenderLab\RenderLab.dsmproj` 通过，Runtime Host、Editor Host 和 RenderLabTools 验证均为 0。
 - `.\Engine\Tests\Integration\VerifyExternalProject.ps1 -Configuration Debug` 通过：双 Host 项目插件在两个 Host 中均启动，`ExternalSdkFixtureInternalTests` 构建并执行成功，且通过 `dumpbin` 确认不依赖 `DSMEngineRuntime.dll`。
 - `.\Engine\Tools\VerifySdkSample.ps1` 与 `PluginContractTests.exe` 通过。
 

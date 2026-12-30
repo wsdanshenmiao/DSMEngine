@@ -157,9 +157,9 @@ namespace DSM {
         std::string m_ProjectId{};
         std::string m_FilePath{};
         std::string m_SceneFilePath{};
-        std::string m_StartupTarget{"PBR"};
-        std::string m_RuntimeModuleId{"pbr.runtime"};
-        std::string m_RuntimeModuleTarget{"PBRModule"};
+        std::string m_StartupTarget{"RenderLab"};
+        std::string m_RuntimeModuleId{"renderlab.runtime"};
+        std::string m_RuntimeModuleTarget{"RenderLabModule"};
     };
 }
 

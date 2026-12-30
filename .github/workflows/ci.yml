@@ -26,7 +26,7 @@ jobs:
             "-B", "build/ci",
             "-G", "Visual Studio 18 2026",
             "-A", "x64",
-            "-DDSM_PROJECT_FILE=$PWD\Projects\PBR\PBR.dsmproj"
+            "-DDSM_PROJECT_FILE=$PWD\Projects\RenderLab\RenderLab.dsmproj"
           )
           & cmake @cmakeArguments
           exit $LASTEXITCODE
@@ -39,7 +39,7 @@ jobs:
             "Engine/Tools/dsm.py",
             "verify-module-graph",
             "--manifest", "build/ci/generated/dsm_modules.json",
-            "--project-file", "Projects/PBR/PBR.dsmproj",
+            "--project-file", "Projects/RenderLab/RenderLab.dsmproj",
             "--configuration", "Release"
           )
           & python @verifyArguments

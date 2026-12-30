@@ -7,7 +7,7 @@
 - `Engine/Source/Runtime/Render/RenderGraph/`
 - `Engine/Source/Runtime/Render/Renderer/`
 - Forward/Deferred/RayTracing 管线
-- RenderGraph/TAA/PBR 测试
+- RenderGraph/TAA/RenderLab 测试
 
 参考资料：
 
@@ -123,7 +123,7 @@ graph.AddPass(
 - `RenderGraphCompilerTests`：PASS
 - `RenderGraphTests`：PASS，Debug Layer 0 错误
 - `TemporalAATests`：PASS
-- PBR Forward/Deferred 3 帧 Debug Layer：0 错误
-- PBR Forward 300 帧：P50 约 3.06 ms
-- PBR Deferred 200 帧：P50 约 3.13 ms
-- PBR、RayTracing 构建通过
+- RenderLab Forward/Deferred 3 帧 Debug Layer：0 错误
+- RenderLab Forward 300 帧：P50 约 3.06 ms
+- RenderLab Deferred 200 帧：P50 约 3.13 ms
+- RenderLab、RayTracing 构建通过

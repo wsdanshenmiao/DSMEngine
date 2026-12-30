@@ -35,7 +35,7 @@
 每次失败保留独立 attempt 证据，修复失败 Gate 后从静态检查重新回归。产物写入 `build/verification/restir-di-unbiased/2026-09-08/attempt-<N>/`。
 
 1. 静态检查：`git diff --check`；审查修改范围；确认未改 `Runtime/Graphics`、`ThirdParty`；检索旧有 biased finalize、重复 spatial pass 和错误的 raw `weightSum` 复制。
-2. Debug 编译：配置 debug，构建 `RayTracing` 与 `PBR`。
+2. Debug 编译：配置 debug，构建 `RayTracing` 与 `RenderLab`。
 3. Release 编译：配置 release，构建 `RayTracing`。
 4. DebugLayer 渲染：切回 debug，运行 `RayTracing.exe --validate-render --output <attempt>`，要求退出码 0，D3D12/DXGI/RHI 无 Warning、Error、Corruption。
 5. Editor 验证：运行 `RayTracing.exe --validate-editor --frames 120 --output <attempt>`，要求退出码 0。
@@ -71,7 +71,7 @@
 - `RestirDICommon.hlsli`/`RestirDICompute.hlsl` 实现 Algorithm 6 uniform MIS；所有 reuse pass 从空 Reservoir 原子合并，第二遍计算 `Z`。
 - 默认配置为 32 初始候选、1 次 spatial、3 邻居、30 px；删除多 pass 和未实现 visibility reuse 开关；增加 `Support ratio Z/M` 调试视图。
 - C++/HLSL Reservoir 布局同步为 `normalizationM`，保留大小/偏移静态断言；未修改 Runtime Graphics/RHI 或 ThirdParty。
-- Debug/Release `RayTracing`、Debug `PBR` 编译通过；DebugLayer Render 和 Editor 均退出码 0。
+- Debug/Release `RayTracing`、Debug `RenderLab` 编译通过；DebugLayer Render 和 Editor 均退出码 0。
 
 最终 Render 证据：`build/verification/restir-di-unbiased/2026-09-08/attempt-4/`。固定验证场景下 HDR 有限值比例 1.0、有效 Reservoir 1.0、`0<Z<=M` 合法率 1.0、`Z<M` 发生于 3343/27822（12.02%）命中像素，平均亮度相对误差 0.007518、16×16 分块 NRMSE 0.036795，D3D12/DXGI 消息 0 条。Editor 证据位于 `editor-attempt-3/`，120/120 帧和 UI 帧、相机移动均通过。
 

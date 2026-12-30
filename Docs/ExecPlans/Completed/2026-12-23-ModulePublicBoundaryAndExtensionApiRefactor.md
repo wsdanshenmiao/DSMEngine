@@ -6,7 +6,7 @@
 当前里程碑：M7 完成
 下一步：无；本计划已归档到 `Docs/ExecPlans/Completed/`
 阻塞与待确认：无
-最近一次有效验证：Debug/Release 的 Engine、PBR、PBR-Capture 构建通过；全部 Engine 单元/GPU/ImGui/插件契约测试、SDK 样例、外部项目 Host 验证、导出与依赖审计通过
+最近一次有效验证：Debug/Release 的 Engine、RenderLab、RenderLab-Capture 构建通过；全部 Engine 单元/GPU/ImGui/插件契约测试、SDK 样例、外部项目 Host 验证、导出与依赖审计通过
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、`Docs/Verification.md`、`Engine/Tests/Integration/VerifyExternalProject.ps1`、`Engine/Tools/StageSdk.ps1`、`Engine/Tools/VerifyModuleGraph.ps1`
 
 ## 摘要 (Summary)
@@ -64,7 +64,7 @@
 - 唯一进程入口为 Engine 侧 `DSMEngine.exe`（目标 `DSMEngineHost`）与
   `DSMEditorHost.exe`；项目只输出 `*Module.dll`、runtime manifest 和可选 Editor 插件。
 - 插件已有 manifest、ABI/Host/phase 校验、注册令牌、事务回滚和卸载保护；
-  `PBRTools.dll`、`Engine/Plugins/SamplePlugin` 及契约测试已运行。
+  `RenderLabTools.dll`、`Engine/Plugins/SamplePlugin` 及契约测试已运行。
 - 当前工作区已实现短期外部项目构建支持：`DSM_PROJECT_FILE` 可指向仓库外
   `.dsmproj`，`project` preset 可配置外部项目，`dsm.ps1` 和
   `VerifyModuleGraph.ps1` 接受外部项目路径。这些改动尚未提交，是本计划 M4 的基线。
@@ -84,7 +84,7 @@
 - `dsm_add_runtime_facade()` 当前把 `Engine/Source`、`Engine/Source/Public`、`Engine`
   声明为 `PUBLIC` include，并把 `EngineEnTT`、`EngineJson`、`EngineSpdlog` 等作为
   `PUBLIC` 链接依赖。项目模块链接 `DSMEngineRuntime` 后会递归获得这些目录。已确认生成的
-  `PBRModule.vcxproj` 包含 `Engine/Source`、`Engine` 和第三方 include 路径，因此项目模块
+  `RenderLabModule.vcxproj` 包含 `Engine/Source`、`Engine` 和第三方 include 路径，因此项目模块
   当前包含 `Runtime/Scene/Scene.h` 实际可以编译。
 - 大量 Runtime 内部头文件仍带 `DSM_RUNTIME_API`，而所有模块 OBJECT 目标都定义
   `DSM_RUNTIME_BUILD`，因此部分内部 C++ 类被 `DSMEngineRuntime.dll` 导出；项目模块不仅
@@ -214,7 +214,7 @@ Shader 缓存、DLSS、Shader 并发、插件隔离、模块热重载等项目�
 - 盘点 `Engine/Source/Public`、`Engine/Source/Private` 和所有 Runtime/Editor 头文件，形成
   “文件 → 目标模块 → Public/Private/Contracts 归属”清单。
 - 记录当前 `DSMEngineRuntime.dll`、`DSMImGui.dll`、`DSMEditor.dll` 的导出符号和依赖；
-  记录生成后的 `PBRModule.vcxproj` include 路径作为泄漏基线。
+  记录生成后的 `RenderLabModule.vcxproj` include 路径作为泄漏基线。
 - 新增最小自动化检查骨架：
   - 正例：外部/仓库内项目模块包含 `Runtime/Scene/Scene.h` 并通过项目 SDK 编译。
   - 反例：项目模块包含 `Runtime/Scene/Private/...` 或未开放模块头文件必须编译失败。
@@ -241,11 +241,11 @@ Shader 缓存、DLSS、Shader 并发、插件隔离、模块热重载等项目�
   `dsm_add_manifest_plugin()` 继续只给插件暴露 Contracts 根目录。
 - `testedModules` 测试目标显式获得被测模块 Private include，普通产品目标无权获得。
 - 运行包含测试覆盖：
-  - `PBRModule` 可包含 Scene/Core/Math 等公开模块头文件。
+  - `RenderLabModule` 可包含 Scene/Core/Math 等公开模块头文件。
   - 项目模块不能包含任意模块 `Private/`。
   - 项目模块不能通过 `DSMEngineRuntime` 间接获得 EnTT/JSON/spdlog 目录。
 
-完成标准：`PBRModule` 编译通过的合法 Public include 集合明确；非法 Private/内部模块
+完成标准：`RenderLabModule` 编译通过的合法 Public include 集合明确；非法 Private/内部模块
 include 在编译期失败；`dsm_modules.json` 记录准确模块依赖和 include 元数据。
 
 ### M2：Contracts 目录迁移与 DLL 符号收敛
@@ -295,7 +295,7 @@ include 路径中无 `Engine/Source` 全局根；Runtime/ImGui/Editor 导出表�
     `SetFieldOfView`、启用状态等；底层仍由 `Scene/Private` 中的 EnTT 存储。
 - `DSMEngineProjectSdk` 同时提供 SDK include 根和链接配置，确保项目模块只能看到公开
   模块头，不能通过 SDK 反查 Engine 内部源码；内部头文件由模块自身 Private 构建使用。
-- `PBRModule` 移除对 `DSM_RuntimeLoadProject` 等旧的集中 Runtime 全局函数的直接依赖，
+- `RenderLabModule` 移除对 `DSM_RuntimeLoadProject` 等旧的集中 Runtime 全局函数的直接依赖，
   通过项目 SDK 调用项目生命周期和公共场景/组件接口；项目导出入口和数据格式保持不变。
 - 增加公开接口单测和编译门禁：
   - 使用 Public 组件接口创建/查询/修改 `TransformComponent`、`CameraComponent`。
@@ -305,7 +305,7 @@ include 路径中无 `Engine/Source` 全局根；Runtime/ImGui/Editor 导出表�
 
 完成标准：一个项目模块只通过 `DSMEngineProjectSdk` 即可直接使用 Engine 提供的组件和
 Scene API；项目可以通过公共扩展接口注册渲染管线且不依赖内部实现；
-`DSMEngineRuntime.dll` 不导出 EnTT/内部 Scene 存储类型；现有 PBR 场景运行与 Editor
+`DSMEngineRuntime.dll` 不导出 EnTT/内部 Scene 存储类型；现有 RenderLab 场景运行与 Editor
 验证保持通过。
 
 ### M4：项目模块与外部项目改造收口
@@ -327,10 +327,10 @@ Scene API；项目可以通过公共扩展接口注册渲染管线且不依赖�
     `Engine/Binaries/<Config>[-Capture]`。
 - 项目专属 Editor 功能继续通过 `Plugins/<Name>/*.dsmplugin.json` 的 Editor 插件交付，
   不恢复项目 `main`、项目名 EXE 或独立项目 Editor 模块。
-- `PBRModule` 和仓库外项目 fixture 必须实际使用公共 Scene/组件和渲染管线扩展接口，
+- `RenderLabModule` 和仓库外项目 fixture 必须实际使用公共 Scene/组件和渲染管线扩展接口，
   证明项目模块不再通过内部 include 或私有 Engine 指针获得这些能力。
 
-完成标准：仓库内 PBR 与仓库外临时项目的构建/校验/加载全部通过；项目模块不再依赖
+完成标准：仓库内 RenderLab 与仓库外临时项目的构建/校验/加载全部通过；项目模块不再依赖
 内部头文件或直接访问内部 Engine 指针；项目公共渲染管线扩展点有实际使用者和自动验证；
 `dsm.ps1` 外部路径行为有自动回归检查。
 
@@ -353,7 +353,7 @@ Scene API；项目可以通过公共扩展接口注册渲染管线且不依赖�
     撤销。
 - 将当前 `DSMPluginHostServicesV1`、`DSMPluginApiV1` 升级到 ABI 2；同步更新：
   - `DSMPluginApi` 头文件与 SDK 插件样例。
-  - `PBRTools`、`Engine/Plugins/SamplePlugin`、插件 fixture 和契约测试。
+  - `RenderLabTools`、`Engine/Plugins/SamplePlugin`、插件 fixture 和契约测试。
   - `.dsmplugin.json`、生成的部署 manifest 和 `VerifyModuleGraph.ps1`。
 - 不保留未发布的插件 ABI 1 兼容加载路径；在当前仓库内全部消费者升级后，旧版本必须
   被明确拒绝并给出诊断。
@@ -361,7 +361,7 @@ Scene API；项目可以通过公共扩展接口注册渲染管线且不依赖�
   - 插件作者只使用 Contracts/Plugin 头文件和 Plugin SDK 头。
   - `DSMEditor.lib`、`DSMImGui.lib`、`DSMEngineRuntime.lib` 不进入插件 SDK include/import。
 
-完成标准：SamplePlugin、PBRTools、全部契约 fixture 使用 ABI 2 运行；服务查询/版本/
+完成标准：SamplePlugin、RenderLabTools、全部契约 fixture 使用 ABI 2 运行；服务查询/版本/
 Host 隔离/失败回滚/令牌泄漏测试通过；插件 DLL 不新增 Engine/Editor/ImGui 链接依赖。
 
 ### M6：SDK staging、工具、测试与文档收口
@@ -398,11 +398,11 @@ Host 隔离/失败回滚/令牌泄漏测试通过；插件 DLL 不新增 Engine/
 
 ### M7：完整验证与归档
 
-- 从干净配置执行 `engine`、`pbr`、`pbr-capture` 的 Debug/Release 构建。
+- 从干净配置执行 `engine`、`renderlab`、`renderlab-capture` 的 Debug/Release 构建。
 - Release 验证中检查显式导出与 `/GL`、`/LTCG` 的兼容性结论，确认没有未验证的链接或
   PDB 回归。
 - 构建并运行全部 Engine 单元、契约测试、外部项目 fixture 和 SDK 样例。
-- 运行 PBR RuntimeHost、EditorHost 和插件验证命令。
+- 运行 RenderLab RuntimeHost、EditorHost 和插件验证命令。
 - 使用 `dumpbin` 检查 Runtime/ImGui/Editor/Host/项目模块/插件导出与依赖。
 - 验证项目 fixture 能通过公共 Scene/组件和渲染管线扩展接口工作，且不包含任何模块
   `Private/` 头文件。
@@ -422,10 +422,10 @@ Host 隔离/失败回滚/令牌泄漏测试通过；插件 DLL 不新增 Engine/
 ```powershell
 cmake --preset engine
 cmake --build --preset engine-debug --parallel 8
-cmake --preset pbr
-cmake --build --preset pbr-debug --parallel 8
-cmake --preset pbr-capture
-cmake --build --preset pbr-capture-debug --parallel 8
+cmake --preset renderlab
+cmake --build --preset renderlab-debug --parallel 8
+cmake --preset renderlab-capture
+cmake --build --preset renderlab-capture-debug --parallel 8
 ```
 
 外部项目与 Host：
@@ -434,17 +434,17 @@ cmake --build --preset pbr-capture-debug --parallel 8
 .\Engine\Tools\dsm.ps1 check <外部项目路径>\<Project>.dsmproj
 .\Engine\Tools\dsm.ps1 build <外部项目路径>\<Project>.dsmproj
 .\Engine\Tools\dsm.ps1 validate <外部项目路径>\<Project>.dsmproj
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
-.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 边界与 SDK：
 
 ```powershell
-.\Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\PBR\PBR.dsmproj
+.\Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\RenderLab\RenderLab.dsmproj
 .\Engine\Tools\StageSdk.ps1 -Configuration Debug
 .\Engine\Tools\VerifySdkSample.ps1
-cmake --build build/cmake/pbr-capture --config Debug --target PluginContractTests --parallel 8
+cmake --build build/cmake/renderlab-capture --config Debug --target PluginContractTests --parallel 8
 .\build\verification\plugin-contract\bin\Debug\PluginContractTests.exe
 ```
 
@@ -454,8 +454,8 @@ cmake --build build/cmake/pbr-capture --config Debug --target PluginContractTest
 dumpbin /exports Engine\Binaries\Debug\DSMEngineRuntime.dll
 dumpbin /exports Engine\Binaries\Debug\DSMImGui.dll
 dumpbin /exports Engine\Binaries\Debug\DSMEditor.dll
-dumpbin /exports Projects\PBR\Binaries\Debug\PBRModule.dll
-dumpbin /exports Projects\PBR\Binaries\Debug\EditorPlugins\PBRTools\PBRTools.dll
+dumpbin /exports Projects\RenderLab\Binaries\Debug\RenderLabModule.dll
+dumpbin /exports Projects\RenderLab\Binaries\Debug\EditorPlugins\RenderLabTools\RenderLabTools.dll
 ```
 
 必须检查的负向条件：
@@ -468,18 +468,18 @@ dumpbin /exports Projects\PBR\Binaries\Debug\EditorPlugins\PBRTools\PBRTools.dll
 
 ### 执行结果（2026-12-24）
 
-- `cmake --preset engine` 与 Debug/Release 构建通过；`pbr`、`pbr-capture` 的 Debug/Release
+- `cmake --preset engine` 与 Debug/Release 构建通过；`renderlab`、`renderlab-capture` 的 Debug/Release
   构建通过。
 - `VirtualFileSystemTests`、`SceneBoundsTests`、`ShaderCacheTests`、`RenderGraphCompilerTests`、
   `RenderGraphTests`、`TemporalAATests`、`ImGuiInputTests`、`PluginContractTests` 全部通过。
 - `VerifyExternalProject.ps1 -Configuration Debug -Capture` 通过：仓库外项目构建、RuntimeHost、
   EditorHost、公共 Scene/组件/渲染管线接口与负向 Private/未开放 Public include 检查均通过。
-- `dsm.ps1 check/build/validate Projects\PBR\PBR.dsmproj -Configuration Debug` 通过；
-  RuntimeHost、EditorHost 和 `PBRTools` 插件验证通过。
+- `dsm.ps1 check/build/validate Projects\RenderLab\RenderLab.dsmproj -Configuration Debug` 通过；
+  RuntimeHost、EditorHost 和 `RenderLabTools` 插件验证通过。
 - `StageSdk.ps1 -Configuration Debug` 与 `VerifySdkSample.ps1` 通过；独立样例不依赖
   `DSMEngineRuntime.dll`、`DSMEditor.dll` 或 `DSMImGui.dll`。
 - `dumpbin /exports`：`DSMEngineRuntime.dll` 286、`DSMImGui.dll` 128、`DSMEditor.dll` 11、
-  `PBRModule.dll` 1、`PBRTools.dll` 1、`DSMSamplePlugin.dll` 1；无 `SceneImpl`、`GameObjectImpl`、
+  `RenderLabModule.dll` 1、`RenderLabTools.dll` 1、`DSMSamplePlugin.dll` 1；无 `SceneImpl`、`GameObjectImpl`、
   RenderGraph、ShaderCache、EnTT、Assimp、spdlog 或已删除 ImageIo 导出。
 - `dumpbin /dependents`：Runtime 不依赖 Editor/ImGui；项目模块只依赖 Runtime；外部插件不依赖
   Runtime/Editor/ImGui。
@@ -496,7 +496,7 @@ dumpbin /exports Projects\PBR\Binaries\Debug\EditorPlugins\PBRTools\PBRTools.dll
 - [x] M1：完成 Runtime/Editor 模块 `Public/`/`Private/` 布局、模块本地 CMake include 传播与项目 SDK 白名单。
 - [x] M2：完成 Contracts 迁移、Runtime/ImGui/Editor 显式导出与 `/WHOLEARCHIVE` 移除。
 - [x] M3：完成 `Scene`/`GameObject`/组件公共门面、项目生命周期与公共渲染管线扩展接口。
-- [x] M4：完成 PBR 与仓库外 fixture 的项目模块改造、Runtime manifest ABI 2 和 Host 加载收口。
+- [x] M4：完成 RenderLab 与仓库外 fixture 的项目模块改造、Runtime manifest ABI 2 和 Host 加载收口。
 - [x] M5：完成插件 ABI 2、`queryService`、版本化服务表、令牌回滚与 Host 隔离测试。
 - [x] M6：完成 `Sdk/` 与 `ImportLibs/` 分离、脚本/文档更新和过期目录清理。
 - [x] M7：完成 Debug/Release 构建、全部测试、SDK 样例、外部项目、导出/依赖与 LTO 兼容性验证，并归档本计划。
@@ -505,7 +505,7 @@ dumpbin /exports Projects\PBR\Binaries\Debug\EditorPlugins\PBRTools\PBRTools.dll
 
 ## 意外与发现 (Surprises & Discoveries)
 
-- 生成后的 `PBRModule.vcxproj` 清楚证明项目模块当前实际获得了
+- 生成后的 `RenderLabModule.vcxproj` 清楚证明项目模块当前实际获得了
   `Engine/Source`、`Engine` 以及 EnTT/JSON/spdlog 等 include 路径，因此“项目只能通过
   `Engine/Source/Public` 使用引擎”目前只是文档意图，不是 CMake 现实。
 - `DSM_RUNTIME_API` 不仅在 `Engine/Source/Public` 中出现，也大量出现在 Runtime 内部

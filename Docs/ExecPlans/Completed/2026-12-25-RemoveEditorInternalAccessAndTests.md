@@ -4,7 +4,7 @@
 当前里程碑：M3 验证与归档
 下一步：无；后续构建由用户按需启动
 阻塞与待确认：最终 Scene 句柄引用计数调整后，按用户要求停止剩余 Release/Capture 重编译
-最近一次有效验证：Engine Debug/Release、最终 PBR Debug 构建通过；Debug Runtime/Editor 场景加载验证退出 0；完整 Debug/Release/Capture 矩阵及运行验证在此之前已全部通过
+最近一次有效验证：Engine Debug/Release、最终 RenderLab Debug 构建通过；Debug Runtime/Editor 场景加载验证退出 0；完整 Debug/Release/Capture 矩阵及运行验证在此之前已全部通过
 本轮需要先读的文件：AGENTS.md、PLANS.md、Docs/Verification.md、Engine/BuildSystem/DSMEngineTargets.cmake、Engine/BuildSystem/Root.cmake、Engine/BuildSystem/DSMProjects.cmake、.github/workflows/ci.yml
 
 ## 摘要 (Summary)
@@ -75,8 +75,8 @@
 
 从仓库根目录执行并保存日志：
 
-- Engine Debug/Release 与 PBR Debug/Release；
-- PBR Capture Debug/Release；
+- Engine Debug/Release 与 RenderLab Debug/Release；
+- RenderLab Capture Debug/Release；
 - `dsm.ps1 check/build/validate`；
 - SDK 示例与模块图校验；
 - `git diff --check`。
@@ -97,17 +97,17 @@ cmake --preset engine
 cmake --build --preset engine-debug
 cmake --build --preset engine-release
 
-cmake --preset pbr
-cmake --build --preset pbr-debug
-cmake --build --preset pbr-release
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+cmake --build --preset renderlab-release
 
-cmake --preset pbr-capture
-cmake --build --preset pbr-capture-debug
-cmake --build --preset pbr-capture-release
+cmake --preset renderlab-capture
+cmake --build --preset renderlab-capture-debug
+cmake --build --preset renderlab-capture-release
 
-.\Engine\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-.\Engine\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj
-.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj
+.\Engine\Tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj
+.\Engine\Tools\dsm.ps1 build Projects\RenderLab\RenderLab.dsmproj
+.\Engine\Tools\dsm.ps1 validate Projects\RenderLab\RenderLab.dsmproj
 .\Engine\Tools\StageSdk.ps1 -Configuration Debug
 .\Engine\Tools\VerifySdkSample.ps1 -Configuration Debug
 ```
@@ -149,11 +149,11 @@ cmake --build --preset pbr-capture-release
 
 实际验证结果：
 
-- 配置：`engine`、`pbr`、`pbr-capture`、`project` 全部退出 0。
-- 构建：在最终句柄引用计数调整前，`engine-debug`、`engine-release`、`pbr-debug`、`pbr-release`、`pbr-capture-debug`、`pbr-capture-release` 全部退出 0；调整后重新通过 `engine-debug`、`engine-release` 与 `pbr-debug`。
-- 运行：Debug/Release/Capture 的 Runtime `--validate-runtime` 与 EditorHost `--headless --validate-project` 全部退出 0，项目对象数 484；最终引用计数调整后再次通过 Debug Runtime/Editor、PBR Debug 和 Engine Release 构建。
+- 配置：`engine`、`renderlab`、`renderlab-capture`、`project` 全部退出 0。
+- 构建：在最终句柄引用计数调整前，`engine-debug`、`engine-release`、`renderlab-debug`、`renderlab-release`、`renderlab-capture-debug`、`renderlab-capture-release` 全部退出 0；调整后重新通过 `engine-debug`、`engine-release` 与 `renderlab-debug`。
+- 运行：Debug/Release/Capture 的 Runtime `--validate-runtime` 与 EditorHost `--headless --validate-project` 全部退出 0，项目对象数 484；最终引用计数调整后再次通过 Debug Runtime/Editor、RenderLab Debug 和 Engine Release 构建。
 - 项目入口：`dsm.ps1 check`、`dsm.ps1 build` 与 `dsm.ps1 validate` 通过；`VerifyModuleGraph.ps1` 通过（15 个 Engine 模块、1 个项目、2 个插件）。
 - SDK：`StageSdk.ps1 -Configuration Debug` 与 `VerifySdkSample.ps1 -Configuration Debug` 通过。
 - 日志：`.tmp/verification/editor-access-matrix/`、`.tmp/verification/editor-access-final/`、`.tmp/verification/editor-access-debug/`。
 
-剩余风险：最终 Scene 引用计数修改后，PBR Release 与 Capture 配置没有按用户要求重新编译；但这些配置在功能等价的边界改造后已完整通过一次，且最终修改已通过 Engine Release 编译和 PBR Debug 运行验证。
+剩余风险：最终 Scene 引用计数修改后，RenderLab Release 与 Capture 配置没有按用户要求重新编译；但这些配置在功能等价的边界改造后已完整通过一次，且最终修改已通过 Engine Release 编译和 RenderLab Debug 运行验证。

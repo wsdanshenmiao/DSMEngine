@@ -47,7 +47,7 @@ OSM2World 和 Kenney 各自来源坐标系设置独立旋转，不再给所有�
 默认工作目录：`E:\Code\DSMEngine`。
 
 ```powershell
-xmake build PBR
+xmake build RenderLab
 ```
 
 结果：Release 构建通过。
@@ -62,7 +62,7 @@ Plateau        Size=(289.471,  11.724, 245.210)  MinY=-0.001
 KenneyCity     Size=(254.084,   5.470, 252.920)  MinY=0.000
 ```
 
-`Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj` 通过。
+`Tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj` 通过。
 
 发现 Bistro/Emerald 上下颠倒后，使用与引擎相同的 `DirectXMath` 矩阵实际验证了当前
 四元数的源轴映射，并将二者上轴从源 `+Z` 改为源 `-Z`。重新生成后，两个场景的
@@ -99,5 +99,5 @@ KenneyCity     Size=(254.084,   5.470, 252.920)  MinY=0.000
 - 变换 API 名称与实际语义已经一致。
 - 五个场景使用不同旋转策略，避免把 OSM2World/Kenney 的 Y-up 数据重复转换。
 - 如果后续发现某个资产仍需微调，只修改
-  `Projects/PBR/Config/StressSceneSpecs.json` 中对应模型的 `rotation` 和补偿位置，
+  `Projects/RenderLab/Config/StressSceneSpecs.json` 中对应模型的 `rotation` 和补偿位置，
   然后重新执行 `--scene-spec` 即可。

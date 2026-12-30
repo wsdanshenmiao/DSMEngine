@@ -2,7 +2,7 @@
 当前里程碑：M3 完成
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、PBR Debug/Release 和外部项目 SDK 验证通过
+最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、RenderLab Debug/Release 和外部项目 SDK 验证通过
 本轮需要先读的文件：Engine/Source/Runtime/Scene/Private/Component/Component.h、Engine/Source/Runtime/Scene/Private/Object/GameObjectImpl.h、Engine/Source/Runtime/Scene/Private/Component/ComponentRegistry.cpp
 
 # 组件实例身份与操作本地化
@@ -40,19 +40,19 @@
 ### M3 验证
 
 - 更新 `SceneBoundsTests` 以覆盖依赖约束、组件删除重加、复制后组件身份独立和源组件缺失保留。
-- 构建 Debug/Release Runtime、Host、Editor、PBR 目标和 Scene 测试。
-- 运行 Debug/Release `SceneBoundsTests`、PBR 验证和外部项目 SDK 验证。
+- 构建 Debug/Release Runtime、Host、Editor、RenderLab 目标和 Scene 测试。
+- 运行 Debug/Release `SceneBoundsTests`、RenderLab 验证和外部项目 SDK 验证。
 
 ## 验证 (Validation)
 
-在仓库根目录执行 Debug/Release 定向构建和 `SceneBoundsTests`；构建 Debug PBRModule/PBRTools/DSMEditor 并运行 `dsm.ps1 validate`；执行 `VerifyExternalProject.ps1 -Configuration Debug`。搜索确认 `GameObjectImpl` 不含 `m_ComponentInstances` 和 `GetComponentInstance`。
+在仓库根目录执行 Debug/Release 定向构建和 `SceneBoundsTests`；构建 Debug RenderLabModule/RenderLabTools/DSMEditor 并运行 `dsm.ps1 validate`；执行 `VerifyExternalProject.ps1 -Configuration Debug`。搜索确认 `GameObjectImpl` 不含 `m_ComponentInstances` 和 `GetComponentInstance`。
 
 ## 进展 (Progress)
 
 - 2026-12-24：完成审查并确定对象内组件编号、组件自持身份和本地复制规则方案。
 - 2026-12-24：完成 M1，`IComponent` 持有实例 ID，禁止复制并实现转移所有权的移动；删除 `GameObjectImpl` 的身份映射和维护函数。
 - 2026-12-24：完成 M2，操作表改为 `get/add/remove/copy`，四个组件各自拥有依赖和复制规则，Scene 复制改为通用遍历。
-- 2026-12-24：完成 M3，增强 Scene 测试并完成 Debug/Release、PBR 和外部项目验证。
+- 2026-12-24：完成 M3，增强 Scene 测试并完成 Debug/Release、RenderLab 和外部项目验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -71,4 +71,4 @@
 
 组件实例身份已直接归属内部组件，`GameObjectImpl` 不再维护公共类型到实例身份的影子映射。组件操作、依赖和复制规则已经按组件聚合，`Scene.cpp` 只保留通用复制入口和 NativeScript 特例。
 
-运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Engine 目标、Debug/Release `SceneBoundsTests`、Debug/Release PBR 验证和外部项目 SDK 验证全部通过。没有已知功能阻塞；项目自定义组件登记、通用反射以及 NativeScript 的统一操作描述仍为后续事项。
+运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Engine 目标、Debug/Release `SceneBoundsTests`、Debug/Release RenderLab 验证和外部项目 SDK 验证全部通过。没有已知功能阻塞；项目自定义组件登记、通用反射以及 NativeScript 的统一操作描述仍为后续事项。

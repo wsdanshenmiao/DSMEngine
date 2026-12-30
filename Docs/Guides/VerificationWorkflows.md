@@ -35,7 +35,7 @@
 
 - `Engine/Source/Runtime/`
 - `Engine/Source/Editor/`
-- `Projects/PBR/`
+- `Projects/RenderLab/`
 - 影响编译的头文件、源文件或模块本地 `CMakeLists.txt`。
 
 默认工作目录：仓库根目录。
@@ -53,17 +53,17 @@ cmake --preset engine
 cmake --build --preset engine-debug
 ```
 
-构建 PBR 的 Host、Runtime 模块和 Editor 工具插件：
+构建 RenderLab 的 Host、Runtime 模块和 Editor 工具插件：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-debug
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
 ```
 
 或只构建单个目标：
 
 ```powershell
-cmake --build build/cmake/pbr --config Debug --target PBRModule
+cmake --build build/cmake/renderlab --config Debug --target RenderLabModule
 ```
 
 成功标准：
@@ -87,9 +87,9 @@ cmake --build build/cmake/pbr --config Debug --target PBRModule
 命令：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-debug
-python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+python Engine\Tools\dsm.py run Projects\RenderLab\RenderLab.dsmproj
 ```
 
 记录内容：
@@ -102,7 +102,7 @@ python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj
 
 成功标准：
 
-- `DSMEngineHost`、`DSMEditorHost`、`PBRModule` 能构建，Host 能加载项目模块并启动。
+- `DSMEngineHost`、`DSMEditorHost`、`RenderLabModule` 能构建，Host 能加载项目模块并启动。
 - 目标路径无明显崩溃、黑屏、资源缺失或断言。
 - 用户可见行为符合本次任务定义。
 
@@ -120,11 +120,11 @@ python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj
 命令：
 
 ```powershell
-cmake --preset pbr
+cmake --preset renderlab
 python Engine\Tools\dsm.py verify-module-graph `
-  --manifest build\cmake\pbr\generated\dsm_modules.json `
-  --project-file Projects\PBR\PBR.dsmproj
-cmake --build --preset pbr-debug
+  --manifest build\cmake\renderlab\generated\dsm_modules.json `
+  --project-file Projects\RenderLab\RenderLab.dsmproj
+cmake --build --preset renderlab-debug
 ```
 
 成功标准：
@@ -147,15 +147,15 @@ cmake --build --preset pbr-debug
 命令：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-release
+cmake --preset renderlab
+cmake --build --preset renderlab-release
 ```
 
 Capture 配置：
 
 ```powershell
-cmake --preset pbr-capture
-cmake --build --preset pbr-capture-debug
+cmake --preset renderlab-capture
+cmake --build --preset renderlab-capture-debug
 ```
 
 成功标准：

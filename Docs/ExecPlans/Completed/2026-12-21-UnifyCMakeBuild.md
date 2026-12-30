@@ -6,7 +6,7 @@
 当前里程碑：C5 完整验证与归档
 下一步：无（计划已完成并归档）
 阻塞与待确认：无
-最近一次有效验证：`engine-debug`、`pbr-debug`、`pbr-capture-debug` 构建通过；7 个测试 EXE、3 个 Host 验证、2 个插件验证、SDK 样例与 `dumpbin` 边界检查全部通过（2026-12-21）
+最近一次有效验证：`engine-debug`、`renderlab-debug`、`renderlab-capture-debug` 构建通过；7 个测试 EXE、3 个 Host 验证、2 个插件验证、SDK 样例与 `dumpbin` 边界检查全部通过（2026-12-21）
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、`Docs/Verification.md`、`Engine/CMakeLists.txt`、`Engine/BuildSystem/DSMEngineTargets.cmake`、`Engine/Tools/StageRuntimeClosure.ps1`
 
 ## 摘要 (Summary)
@@ -47,7 +47,7 @@ CMake 与 Xmake 的外部库、生成流程和故障模式出现差异，也增�
 
 ### C0：基线冻结与依赖固定
 
-- 确认现有 CMake `pbr`/`pbr-capture`、Host、插件和 SDK 行为作为迁移基线。
+- 确认现有 CMake `renderlab`/`renderlab-capture`、Host、插件和 SDK 行为作为迁移基线。
 - 让本地 DXC 1.8.2405 kit 可从 `-DDSM_DXC_KIT_DIR` 或 `build/dependencies/dxc-1.8.2405`
   解析，不再依赖 Xmake 包缓存。
 - 新增 `Engine/Tools/InstallDxc.ps1`，为干净环境提供确定性下载和 SHA-256 校验入口。
@@ -107,12 +107,12 @@ CMake 与 Xmake 的外部库、生成流程和故障模式出现差异，也增�
 
 - 清理生成目录后，用 VS 18 内置 CMake 配置并构建：
   - `engine-debug`
-  - `pbr-debug`
-  - `pbr-capture-debug`
+  - `renderlab-debug`
+  - `renderlab-capture-debug`
   - `PluginContractTests`
   - `DSMSamplePlugin`
 - 运行全部 Engine 单元、契约和 GPU 测试。
-- 运行 PBR Runtime/Editor Host 验证、PBRTools/SamplePlugin 验证和 SDK 独立样例验证。
+- 运行 RenderLab Runtime/Editor Host 验证、RenderLabTools/SamplePlugin 验证和 SDK 独立样例验证。
 - 用 `dumpbin` 复核 Runtime/Editor/Host/项目模块/插件依赖与导出。
 - 检查 `Projects/*/Binaries` 无项目 EXE 和旧运行库残留。
 - 执行 `git diff --check`、JSON/PowerShell 语法检查和旧 Xmake 引用扫描。
@@ -130,18 +130,18 @@ CMake 使用 VS 18 自带版本：
 $cmake = 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 & $cmake --preset engine
 & $cmake --build --preset engine-debug
-& $cmake --preset pbr
-& $cmake --build --preset pbr-debug
-& $cmake --preset pbr-capture
-& $cmake --build --preset pbr-capture-debug
+& $cmake --preset renderlab
+& $cmake --build --preset renderlab-debug
+& $cmake --preset renderlab-capture
+& $cmake --build --preset renderlab-capture-debug
 ```
 
 行为验证：
 
 ```powershell
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
-.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
-.\Engine\Binaries\Debug-Capture\DSMEngine.exe --no-streamline --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug-Capture\PBR.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
+.\Engine\Binaries\Debug-Capture\DSMEngine.exe --no-streamline --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug-Capture\RenderLab.runtime.json --validate-runtime
 ```
 
 测试与边界：
@@ -203,11 +203,11 @@ $cmake = 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\Comm
 
 验证证据：
 
-- VS 18 内置 CMake：`engine-debug`、`pbr-debug`、`pbr-capture-debug` 全部退出 0；`pbr-capture` 是在最终目录布局下从空构建目录完成的全量构建。
+- VS 18 内置 CMake：`engine-debug`、`renderlab-debug`、`renderlab-capture-debug` 全部退出 0；`renderlab-capture` 是在最终目录布局下从空构建目录完成的全量构建。
 - 测试：`VirtualFileSystemTests`、`SceneBoundsTests`、`ShaderCacheTests`、`RenderGraphCompilerTests`、`RenderGraphTests`、`TemporalAATests`、`PluginContractTests` 全部退出 0。
-- Host：PBR Runtime Host `--validate-runtime`、EditorHost `--headless --validate-project`、Capture Runtime Host `--validate-runtime` 全部退出 0，加载 484 个对象与 Sponza100Lights 场景。
-- 插件与 SDK：PBRTools、SamplePlugin 插件验证退出 0；`StageSdk.ps1` 与 `VerifySdkSample.ps1` 通过，样例不依赖 Runtime/Editor/ImGui。
-- 边界：`dumpbin` 检查通过。Runtime Debug 导出 641 个显式符号且无 Assimp/pugixml/stb；Capture Runtime 不依赖 Streamline；Editor 导出 11 个符号；PBRModule 与两个插件各仅导出 1 个固定 C 入口；Runtime Host 不依赖 Editor/ImGui；项目输出目录无 EXE。
+- Host：RenderLab Runtime Host `--validate-runtime`、EditorHost `--headless --validate-project`、Capture Runtime Host `--validate-runtime` 全部退出 0，加载 484 个对象与 Sponza100Lights 场景。
+- 插件与 SDK：RenderLabTools、SamplePlugin 插件验证退出 0；`StageSdk.ps1` 与 `VerifySdkSample.ps1` 通过，样例不依赖 Runtime/Editor/ImGui。
+- 边界：`dumpbin` 检查通过。Runtime Debug 导出 641 个显式符号且无 Assimp/pugixml/stb；Capture Runtime 不依赖 Streamline；Editor 导出 11 个符号；RenderLabModule 与两个插件各仅导出 1 个固定 C 入口；Runtime Host 不依赖 Editor/ImGui；项目输出目录无 EXE。
 - 工具与仓库：`VerifyModuleGraph.ps1` 有效图和循环依赖反例检查通过；`Verify.ps1`、`dsm.ps1`、`TestVerify.ps1`、`TestRepositoryHygiene.ps1` 通过；PowerShell 语法、JSON 解析、`git diff --check`、`git diff --cached --check` 和新文件空白检查通过；旧 Xmake/中央清单引用扫描无命中。
 
-剩余限制：当前仍只支持 Windows/MSVC。后续兼容性修复已将默认 preset 调整为 `Visual Studio 17 2022` + MSVC 14.44，并使用普通 PATH 中的 CMake 重新完成 `pbr-capture-debug` 全量构建；GitHub Actions 继续使用同一 generator。
+剩余限制：当前仍只支持 Windows/MSVC。后续兼容性修复已将默认 preset 调整为 `Visual Studio 17 2022` + MSVC 14.44，并使用普通 PATH 中的 CMake 重新完成 `renderlab-capture-debug` 全量构建；GitHub Actions 继续使用同一 generator。

@@ -2,7 +2,7 @@
 当前里程碑：M3 完成
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：2026-12-24 Debug/Release 定向构建、SceneBoundsTests、PBR 验证和外部项目 SDK 验证通过
+最近一次有效验证：2026-12-24 Debug/Release 定向构建、SceneBoundsTests、RenderLab 验证和外部项目 SDK 验证通过
 本轮需要先读的文件：Engine/Source/Runtime/Scene/Public/GameObject.h、Engine/Source/Runtime/Scene/Public/Component/ComponentHandle.h、Engine/Source/Runtime/Scene/Private/Component/ComponentRegistry.cpp
 
 # 模板化场景组件架构
@@ -49,7 +49,7 @@ GameObject found = scene.FindFirstObjectWithComponent<CameraComponent>();
 
 ### M3 调用点、文档与测试
 
-- 更新 Editor 组件面板、EditorViewport、PBR 项目验证模块以及外部项目 SDK fixture，统一使用模板接口。
+- 更新 Editor 组件面板、EditorViewport、RenderLab 项目验证模块以及外部项目 SDK fixture，统一使用模板接口。
 - 在 `Engine/Tests/Unit/SceneBounds/SceneBoundsTests.cpp` 增加公共 Scene 门面验证：组件增删、组件句柄在删除重加后失效、对象销毁后旧对象句柄失效、场景复制后旧句柄不指向副本对象。
 - 更新 `Docs/Architecture/ModuleGraph.md`，记录稳定组件 ID、模板公共入口和私有存储边界。
 - 搜索源码、测试和文档，删除旧方法名和 `SceneComponentType` 的残留引用。
@@ -71,11 +71,11 @@ cmake --build build/cmake/engine --config Debug --target DSMEngineRuntime DSMEng
 .\build\verification\scene-bounds\Debug\SceneBoundsTests.exe
 ```
 
-3. 配置并构建 PBR 相关目标：
+3. 配置并构建 RenderLab 相关目标：
 
 ```powershell
-cmake --preset pbr
-cmake --build build/cmake/pbr --config Debug --target PBRModule PBRTools DSMEditor
+cmake --preset renderlab
+cmake --build build/cmake/renderlab --config Debug --target RenderLabModule RenderLabTools DSMEditor
 ```
 
 4. 运行 Release 定向构建与场景测试，检查不同优化配置下的导出和模板调用：
@@ -83,7 +83,7 @@ cmake --build build/cmake/pbr --config Debug --target PBRModule PBRTools DSMEdit
 ```powershell
 cmake --build build/cmake/engine --config Release --target DSMEngineRuntime DSMEngineHost DSMEditorHost SceneBoundsTests
 .\build\verification\scene-bounds\Release\SceneBoundsTests.exe
-cmake --build build/cmake/pbr --config Release --target PBRModule PBRTools DSMEditor
+cmake --build build/cmake/renderlab --config Release --target RenderLabModule RenderLabTools DSMEditor
 ```
 
 5. 运行外部项目 SDK 验证，覆盖独立编译的项目 DLL 使用模板公共接口：
@@ -92,12 +92,12 @@ cmake --build build/cmake/pbr --config Release --target PBRModule PBRTools DSMEd
 .\Engine\Tests\Integration\VerifyExternalProject.ps1 -Configuration Debug
 ```
 
-6. 运行 PBR 项目检查、构建和验证：
+6. 运行 RenderLab 项目检查、构建和验证：
 
 ```powershell
-.\Engine\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-.\Engine\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj
-.\Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj
+.\Engine\Tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj
+.\Engine\Tools\dsm.ps1 build Projects\RenderLab\RenderLab.dsmproj
+.\Engine\Tools\dsm.ps1 validate Projects\RenderLab\RenderLab.dsmproj
 ```
 
 7. 检查文档和残留引用：
@@ -115,15 +115,15 @@ rg -n "SceneComponentType|HasTransformComponent|GetTransformComponent|AddTransfo
 
 - 2026-12-24：完成 M1，公共组件改用固定类型 ID、值句柄和 GameObject/Scene 模板接口。
 - 2026-12-24：完成 M2，加入显式私有组件操作表、场景/对象/组件实例失效语义，并消除 Camera 缓存悬空 Transform 指针。
-- 2026-12-24：完成 M3 的 Editor、PBR、外部项目 fixture 和 Scene 单元测试修改；Engine 定向构建与 `SceneBoundsTests` 通过。
-- 2026-12-24：Debug 与 Release 的 `DSMEngineRuntime`、`DSMEngineHost`、`DSMEditorHost`、PBRModule、PBRTools、DSMEditor 构建通过；Debug 与 Release `SceneBoundsTests` 通过。
-- 2026-12-24：Debug PBR `check/build/validate`、Release PBR `validate` 和 `VerifyExternalProject.ps1 -Configuration Debug` 通过。
+- 2026-12-24：完成 M3 的 Editor、RenderLab、外部项目 fixture 和 Scene 单元测试修改；Engine 定向构建与 `SceneBoundsTests` 通过。
+- 2026-12-24：Debug 与 Release 的 `DSMEngineRuntime`、`DSMEngineHost`、`DSMEditorHost`、RenderLabModule、RenderLabTools、DSMEditor 构建通过；Debug 与 Release `SceneBoundsTests` 通过。
+- 2026-12-24：Debug RenderLab `check/build/validate`、Release RenderLab `validate` 和 `VerifyExternalProject.ps1 -Configuration Debug` 通过。
 - 2026-12-24：`git diff --check`、新文件显式空白检查和旧 Scene API 残留搜索通过。
 
 ## 意外与发现 (Surprises & Discoveries)
 
 - Camera 当前在构造时缓存 `TransformComponentImpl*`，而 EnTT 组件池扩容和 Transform 删除会使该指针失效；模板化添加需要同时消除这个隐患。
-- Release 首次验证时 Engine 内建 `DSMSamplePlugin` 尚未以 Release 配置构建；补建后 Release PBR 验证通过，不涉及源码修改。
+- Release 首次验证时 Engine 内建 `DSMSamplePlugin` 尚未以 Release 配置构建；补建后 Release RenderLab 验证通过，不涉及源码修改。
 
 ## 决策记录 (Decision Log)
 
@@ -138,4 +138,4 @@ rg -n "SceneComponentType|HasTransformComponent|GetTransformComponent|AddTransfo
 
 公共场景 API 已恢复为模板化组件访问。项目模块和仓库外独立编译的模块均能使用 `GetComponent<T>`、`AddComponent<T>`、`RemoveComponent<T>` 与 `FindFirstObjectWithComponent<T>`，不需要包含 Scene 私有头或链接内部静态模块。
 
-运行证据位于 `.tmp/verification/scene-components/`，包括 Engine/PBR Debug 与 Release 构建日志、PBR 验证输出和外部项目验证日志。没有已知功能阻塞；项目自定义组件、通用反射与自动化复制/序列化登记仍是明确延期项。
+运行证据位于 `.tmp/verification/scene-components/`，包括 Engine/RenderLab Debug 与 Release 构建日志、RenderLab 验证输出和外部项目验证日志。没有已知功能阻塞；项目自定义组件、通用反射与自动化复制/序列化登记仍是明确延期项。

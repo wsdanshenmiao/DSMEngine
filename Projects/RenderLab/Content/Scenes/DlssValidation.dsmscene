@@ -146,7 +146,7 @@
             "behaviours": [
                 {
                     "enabled": true,
-                    "type": "pbr.dlss-validation.motion"
+                    "type": "renderlab.dlss-validation.motion"
                 }
             ],
             "components": [
@@ -164,8 +164,8 @@
                 {
                     "fields": {
                         "position": [
-                            5.633193016052246,
-                            0.1822764277458191,
+                            6.839527606964111,
+                            0.30516430735588074,
                             3.549999952316284
                         ],
                         "rotation": [
@@ -224,7 +224,7 @@
                     },
                     "type": {
                         "localName": "DlssValidation.Motion",
-                        "ownerModuleId": "pbr.runtime"
+                        "ownerModuleId": "renderlab.runtime"
                     }
                 }
             ],
@@ -833,7 +833,7 @@
             "behaviours": [
                 {
                     "enabled": true,
-                    "type": "pbr.dlss-validation.transparent-motion"
+                    "type": "renderlab.dlss-validation.transparent-motion"
                 }
             ],
             "components": [
@@ -851,7 +851,7 @@
                 {
                     "fields": {
                         "position": [
-                            0.26614588499069214,
+                            -0.0711616575717926,
                             0.550000011920929,
                             3.0
                         ],
@@ -911,7 +911,7 @@
                     },
                     "type": {
                         "localName": "DlssValidation.Motion",
-                        "ownerModuleId": "pbr.runtime"
+                        "ownerModuleId": "renderlab.runtime"
                     }
                 }
             ],

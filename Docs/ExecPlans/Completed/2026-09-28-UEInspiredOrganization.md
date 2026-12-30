@@ -37,9 +37,9 @@ D:\Code\DSMEngine\
 │  ├─ Content/                    # 仅放引擎/编辑器共享内容
 │  └─ Config/
 ├─ Projects/                      # 每个可启动项目一个目录
-│  ├─ PBR/
-│  │  ├─ PBR.dsmproj
-│  │  ├─ Source/PBR/
+│  ├─ RenderLab/
+│  │  ├─ RenderLab.dsmproj
+│  │  ├─ Source/RenderLab/
 │  │  ├─ Content/
 │  │  ├─ Shaders/
 │  │  ├─ Config/
@@ -75,7 +75,7 @@ D:\Code\DSMEngine\
 
 1. `D:\Code\DSMEngine\DSMEngine\xmake.lua` 使用 `add_files("**.cpp")`，因此 `D:\Code\DSMEngine\DSMEngine\Runtime` 和 `D:\Code\DSMEngine\DSMEngine\Editor` 的实现目前都进入同一个 `DSMEngine` 静态库。
 2. `D:\Code\DSMEngine\ThirdParty\xmake.lua` 将 GLFW、ImGui、DDSTextureLoader 等实现放入一个 `ThirdParty` 目标，并把多个第三方 include 目录以 public 方式向上游传播。
-3. `D:\Code\DSMEngine\Samples\PBR` 和 `D:\Code\DSMEngine\Samples\RayTracing` 是可执行目标，但没有自己的项目根、配置目录、Content 根和 Saved 根。
+3. `D:\Code\DSMEngine\Samples\RenderLab` 和 `D:\Code\DSMEngine\Samples\RayTracing` 是可执行目标，但没有自己的项目根、配置目录、Content 根和 Saved 根。
 4. `D:\Code\DSMEngine\Projects\Sponza.dsmproj` 和 `D:\Code\DSMEngine\Projects\test0.dsmproj` 目前记录 `D:\Code\DSMEngine\...` 形式的绝对路径；换机器、换工作区或复制项目后，描述文件不具备可搬迁性。
 5. `D:\Code\DSMEngine\Projects\Assets` 与 `D:\Code\DSMEngine\Samples\Assets` 分别约有 348 和 407 个文件，合计约 1.79 GB；当前 `AssetsCopy` 还会在构建后把 `Samples\Assets` 投递到二进制目录。
 6. `D:\Code\DSMEngine\DSMEngine\Editor\Project.cpp` 既负责项目/场景文件读写，又直接替换全局 Scene；`D:\Code\DSMEngine\DSMEngine\Editor\Serializer\Serializer.h` 同时依赖 Runtime 类型和 Editor 的 Project 类型，项目描述、场景序列化和编辑器工作流尚未分层。
@@ -136,17 +136,17 @@ Engine/Config/             # 引擎默认配置
 
 每个项目目录包含一个与目录同名的 `.dsmproj`。项目根通过描述文件确定，不通过当前进程工作目录猜测。
 
-推荐的 `PBR.dsmproj` v1：
+推荐的 `RenderLab.dsmproj` v1：
 
 ```json
 {
   "schemaVersion": 1,
-  "name": "PBR",
+  "name": "RenderLab",
   "startupScene": "Content/Scenes/Sponza.dsmscene",
-  "sourceModules": ["PBR"],
+  "sourceModules": ["RenderLab"],
   "contentRoots": ["Content", "../Shared/Content"],
   "shaderRoots": ["Shaders"],
-  "startupTarget": "PBR"
+  "startupTarget": "RenderLab"
 }
 ```
 
@@ -268,9 +268,9 @@ public:
 推荐提供一个薄封装工具，而不是要求每个人手写 xmake 参数：
 
 ```text
-Tools/dsm.ps1 build Projects/PBR/PBR.dsmproj
-Tools/dsm.ps1 run   Projects/PBR/PBR.dsmproj
-Tools/dsm.ps1 check Projects/PBR/PBR.dsmproj
+Tools/dsm.ps1 build Projects/RenderLab/RenderLab.dsmproj
+Tools/dsm.ps1 run   Projects/RenderLab/RenderLab.dsmproj
+Tools/dsm.ps1 check Projects/RenderLab/RenderLab.dsmproj
 ```
 
 该工具只负责：
@@ -281,7 +281,7 @@ Tools/dsm.ps1 check Projects/PBR/PBR.dsmproj
 4. 把当前工作目录设为项目根或显式传递项目根；
 5. 把验证摘要写入 `Projects/<Name>/Saved/Verification/`。
 
-不建议让用户直接把当前目录切到 `bin/<target>` 再启动。`xmake run PBR` 可以作为底层兼容入口，但文档和 CI 应以 `.dsmproj` 命令为主。
+不建议让用户直接把当前目录切到 `bin/<target>` 再启动。`xmake run RenderLab` 可以作为底层兼容入口，但文档和 CI 应以 `.dsmproj` 命令为主。
 
 ### 项目切换
 
@@ -306,11 +306,11 @@ Tools/dsm.ps1 check Projects/PBR/PBR.dsmproj
 | `D:\Code\DSMEngine\DSMEngine\Runtime` | `D:\Code\DSMEngine\Engine\Source\Runtime` | 引擎 Runtime 根 |
 | `D:\Code\DSMEngine\DSMEngine\Editor` | `D:\Code\DSMEngine\Engine\Source\Editor` | 编辑器根；从 Runtime target 移出 |
 | `D:\Code\DSMEngine\DSMEngine\Shaders` | `D:\Code\DSMEngine\Engine\Shaders` | 引擎 shader 根 |
-| `D:\Code\DSMEngine\Samples\PBR\PBR.cpp` | `D:\Code\DSMEngine\Projects\PBR\Source\PBR\Private\PBRMain.cpp` | 项目入口 |
+| `D:\Code\DSMEngine\Samples\RenderLab\RenderLab.cpp` | `D:\Code\DSMEngine\Projects\RenderLab\Source\RenderLab\Private\RenderLabMain.cpp` | 项目入口 |
 | `D:\Code\DSMEngine\Samples\RayTracing\*` | `D:\Code\DSMEngine\Projects\RayTracing\Source\RayTracing\Private\*` | 项目代码和验证入口分开 |
 | `D:\Code\DSMEngine\Samples\RayTracing\RestirDI\Shaders` | `D:\Code\DSMEngine\Projects\RayTracing\Shaders\RestirDI` | 项目 shader |
 | `D:\Code\DSMEngine\Projects\Assets` | `D:\Code\DSMEngine\Projects\Shared\Content` 或具体项目 `Content` | 先做清单/哈希确认，再迁移 |
-| `D:\Code\DSMEngine\Samples\Assets` | `D:\Code\DSMEngine\Projects\PBR\Content` 或共享 Content | 消除重复源；不得盲删 |
+| `D:\Code\DSMEngine\Samples\Assets` | `D:\Code\DSMEngine\Projects\RenderLab\Content` 或共享 Content | 消除重复源；不得盲删 |
 | `D:\Code\DSMEngine\Projects\Sponza.dsmproj` | `D:\Code\DSMEngine\Projects\Sponza\Sponza.dsmproj` | 描述文件与项目根同目录 |
 | `D:\Code\DSMEngine\Projects\test0.dsmproj` | `D:\Code\DSMEngine\Projects\test0\test0.dsmproj` | 同上 |
 | `D:\Code\DSMEngine\DSMEngine\Editor\Serializer` | 第一阶段保留在 `Engine/Source/Editor/Serialization`；稳定后移至 `Engine/Source/Runtime/Serialization` | 先拆依赖，再决定最终归属 |
@@ -327,15 +327,15 @@ Tools/dsm.ps1 check Projects/PBR/PBR.dsmproj
 DSMThirdParty
       ↓
 DSMEngine  (Runtime only)
-      ├── PBR
+      ├── RenderLab
       └── RayTracing
 
 DSMEditor  → DSMEngine
-      ├── PBR-Editor style executable（如果保留编辑器启动）
+      ├── RenderLab-Editor style executable（如果保留编辑器启动）
       └── RayTracing-Editor style executable（如果需要）
 ```
 
-PBR 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DSMEngine + DSMEditor`；RayTracing 的纯渲染验证目标应尽量只依赖 `DSMEngine`，编辑器模式再额外依赖 `DSMEditor`。这样可以验证 Editor 不是 Runtime 的隐式依赖。
+RenderLab 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DSMEngine + DSMEditor`；RayTracing 的纯渲染验证目标应尽量只依赖 `DSMEngine`，编辑器模式再额外依赖 `DSMEditor`。这样可以验证 Editor 不是 Runtime 的隐式依赖。
 
 ### Xmake 组织原则
 
@@ -370,7 +370,7 @@ PBR 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DS
 - 定义 `.dsmproj` schema v1 和相对路径规则；
 - 列出 `Projects/Assets` 与 `Samples/Assets` 的文件清单、SHA-256 和引用者；
 - 生成当前 include、target、shader、Content 的依赖地图；
-- 明确 PBR、RayTracing 的运行模式：纯 Runtime、Editor、Validation；
+- 明确 RenderLab、RayTracing 的运行模式：纯 Runtime、Editor、Validation；
 - 将本方案标为实施 ExecPlan，后续每个里程碑记录实际命令和差异。
 
 **完成判据：**
@@ -393,7 +393,7 @@ PBR 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DS
 
 **完成判据：**
 
-- 将仓库复制到另一个目录后，PBR 和 Sponza 项目仍能加载同一个场景；
+- 将仓库复制到另一个目录后，RenderLab 和 Sponza 项目仍能加载同一个场景；
 - 从仓库根目录、项目目录和 `Binaries/Win64` 启动，资源搜索结果一致；
 - 故意破坏 startupScene 时，当前已打开项目不被替换。
 
@@ -408,12 +408,12 @@ PBR 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DS
 - 更新 include 根和 xmake `add_files` 范围；
 - 新增 `DSMEditor` target；
 - 把 Serializer 的 Editor 依赖收敛到明确的 Project/Serialization 模块；
-- PBR 显式依赖 `DSMEditor`，RayTracing 纯验证目标不依赖 `DSMEditor`。
+- RenderLab 显式依赖 `DSMEditor`，RayTracing 纯验证目标不依赖 `DSMEditor`。
 
 **完成判据：**
 
 - `xmake build DSMEngine` 不编译任何 Editor `.cpp`；
-- `xmake build PBR` 和 RayTracing 验证目标都通过；
+- `xmake build RenderLab` 和 RayTracing 验证目标都通过；
 - 删除/隐藏 `Engine/Source/Editor` 后，纯 Runtime 示例仍能编译；
 - 用链接器或 xmake target 信息确认 Runtime 没有反向依赖 Editor。
 
@@ -423,7 +423,7 @@ PBR 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DS
 
 **工作项：**
 
-- 将 PBR 和 RayTracing 放入各自 `Projects/<Name>`；
+- 将 RenderLab 和 RayTracing 放入各自 `Projects/<Name>`；
 - 把项目入口、项目 shader、验证代码归入对应项目；
 - 根据清单和哈希将资产放入项目 Content 或 `Projects/Shared/Content`；
 - 删除 `AssetsCopy` 作为普通构建必经步骤，改为运行时搜索根和发布 staging；
@@ -431,7 +431,7 @@ PBR 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DS
 
 **完成判据：**
 
-- 不运行资产全量复制也能启动 PBR、加载模型和 shader；
+- 不运行资产全量复制也能启动 RenderLab、加载模型和 shader；
 - 修改一个项目 Content 不影响其他项目；
 - 共享资产只保留一份源文件；
 - `git diff --check`、构建和运行期资源加载均通过。
@@ -485,18 +485,18 @@ PBR 当前直接使用 `DSMEditor`，因此它的目标依赖应明确写成 `DS
 | `Get-Content -Raw Docs\Verification.md` | `D:\Code\DSMEngine` | 通过 | 已确认验证入口和产物协议 |
 | `git status --short --branch` | `D:\Code\DSMEngine` | 通过 | 创建本方案前工作树为 `main` 且无未提交改动；本次新增本计划文档 |
 | `xmake show -t DSMEngine --verbose` | `D:\Code\DSMEngine` | 通过 | 确认当前 DSMEngine 是单一静态库且包含 `DSMEngine\**.cpp` |
-| `xmake show -t PBR --verbose` | `D:\Code\DSMEngine` | 通过 | 确认 PBR 仅通过 DSMEngine 间接获取 Editor/ThirdParty 边界 |
+| `xmake show -t RenderLab --verbose` | `D:\Code\DSMEngine` | 通过 | 确认 RenderLab 仅通过 DSMEngine 间接获取 Editor/ThirdParty 边界 |
 | PowerShell 文件/目录统计 | `D:\Code\DSMEngine` | 通过 | 确认 Projects/Samples 资产重复和当前模块规模 |
 
 实施 M1 后的最小验证矩阵：
 
 ```text
 xmake build DSMEngine
-xmake build PBR
+xmake build RenderLab
 xmake build RayTracing
-Tools/dsm.ps1 check Projects/PBR/PBR.dsmproj
+Tools/dsm.ps1 check Projects/RenderLab/RenderLab.dsmproj
 Tools/dsm.ps1 check Projects/RayTracing/RayTracing.dsmproj
-Tools/dsm.ps1 run Projects/PBR/PBR.dsmproj
+Tools/dsm.ps1 run Projects/RenderLab/RenderLab.dsmproj
 Tools/dsm.ps1 run Projects/RayTracing/RayTracing.dsmproj -- --validate-render
 ```
 
@@ -517,7 +517,7 @@ Tools/dsm.ps1 run Projects/RayTracing/RayTracing.dsmproj -- --validate-render
 
 - [x] 读取 `D:\Code\DSMEngine\AGENTS.md`、`PLANS.md`、`Docs\README.md`、`Docs\Verification.md`。
 - [x] 检查当前 git 状态和顶层目录。
-- [x] 检查根、Runtime、ThirdParty、PBR、RayTracing 的 Xmake 目标边界。
+- [x] 检查根、Runtime、ThirdParty、RenderLab、RayTracing 的 Xmake 目标边界。
 - [x] 检查项目描述文件、Serializer、Editor/Runtime 依赖和 Content 重复情况。
 - [x] 结合本机 UE 项目及官方文档确定借鉴范围。
 - [x] 形成“不照搬 UE、只保留 Engine/Project/Module/Content 四个核心概念”的方案。
@@ -574,7 +574,7 @@ Tools/dsm.ps1 run Projects/RayTracing/RayTracing.dsmproj -- --validate-render
 
 **决定**：否。只有具有独立启用开关、资源、依赖和验证闭环的功能才进入 `Plugins/`。
 
-**原因**：当前 PBR、RayTracing、ReSTIR DI 更像项目/示例内容，不需要引入插件发现和生命周期系统。
+**原因**：当前 RenderLab、RayTracing、ReSTIR DI 更像项目/示例内容，不需要引入插件发现和生命周期系统。
 
 ---
 
@@ -602,18 +602,18 @@ Tools/dsm.ps1 run Projects/RayTracing/RayTracing.dsmproj -- --validate-render
 
 ### 已完成
 
-- [x] 将 Runtime、Editor、Shaders、ThirdParty、PBR、RayTracing 和 Content 按 Engine/Project 结构迁移。
+- [x] 将 Runtime、Editor、Shaders、ThirdParty、RenderLab、RayTracing 和 Content 按 Engine/Project 结构迁移。
 - [x] 将顶层 Git 子模块路径统一到 `Engine/ThirdParty/*`，并修复当前工作树中子模块及 DXC 嵌套子模块的本地 Git 元数据路径。
 - [x] 新增 `DSMEngine`、`DSMEditor`、`EngineThirdParty` 的 Xmake/CMake 目标边界。
 - [x] Assimp 在 Xmake 和 CMake 中均从仓库子模块源码构建；没有调用系统 Assimp 包。
 - [x] 新增 CMake 根入口、Engine/ThirdParty/Project CMake 文件和 `CMakePresets.json`。
 - [x] 将项目描述文件改为 schema v1 相对路径格式，并新增 `ContentPaths` 与 `tools/dsm.ps1`。
 - [x] 合并共享 Content，验证并删除 345 个重复模型文件；普通构建移除全量 `AssetsCopy`。
-- [x] 完成 Xmake/CMake 的 Engine、PBR、RayTracing Debug 构建验证。
+- [x] 完成 Xmake/CMake 的 Engine、RenderLab、RayTracing Debug 构建验证。
 
 ### 当前剩余
 
-- [ ] 执行 PBR/RayTracing 的交互运行和人工渲染观察。
+- [ ] 执行 RenderLab/RayTracing 的交互运行和人工渲染观察。
 - [ ] 将 `RendererDX12` 中的 ImGui/ImGuizmo 后端进一步移动到 Editor 侧渲染桥接；当前仍可构建，但 Runtime 对 UI 后端存在实现级依赖。
 - [ ] 执行 Release 构建、完整场景加载、设备丢失和非 RTX 设备验证。
 

@@ -57,7 +57,7 @@ Unreal RDG 使用 `FRDGBuilder::AddPass` 接收参数结构和延迟执行 lambd
 - `Engine/Source/Runtime/Render/Renderer/DeferredRenderer/`
 - `Tests/RenderGraph/`
 - `Tests/TemporalAA/TemporalAATests.cpp`
-- `Projects/PBR/Source/PBR/PBR.cpp`
+- `Projects/RenderLab/Source/RenderLab/RenderLab.cpp`
 
 明确不做：
 
@@ -91,7 +91,7 @@ Unreal RDG 使用 `FRDGBuilder::AddPass` 接收参数结构和延迟执行 lambd
 
 完成判据：
 
-- Forward、Deferred、PBR、TAA 测试和 RayTracing 构建通过。
+- Forward、Deferred、RenderLab、TAA 测试和 RayTracing 构建通过。
 - 实际 Pass 不再依赖任何 Renderer Pass 基类即可注册。
 
 ### 里程碑 3：测试、文档和运行验证
@@ -117,11 +117,11 @@ xmake build RenderGraphTests
 xmake run RenderGraphTests
 xmake build TemporalAATests
 xmake run TemporalAATests
-xmake build PBR
+xmake build RenderLab
 xmake build RayTracing
-xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 3 --debug-layer
-xmake run PBR --project Projects\PBR\PBR.dsmproj --deferred --smoke-frames 3 --debug-layer
-xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 300 --smoke-timing
+xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj --smoke-frames 3 --debug-layer
+xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj --deferred --smoke-frames 3 --debug-layer
+xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj --smoke-frames 300 --smoke-timing
 git diff --check
 ```
 
@@ -139,8 +139,8 @@ git diff --check
 - `RenderGraphCompilerTests`：PASS
 - `RenderGraphTests`：PASS，Debug Layer 0 错误
 - `TemporalAATests`：PASS，Debug Layer 0 错误
-- PBR Forward/Deferred 3 帧 Debug Layer：0 错误
-- `xmake build PBR`：PASS
+- RenderLab Forward/Deferred 3 帧 Debug Layer：0 错误
+- `xmake build RenderLab`：PASS
 - `xmake build RayTracing`：PASS
 - Forward 300 帧：P50 约 3.06 ms
 - Deferred 200 帧：P50 约 3.13 ms
@@ -169,7 +169,7 @@ git diff --check
 - RenderGraph 只暴露回调式 `AddPass`。
 - `IRenderPass` 和 `IRenderGraphPass` 已删除。
 - Forward/Deferred 复杂 Pass 保留为普通类，由 `RenderPipelineBase` 用 lambda 注册。
-- 测试、PBR 和 RayTracing 已完成迁移。
+- 测试、RenderLab 和 RayTracing 已完成迁移。
 - 标准符合度审查写入 `Docs/Reviews/2026-12-06-RenderGraphStandardComplianceReview.md`。
 
 剩余能力：

@@ -291,7 +291,7 @@ payloadSize + payloadChecksum + payload
 
 - `xmake build`：通过。
 - `Tools/CheckShaderIncludes.ps1`：通过。
-- PBR Forward/Deferred debug-layer smoke：通过。
+- RenderLab Forward/Deferred debug-layer smoke：通过。
 - 临时 RayTracing 项目虚拟 include 冷编译：6 个项目侧 DXIL，25 帧验证通过。
 - `TemporalAATests`：数值与 D3D12 debug layer 通过。
 

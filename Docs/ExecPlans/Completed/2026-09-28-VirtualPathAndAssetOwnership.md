@@ -10,19 +10,19 @@
 
 ## 摘要 (Summary)
 
-项目资产现在由项目自身持有，Engine 只持有引擎级默认资源。`Projects/Shared/Content` 已删除；PBR 场景使用 `/Game/...`，Engine 天空盒使用 `/Engine/...`。Shader 使用独立的 `/GameShaders/...` 和 `/EngineShaders/...` 根。
+项目资产现在由项目自身持有，Engine 只持有引擎级默认资源。`Projects/Shared/Content` 已删除；RenderLab 场景使用 `/Game/...`，Engine 天空盒使用 `/Engine/...`。Shader 使用独立的 `/GameShaders/...` 和 `/EngineShaders/...` 根。
 
 运行时通过 `VirtualPath`、`MountPoint` 和 `VirtualFileSystem` 将逻辑资源身份与物理路径分离。普通构建不再复制 Content 或 Shader，Xmake 和 CMake 均从 `Engine/ThirdParty` 接入本地第三方源码。
 
 ## 背景 (Context)
 
-实施前项目通过 `../Shared/Content` 和固定目录搜索加载资源；项目描述文件的 `contentRoots`/`shaderRoots` 只被工具检查，Runtime 不拥有真正的逻辑路径层。PBR 场景中有 401 个模型实例引用 Shared 资产。
+实施前项目通过 `../Shared/Content` 和固定目录搜索加载资源；项目描述文件的 `contentRoots`/`shaderRoots` 只被工具检查，Runtime 不拥有真正的逻辑路径层。RenderLab 场景中有 401 个模型实例引用 Shared 资产。
 
 最终所有权：
 
 ```text
 Engine/Content                         Engine 默认资源、编辑器共享资源
-Projects/PBR/Content                   PBR 项目资产
+Projects/RenderLab/Content                   RenderLab 项目资产
 Projects/RayTracing/Content            RayTracing 项目资产
 Engine/Shaders                         Engine Shader
 Projects/<Name>/Shaders                项目 Shader
@@ -41,10 +41,10 @@ Projects/<Name>/Shaders                项目 Shader
 
 ### 资产迁移
 
-1. 346 个模型从旧 Shared 资产复制到 `Projects/PBR/Content/Models`，逐文件 SHA-256 校验通过。
-2. 12 个非 daylight 纹理复制到 `Projects/PBR/Content/Textures`，逐文件 SHA-256 校验通过。
+1. 346 个模型从旧 Shared 资产复制到 `Projects/RenderLab/Content/Models`，逐文件 SHA-256 校验通过。
+2. 12 个非 daylight 纹理复制到 `Projects/RenderLab/Content/Textures`，逐文件 SHA-256 校验通过。
 3. `daylight0..5.png` 复制到 `Engine/Content/Textures/DefaultSkybox`，供 Engine SkyboxPass 和 RayTracing 默认环境使用。
-4. PBR 场景的 `modelFilePath` 改为 `assetPath`，所有引用改为 `/Game/Models/...`。
+4. RenderLab 场景的 `modelFilePath` 改为 `assetPath`，所有引用改为 `/Game/Models/...`。
 5. 场景的 `sceneFilePath` 改为 `scenePath`，项目启动场景改为 `/Game/Scenes/...`。
 6. 迁移完成后删除 `Projects/Shared`；运行时代码和项目数据中不再保留 Shared fallback。
 
@@ -82,7 +82,7 @@ Engine/Source/Runtime/Core/VirtualFileSystem/
 ### 构建系统
 
 - Xmake Runtime/Editor 目标分离为 `DSMEngine` 和 `DSMEditor`；
-- CMake 增加根、Engine、ThirdParty、PBR、RayTracing 和 Presets；
+- CMake 增加根、Engine、ThirdParty、RenderLab、RayTracing 和 Presets；
 - Assimp 的 Xmake 包使用 `Engine/ThirdParty/assimp` 本地源码；
 - CMake 使用本地 `add_subdirectory`，不调用 `find_package(assimp)` 或 `find_package(glfw3)`；
 - 删除 `AssetsCopy`、`ShaderCopy` 和 `EngineShaderCopy` 的普通构建引用及规则；
@@ -116,12 +116,12 @@ rg "AssetsCopy|ShaderCopy|EngineShaderCopy|Samples/Assets|GetSharedContentRoot" 
 ### 资产和项目检查
 
 ```powershell
-.\tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-.\tools\dsm.ps1 check Projects\PBR\test0.dsmproj
+.\tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj
+.\tools\dsm.ps1 check Projects\RenderLab\test0.dsmproj
 .\tools\dsm.ps1 check Projects\RayTracing\RayTracing.dsmproj
 ```
 
-3 个项目描述全部通过 schema、Engine、启动场景和 Content/Shaders 根检查。PBR 三个场景中所有唯一 MeshRenderer 模型虚拟路径均可映射到实际文件。
+3 个项目描述全部通过 schema、Engine、启动场景和 Content/Shaders 根检查。RenderLab 三个场景中所有唯一 MeshRenderer 模型虚拟路径均可映射到实际文件。
 
 ### VFS 行为测试
 
@@ -141,16 +141,16 @@ cmake --build build/cmake/engine --config Debug --target VirtualFileSystemTests
 xmake
 xmake build DSMEngine
 xmake build DSMEditor
-xmake build PBR
+xmake build RenderLab
 xmake build RayTracing
 xmake build VirtualFileSystemTests
 
 cmake --preset engine
-cmake --preset pbr
+cmake --preset renderlab
 cmake --preset raytracing
 cmake --build build/cmake/engine --config Debug --target DSMEngine
 cmake --build build/cmake/engine --config Debug --target VirtualFileSystemTests
-cmake --build build/cmake/pbr --config Debug --target PBR
+cmake --build build/cmake/renderlab --config Debug --target RenderLab
 cmake --build build/cmake/raytracing --config Debug --target RayTracing
 ```
 
@@ -159,13 +159,13 @@ cmake --build build/cmake/raytracing --config Debug --target RayTracing
 ### 运行与资产加载
 
 ```powershell
-PBR.exe --project Projects\PBR\PBR.dsmproj --validate-project
-PBR.exe --project Projects\PBR\test0.dsmproj --validate-project
+RenderLab.exe --project Projects\RenderLab\RenderLab.dsmproj --validate-project
+RenderLab.exe --project Projects\RenderLab\test0.dsmproj --validate-project
 RayTracing.exe --project Projects\RayTracing\RayTracing.dsmproj --validate-render --output build\verification\virtual-path-2026-09-28\render-final-4
 RayTracing.exe --project Projects\RayTracing\RayTracing.dsmproj --validate-editor --frames 24 --output build\verification\virtual-path-2026-09-28\editor-final-4
 ```
 
-PBR 两个项目描述从不同工作目录启动均退出 0；最终可见输出包含：
+RenderLab 两个项目描述从不同工作目录启动均退出 0；最终可见输出包含：
 
 ```text
 对象=404，有效网格=401，加载后未标脏=是，虚拟路径=通过
@@ -189,7 +189,7 @@ editor: passed=true, rendered_frames=24, ui_frames=24, camera_moved=true, captur
 - [x] 迁移 Model、Texture、Shader、Skybox、ReSTIR DI 和 Editor Content Browser。
 - [x] 删除普通构建的全量资源/Shader 复制规则。
 - [x] 接入 Xmake/CMake VFS 行为测试。
-- [x] 完成静态、Debug 编译、PBR/RayTracing 运行和资产加载验证。
+- [x] 完成静态、Debug 编译、RenderLab/RayTracing 运行和资产加载验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -201,7 +201,7 @@ editor: passed=true, rendered_frames=24, ui_frames=24, camera_moved=true, captur
 ## 决策记录 (Decision Log)
 
 - 使用 `/Game`、`/Engine`、`/GameShaders`、`/EngineShaders`，不提供模糊的 `/Content` 覆盖别名。
-- Shared 中的 daylight 归 Engine，其余样例资产归 PBR；迁移是一次性实体复制，不在运行时复制。
+- Shared 中的 daylight 归 Engine，其余样例资产归 RenderLab；迁移是一次性实体复制，不在运行时复制。
 - 基础第三方库不插件化；插件目录只为未来真正可选的 Runtime/Editor 功能预留。
 - Runtime 的物理路径只作为导入/编译边界内部值，持久化身份和缓存 key 使用虚拟路径。
 - 不在本阶段实现 Pak/Cook/AssetRegistry/UObject 包系统。

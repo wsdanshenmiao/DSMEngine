@@ -12,10 +12,10 @@ Projects/*/Content/External/Bistro/
 Projects/*/Content/External/EmeraldSquare/
 Projects/*/Content/External/OSM2World/
 Projects/*/Content/External/Plateau/
-Projects/PBR/Content/Scenes/Stress_Bistro.dsmscene
-Projects/PBR/Content/Scenes/Stress_EmeraldSquare.dsmscene
-Projects/PBR/Content/Scenes/Stress_OSM2World.dsmscene
-Projects/PBR/Content/Scenes/Stress_Plateau.dsmscene
+Projects/RenderLab/Content/Scenes/Stress_Bistro.dsmscene
+Projects/RenderLab/Content/Scenes/Stress_EmeraldSquare.dsmscene
+Projects/RenderLab/Content/Scenes/Stress_OSM2World.dsmscene
+Projects/RenderLab/Content/Scenes/Stress_Plateau.dsmscene
 ```
 
 仓库不提供大型资产的打包、下载或安装脚本。需要这些场景时，直接把素材放在上述

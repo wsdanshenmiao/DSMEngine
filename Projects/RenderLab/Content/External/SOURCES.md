@@ -58,7 +58,7 @@
 
 ## 场景文件
 
-五个场景位于 `Projects/PBR/Content/Scenes`：
+五个场景位于 `Projects/RenderLab/Content/Scenes`：
 
 - `Stress_Bistro.dsmscene`
 - `Stress_OSM2World.dsmscene`

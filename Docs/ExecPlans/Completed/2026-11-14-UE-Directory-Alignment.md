@@ -12,7 +12,7 @@
 | 引擎 shader 编译产物 | `%LOCALAPPDATA%\UnrealEngine\Common\DerivedDataCache`（DDC，不进仓库） | `%LOCALAPPDATA%\DSMEngine\ShaderCache` | 仓库根 `Intermediate\ShaderCache`（与项目产物混在一起） |
 | 项目 shader 编译产物 | `<Game>\Intermediate`（官方文档：游戏目录的 Intermediate 存放项目编译的着色器） | `Projects\<名>\Intermediate\ShaderCache` | 同上（混在一起） |
 | 编辑器布局 | 项目 Saved / 用户目录 | `Projects\<名>\Saved\imgui.ini` | 仓库根 `imgui.ini`（ImGui 默认写 cwd） |
-| profiler 输出 | 项目 Saved | `Projects\<名>\Saved\Profiling\*.json` | 仓库根 `PBR Profiling_Results.json`（写 cwd） |
+| profiler 输出 | 项目 Saved | `Projects\<名>\Saved\Profiling\*.json` | 仓库根 `RenderLab Profiling_Results.json`（写 cwd） |
 | 日志 | `<Game>\Saved\Logs` | `Projects\<名>\Saved\Logs\DSMEngine-<日期>.log` | 无文件日志（仅 stdout sink） |
 | 运行配置 | 分层 ini：`Engine\Config\Base*.ini` + `<Game>\Config\Default*.ini`（项目覆盖引擎默认值） | `Engine\Config\BaseEngine.json` + `Projects\<名>\Config\DefaultEngine.json`（对齐分层语义，格式 json，见阶段 5） | **无配置系统**：窗口尺寸/标题/VSync 硬编码在 `Window.h:16-18`，引擎参数靠 `EngineParameters` 从 main 传入 |
 | CI/验证输出 | 不对应（自动化产物） | 维持 `build/verification/...` 不动 | 已在正确位置 |
@@ -33,9 +33,9 @@
    - RayTracing（正确）：`RestirDI.cpp:78` 先 `ContentPaths::SetProjectRoot(...)`，再 `StartEngine`
      → `SetRenderPipeline`（编译），项目 shader（`/GameShaders/RestirDI/RestirDITrace.hlsl`，
      `RestirDIRenderPipeline.cpp:186`）能正常解析。
-   - PBR（坏顺序）：`PBR.cpp` 是 `StartEngine`(L132) → `SetRenderPipeline`(L143/153，编译)
-     → `LoadProject`(L156，内部 `Project.cpp:136` 才设置项目根)。PBR 当前没有项目 shader
-     （`Projects/PBR/Shaders` 为空），所以问题未暴露。
+   - RenderLab（坏顺序）：`RenderLab.cpp` 是 `StartEngine`(L132) → `SetRenderPipeline`(L143/153，编译)
+     → `LoadProject`(L156，内部 `Project.cpp:136` 才设置项目根)。RenderLab 当前没有项目 shader
+     （`Projects/RenderLab/Shaders` 为空），所以问题未暴露。
 3. **VFS**：`/GameShaders/` 挂载只在项目根非空时存在（`ContentPaths.cpp:124`）。
    `ResolveShader`（`ContentPaths.cpp:241`）裸文件名默认回退 `/EngineShaders/`。
 4. **Saved 现状**：`Project` 类已有 `GetSavedDirectory()`（`Project.cpp:57`）与
@@ -44,13 +44,13 @@
 5. **imgui.ini**：全仓库无任何代码设置 `io.IniFilename` → ImGui 用默认值
    （相对 cwd 的 `imgui.ini`），进程工作目录在仓库根时文件就落在仓库根。
 6. **profiler 输出**：`Instrumentor::BeginSession(name, filepath="Results.json")`
-   （`InstrumentorTimer.h:55`），`PBR.cpp:128` 以默认路径调用 → 写 cwd。
+   （`InstrumentorTimer.h:55`），`RenderLab.cpp:128` 以默认路径调用 → 写 cwd。
    RayTracing 的验证输出走显式 `options.outputDirectory`（`build/verification/`），不涉及。
 7. **日志**：`LogSystem.cpp` 只挂了 stdout sink，无文件 sink。
 8. **`.gitignore:34`**：`/Intermediate/`（仓库根）；`Projects/*/Intermediate/` 已有。
 9. **附带缺陷（拆分时顺带修复）**：RayTracing 因项目根在 `Init` 前就位，
    `s_SourceHash` 混合覆盖引擎+项目全部源码 → 改任何一个项目 shader 会让整个磁盘缓存
-   （含引擎部分）失效全量重编；反之 PBR 的 `s_SourceHash` 在 `Init` 时项目根为空，
+   （含引擎部分）失效全量重编；反之 RenderLab 的 `s_SourceHash` 在 `Init` 时项目根为空，
    只哈希了引擎源。两派行为不一致，且都达不到「按来源失效」的粒度。
 10. **配置现状**：引擎没有任何配置读取系统。窗口默认 1600×1024、标题 "DSMEngine"，
     硬编码在 `WindowProps`（`Window.h:16-18`），窗口创建处 `DSMEngine.cpp:22`
@@ -78,13 +78,13 @@
     `Project::GetInstance().GetSavedDirectory() / "imgui.ini"`。
   - **注意 ImGui 约束**：`IniFilename` 要求指针在 ImGui 上下文生命周期内稳定，
     必须存 `static std::string`（或静态缓冲），不能指向临时。
-- 一次性迁移：把仓库根现有 `imgui.ini` 移到 `Projects/PBR/Saved/imgui.ini`
+- 一次性迁移：把仓库根现有 `imgui.ini` 移到 `Projects/RenderLab/Saved/imgui.ini`
   （保留当前布局，不丢窗口位置）。
 
 **1b. profiler 输出 → 项目 Saved/Profiling**
-- 位置：`PBR.cpp:128` + `InstrumentorTimer.h`。
+- 位置：`RenderLab.cpp:128` + `InstrumentorTimer.h`。
 - 做法：`BeginSession` 从 `StartEngine` 之前挪到 `LoadProject` 成功之后，显式路径
-  `Project::GetInstance().GetSavedDirectory() / "Profiling" / "PBR.json"`。
+  `Project::GetInstance().GetSavedDirectory() / "Profiling" / "RenderLab.json"`。
 - 代价（明示）：丢失「引擎启动 + 项目加载」阶段的 CPU profile 覆盖（约 1~2 秒）。
   UE 同样不默认 profile 启动期，可接受。
 - 无项目运行（如不带 `--project` 的 smoke）→ 不开 session，不落盘，符合
@@ -99,7 +99,7 @@
 
 ### 阶段 2：启动顺序规范化（项目根先于编译）
 
-- 位置：`Projects/PBR/Source/PBR/PBR.cpp`。
+- 位置：`Projects/RenderLab/Source/RenderLab/RenderLab.cpp`。
 - 做法：解析出 `--project` 参数后、`StartEngine` 之前，仿照 `RestirDI.cpp:78`：
   `ContentPaths::SetProjectRoot(projectPath.parent_path())`。
   `LoadProject` 内部会再次设置（幂等），不动 `Project.cpp`。
@@ -138,16 +138,16 @@
    旧的根目录缓存会在阶段 4 直接删除）。
 5. 删除 `ShaderCache.cpp:62-69` 的时序注释（前提已被阶段 2 消除）。
 6. **顺带修复**：拆分后引擎侧缓存只受引擎源码哈希影响，项目 shader 改动不再让
-   引擎缓存失效（现状是全量失效重编），PBR/RayTracing 混跑时命中率都会提升。
+   引擎缓存失效（现状是全量失效重编），RenderLab/RayTracing 混跑时命中率都会提升。
 
 ### 阶段 4：清理与 .gitignore
 
 1. 删除仓库根 `Intermediate/`（63 个 `.dxil`，可再生；首跑重编译约几秒，DXC 本地编译）。
 2. `.gitignore`：删除 `/Intermediate/` 行；保留 `Projects/*/Intermediate/`。
-3. 仓库根 `imgui.ini` → `Projects/PBR/Saved/`（阶段 1a 的迁移步骤）。
-4. 仓库根 `PBR Profiling_Results.json`：旧数据（command-list 泄漏修复之前的 profile），
+3. 仓库根 `imgui.ini` → `Projects/RenderLab/Saved/`（阶段 1a 的迁移步骤）。
+4. 仓库根 `RenderLab Profiling_Results.json`：旧数据（command-list 泄漏修复之前的 profile），
    直接删除，不迁移。
-5. 重建 `Projects/PBR/Saved`、`Projects/RayTracing/Saved` 若缺失（编辑器会自建，仅兜底）。
+5. 重建 `Projects/RenderLab/Saved`、`Projects/RayTracing/Saved` 若缺失（编辑器会自建，仅兜底）。
 
 ### 阶段 5：Config/ 分层配置（用户 2026-11-14 追加，格式已定 json）
 
@@ -170,7 +170,7 @@ UE 的模型是分层 ini：`Engine\Config\Base*.ini` 提供引擎默认值，`<
 
 ```
 Engine/Config/BaseEngine.json            # 引擎默认值（进仓库，随引擎分发）
-Projects/PBR/Config/DefaultEngine.json   # PBR 覆盖项（进仓库）
+Projects/RenderLab/Config/DefaultEngine.json   # RenderLab 覆盖项（进仓库）
 Projects/RayTracing/Config/DefaultEngine.json
 ```
 
@@ -212,7 +212,7 @@ Projects/RayTracing/Config/DefaultEngine.json
 
 （vsync 值按 §6.2 第 3 条修正为 true，与执行前运行期行为一致。）
 
-两个项目的 `DefaultEngine.json` 首版只放项目窗口标题（`"PBR"` / `"RayTracing"`），
+两个项目的 `DefaultEngine.json` 首版只放项目窗口标题（`"RenderLab"` / `"RayTracing"`），
 演示覆盖链路真实工作。
 
 **明确不迁入的**：`.dsmproj`（项目身份，对应 `.uproject`）、`enableDebugLayer`
@@ -227,24 +227,24 @@ Projects/RayTracing/Config/DefaultEngine.json
 ## 3. 验收标准（全部跑完才算完成）
 
 1. **构建**：全量 `xmake build` 零 error。
-2. **PBR 正确性**：`--smoke-frames 25 --debug-layer` → 0 条 D3D12 验证错误，
+2. **RenderLab 正确性**：`--smoke-frames 25 --debug-layer` → 0 条 D3D12 验证错误，
    `--rg-culling-test` 剔除/存活断言通过。
 3. **缓存落点**：
    - 冷跑（先删两端缓存）后：`%LOCALAPPDATA%\DSMEngine\ShaderCache` 出现引擎 dxil；
      RayTracing 编辑器路径跑一次后 `Projects/RayTracing/Intermediate/ShaderCache` 出现
      RestirDI dxil；**仓库根 `Intermediate/` 不再产生任何新文件**。
-   - 二跑磁盘命中：PBR smoke 日志 `GetDiskHitCount() > 0`（现有计数器即可断言）。
+   - 二跑磁盘命中：RenderLab smoke 日志 `GetDiskHitCount() > 0`（现有计数器即可断言）。
    - 修改一个项目 shader → 仅项目缓存失效重编，引擎缓存文件不动（用文件 mtime 断言）。
 4. **cwd 无关性**：分别从仓库根与 `Binaries` 目录启动，跑完仓库根无 `imgui.ini`、
    无 `*Results.json` 新文件。
-5. **编辑器回归**：PBR 编辑器路径打开 → 项目门 → 布局保存到项目 Saved、重启后恢复；
+5. **编辑器回归**：RenderLab 编辑器路径打开 → 项目门 → 布局保存到项目 Saved、重启后恢复；
    编辑器内切换项目后旧项目 Saved 里布局不串（`IniFilename` 已切到新项目）。
 6. **日志**：项目打开后 `Saved/Logs/` 出现当日日志，内容含引擎正常启动消息。
 7. `git status`：仓库根无新增未跟踪杂项文件。
 8. **Config**：
    - 无任何 Config 文件时（临时移走 `Engine/Config`），窗口仍是 1600×1024、标题
      "DSMEngine"、VSync 开——行为与现状逐点一致；
-   - 在 `Projects/PBR/Config/DefaultEngine.json` 改 `window.title` → PBR 窗口标题随之变化，
+   - 在 `Projects/RenderLab/Config/DefaultEngine.json` 改 `window.title` → RenderLab 窗口标题随之变化，
      且不影响 RayTracing（覆盖链路按项目隔离）；
    - `Engine/Config/BaseEngine.json` 改 `window.width` → 两个项目都跟随（Base 层生效）。
 
@@ -252,16 +252,16 @@ Projects/RayTracing/Config/DefaultEngine.json
 
 | 风险 | 缓解 |
 |---|---|
-| PBR 启动顺序变化影响未知路径 | 只加一行 `SetProjectRoot`（幂等）；阶段 3 的验证清单覆盖 PBR 全部 smoke 参数 |
+| RenderLab 启动顺序变化影响未知路径 | 只加一行 `SetProjectRoot`（幂等）；阶段 3 的验证清单覆盖 RenderLab 全部 smoke 参数 |
 | 编辑器内切换项目，`IniFilename` 生命周期 | 用 `static` 存储；阶段 3 验收第 5 条覆盖 |
 | AppData 不可写（CI/受限环境） | `SaveToDisk` 静默失败 → 退化为纯内存缓存，功能不损 |
-| ImGui 首次带 `IniFilename=nullptr` 启动布局回到默认 | 仓库根现有 imgui.ini 已迁移到 PBR Saved，PBR 布局不丢；其他项目首次为默认布局，可接受 |
-| 回滚 | 全部改动集中在 ShaderCache.cpp / ContentPaths / EditorUI / PBR.cpp + 新增 Config 模块，另删两个杂项文件，单 commit 可整体 revert |
+| ImGui 首次带 `IniFilename=nullptr` 启动布局回到默认 | 仓库根现有 imgui.ini 已迁移到 RenderLab Saved，RenderLab 布局不丢；其他项目首次为默认布局，可接受 |
+| 回滚 | 全部改动集中在 ShaderCache.cpp / ContentPaths / EditorUI / RenderLab.cpp + 新增 Config 模块，另删两个杂项文件，单 commit 可整体 revert |
 
 ## 5. 执行顺序
 
-1. 阶段 1a+1b（Saved 收口，无时序风险）→ 编译 + PBR smoke 验证
-2. 阶段 2（PBR 启动顺序）→ 编译 + PBR smoke 验证
+1. 阶段 1a+1b（Saved 收口，无时序风险）→ 编译 + RenderLab smoke 验证
+2. 阶段 2（RenderLab 启动顺序）→ 编译 + RenderLab smoke 验证
 3. 阶段 3（缓存拆分，含 ContentPaths 新函数）→ 编译 + 双项目冷/热跑验证
 4. 阶段 5（Config 系统）→ 编译 + §3 第 8 条验收（无配置行为保持、覆盖链路生效）
 5. 阶段 1c（文件日志，独立小项）
@@ -273,10 +273,10 @@ Projects/RayTracing/Config/DefaultEngine.json
 
 | 阶段 | 状态 | 说明 |
 |---|---|---|
-| 1a imgui.ini → Saved | 完成 | `EditorUI.cpp` 新增 `ApplyImGuiIniFilename(bool)`：无项目 `IniFilename=nullptr`；项目门 Load/Create 成功后指到 `GetSavedDirectory()/imgui.ini` 并立即重载。仓库根 imgui.ini 迁至 `Projects/PBR/Saved/imgui.ini` |
-| 1b profiler → Saved/Profiling | 完成 | `Instrumentor::BeginSession` 的 filepath 改为完整输出路径（原实现会拼 `会话名_` 前缀，绝对路径会被破坏）；`PBR.cpp` 挪到 `LoadProject` 成功后，路径 `Saved/Profiling/PBR.json`，无项目不开 session |
+| 1a imgui.ini → Saved | 完成 | `EditorUI.cpp` 新增 `ApplyImGuiIniFilename(bool)`：无项目 `IniFilename=nullptr`；项目门 Load/Create 成功后指到 `GetSavedDirectory()/imgui.ini` 并立即重载。仓库根 imgui.ini 迁至 `Projects/RenderLab/Saved/imgui.ini` |
+| 1b profiler → Saved/Profiling | 完成 | `Instrumentor::BeginSession` 的 filepath 改为完整输出路径（原实现会拼 `会话名_` 前缀，绝对路径会被破坏）；`RenderLab.cpp` 挪到 `LoadProject` 成功后，路径 `Saved/Profiling/RenderLab.json`，无项目不开 session |
 | 1c 文件日志 → Saved/Logs | 完成 | `LogSystem::AttachFileSink` + `AttachProjectFileSink`；`SetProjectRoot` 与 `StartEngine` 两处挂钩（覆盖两种启动顺序），切换项目时摘除旧 sink |
-| 2 PBR 启动顺序 | 完成 | `PBR.cpp` 在 `StartEngine` 前 `ContentPaths::Initialize(projectPath)` + `SetProjectRoot(...)`；必须先 Initialize，否则 RebuildMounts 会在引擎根为空时挂载 |
+| 2 RenderLab 启动顺序 | 完成 | `RenderLab.cpp` 在 `StartEngine` 前 `ContentPaths::Initialize(projectPath)` + `SetProjectRoot(...)`；必须先 Initialize，否则 RebuildMounts 会在引擎根为空时挂载 |
 | 3 shader 缓存拆分 | 完成 | `ContentPaths` 新增 `GetUserDerivedDataRoot()` / `ClassifyShaderFile()`；`ShaderCache` 双哈希（项目侧惰性 + 根变化重算）、按来源分流、`kCacheVersion=2` |
 | 5 Config 系统 | 完成 | `EngineConfig`（Base→Default 递归合并、`Get<T>` 带默认值回退、`ignore_comments`）；`Engine/Config/BaseEngine.json` + 两项目 `Config/DefaultEngine.json`；`WindowProps` 四键消费 |
 | 4 清理 | 完成 | 删仓库根 `Intermediate/`（63 dxil）、`.gitignore` 删 `/Intermediate/`、删旧 profiler 输出（含 Binaries 内 12 MB 残留）、删除 `Imguiini` 构建规则及四处 `add_rules` 应用与部署副本 |
@@ -294,7 +294,7 @@ Projects/RayTracing/Config/DefaultEngine.json
    改为 `WindowProps::m_VSync = true` 并把构造改为 `SetVSync(winProps.m_VSync)`，
    行为保持，配置默认值为 true。
 4. **`Imguiini` 构建规则**原本把默认布局复制进 `Binaries/`，与 Saved 布局收口后成为死逻辑，
-   连带清理（规则定义 + 4 处 `add_rules` + 部署副本 + 被跟踪的 `Projects/PBR/imgui.ini`）。
+   连带清理（规则定义 + 4 处 `add_rules` + 部署副本 + 被跟踪的 `Projects/RenderLab/imgui.ini`）。
 5. **Config 挂钩点必须两处**：`SetProjectRoot` 可能早于 logger/Base 加载（RestirDI 顺序），
    `LoadBase()` 内部会重新叠加项目层；文件日志同理在 `StartEngine` 补挂一次。
 
@@ -302,25 +302,25 @@ Projects/RayTracing/Config/DefaultEngine.json
 
 ```
 全量 xmake build：0 error
-PBR --smoke-frames 25 --debug-layer：渲染期间 D3D12 验证错误 0 条，25 帧完成
-PBR --rg-culling-test：剔除 1 个（RgTestDeadPass），存活 14，RGTest.Kept life=[12,13]
+RenderLab --smoke-frames 25 --debug-layer：渲染期间 D3D12 验证错误 0 条，25 帧完成
+RenderLab --rg-culling-test：剔除 1 个（RgTestDeadPass），存活 14，RGTest.Kept life=[12,13]
 shader 缓存冷跑：%LOCALAPPDATA%\DSMEngine\ShaderCache 生成 57 个 dxil，仓库根 Intermediate 零增长
 shader 缓存热跑：编译 0 次，磁盘命中 57 次
 RayTracing 项目侧冷跑：Projects/RayTracing/Intermediate/ShaderCache 生成 6 个 dxil，DDC 不变
 RayTracing 项目侧热跑：6 个文件 md5 + mtime 全部未变
 失效粒度：改 RestirDITrace.hlsl → 项目缓存新增 6 个新 key（旧 6 个成为孤儿，无淘汰），
           DDC 57 个 md5 全部 OK；还原 shader 后重新命中原 6 个
-Config：带项目 PBR 窗口标题 = "PBR    FPS: ..."（项目层覆盖 Base）；
+Config：带项目 RenderLab 窗口标题 = "RenderLab    FPS: ..."（项目层覆盖 Base）；
         无项目 = "DSMEngine    FPS: ..."（Base 层）；
         移走 Engine/Config 后告警「引擎 Base 配置缺失」且 3 帧 smoke 正常（默认值回退）
-日志：Projects/PBR/Saved/Logs/DSMEngine-20261114.log 含启动消息
+日志：Projects/RenderLab/Saved/Logs/DSMEngine-20261114.log 含启动消息
 cwd 无关性：从 Binaries/Release 运行，仓库根与 Binaries 均无 imgui.ini/*Results.json 新文件
-仓库根：imgui.ini、PBR Profiling_Results.json、Intermediate/ 均已清除且不再复活
+仓库根：imgui.ini、RenderLab Profiling_Results.json、Intermediate/ 均已清除且不再复活
 ```
 
 ### 6.4 布局与运行时路径的无界面验证
 
-未使用桌面或窗口自动化。新增 `PBR --validate-runtime --project <file.dsmproj>`，
+未使用桌面或窗口自动化。新增 `RenderLab --validate-runtime --project <file.dsmproj>`，
 启动真实引擎但不注入输入，只对以下状态做断言：
 
 - 当前窗口标题等于项目目录名，验证 Base → Default 配置覆盖生效。
@@ -330,26 +330,26 @@ cwd 无关性：从 Binaries/Release 运行，仓库根与 Binaries 均无 imgui
 结果：
 
 ```text
-PBR        运行时路径验证：项目=PBR，标题=通过，布局=通过，日志=通过
+RenderLab        运行时路径验证：项目=RenderLab，标题=通过，布局=通过，日志=通过
 RayTracing 运行时路径验证：项目=RayTracing，标题=通过，布局=通过，日志=通过
 ```
 
-另以两个独立进程运行同一 PBR 入口：
+另以两个独立进程运行同一 RenderLab 入口：
 
-- 加载 PBR 项目只更新 `Projects/PBR/Saved/imgui.ini`，RayTracing 布局文件不变。
-- 加载 RayTracing 项目只更新 `Projects/RayTracing/Saved/imgui.ini`，PBR 布局文件时间和哈希不变。
-- 仓库根与 `Projects/PBR/Binaries/Release` 均无新增 `imgui.ini`、`*Results.json` 或 profiler 文件。
+- 加载 RenderLab 项目只更新 `Projects/RenderLab/Saved/imgui.ini`，RayTracing 布局文件不变。
+- 加载 RayTracing 项目只更新 `Projects/RayTracing/Saved/imgui.ini`，RenderLab 布局文件时间和哈希不变。
+- 仓库根与 `Projects/RenderLab/Binaries/Release` 均无新增 `imgui.ini`、`*Results.json` 或 profiler 文件。
 
 项目门中的 Load/Create 仍在成功后调用同一 `ApplyImGuiIniFilename(true)`；本轮通过上述
 项目级路径断言覆盖其路径隔离语义，不再要求人工点击。
 
 ### 6.5 2026-11-15 回归补验
 
-- `xmake build`：通过，包含 DSMEngine、DSMEditor、PBR、RayTracing 与三个测试目标。
-- `PBR --validate-project`：383 对象、381 有效网格，加载后未标脏。
+- `xmake build`：通过，包含 DSMEngine、DSMEditor、RenderLab、RayTracing 与三个测试目标。
+- `RenderLab --validate-project`：383 对象、381 有效网格，加载后未标脏。
 - Forward 25 帧、Deferred 8 帧 debug-layer smoke：渲染期 D3D12 ERROR 0。
-- `PBR --rg-culling-test`：剔除与存活断言通过。
-- PBR 引擎 shader 冷跑 57 次编译、热跑 0 次编译/57 次磁盘命中。
+- `RenderLab --rg-culling-test`：剔除与存活断言通过。
+- RenderLab 引擎 shader 冷跑 57 次编译、热跑 0 次编译/57 次磁盘命中。
 - RayTracing 临时项目冷跑生成 6 个项目侧 DXIL，25 帧 editor validation 通过。
 - RayTracing Sponza 已迁移为稳定 `meshKey` 场景，项目加载与 1 帧 smoke 通过。
 
@@ -360,7 +360,7 @@ RayTracing 运行时路径验证：项目=RayTracing，标题=通过，布局=�
 - 引擎 shader、项目 shader、布局、profiler、日志、配置均已按 Engine/Projects 分层落位。
 - 项目根切换会同步切换 VFS 挂载、Base+Default 配置和文件日志 sink；清空项目根会恢复 Base 配置并摘除旧项目 sink。
 - `Project::LoadProject` 不再在切换时隐式保存旧项目，项目描述与场景不会被验证流程串写。
-- PBR 的相对 `--project` 参数在 `xmake run` 下可用，验证入口不依赖进程工作目录。
+- RenderLab 的相对 `--project` 参数在 `xmake run` 下可用，验证入口不依赖进程工作目录。
 
 遗留风险：
 

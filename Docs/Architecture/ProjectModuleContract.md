@@ -11,11 +11,11 @@
 ```json
 {
   "schemaVersion": 1,
-  "projectId": "pbr",
-  "displayName": "PBR",
+  "projectId": "renderlab",
+  "displayName": "RenderLab",
   "runtime": {
     "contentRoot": "Content",
-    "modules": [{ "id": "pbr.runtime", "target": "PBRModule" }]
+    "modules": [{ "id": "renderlab.runtime", "target": "RenderLabModule" }]
   },
   "build": {
     "tools": []
@@ -75,5 +75,5 @@ extern "C" const DSMProjectModuleApiV2* DSM_ProjectModule_GetApi(
 
 ## 当前项目实现边界
 
-- `PBRModule.dll` 通过 `DSMEngineProjectSdk` 选择内置管线、加载项目并验证公开 Scene/组件接口。
+- `RenderLabModule.dll` 通过 `DSMEngineProjectSdk` 选择内置管线、加载项目并验证公开 Scene/组件接口。
 

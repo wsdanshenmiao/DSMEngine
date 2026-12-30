@@ -1,6 +1,6 @@
 #pragma once
 
-namespace DSM::PbrValidation
+namespace DSM::RenderLabValidation
 {
     bool RegisterDlssValidationScripts();
     void UnregisterDlssValidationScripts();

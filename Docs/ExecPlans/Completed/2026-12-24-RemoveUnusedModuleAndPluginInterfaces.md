@@ -6,7 +6,7 @@
 当前里程碑：清理、验证与归档完成
 下一步：无；本计划已归档
 阻塞与待确认：无
-最近一次有效验证：Engine Debug、插件契约、ImGui、外部项目、SDK 样例和 PBR validate 全部通过；Runtime 导出 279 个且无已删除函数
+最近一次有效验证：Engine Debug、插件契约、ImGui、外部项目、SDK 样例和 RenderLab validate 全部通过；Runtime 导出 279 个且无已删除函数
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、`Docs/Verification.md`、`Engine/Source/Contracts/DSM/PluginApi/DSMPluginApi.h`、`Engine/Source/Contracts/DSM/ProjectModuleApi/DSMProjectModuleApi.h`、`Engine/Source/Runtime/EngineRuntime/Public/ProjectRuntime.h`
 
 ## 摘要 (Summary)
@@ -35,17 +35,17 @@
 
 - 删除模块锚点、初始化头、Runtime API 声明/定义以及 Host/测试调用。
 - 精简 ProjectRuntime、插件管理器和 Contracts。
-- 同步 PBR/Sample/PluginFixture、Editor UI 和外部项目 fixture。
+- 同步 RenderLab/Sample/PluginFixture、Editor UI 和外部项目 fixture。
 - 更新项目模块与插件 ABI 文档，执行引擎构建、插件契约测试、外部项目和 SDK 样例。
 
 ## 验证 (Validation)
 
 - `cmake --preset engine`、`cmake --build --preset engine-debug`
-- `cmake --preset pbr`、`cmake --build --preset pbr-debug`
+- `cmake --preset renderlab`、`cmake --build --preset renderlab-debug`
 - `PluginContractTests`、`ImGuiInputTests`
 - `VerifyExternalProject.ps1 -Configuration Debug -Capture`
 - `VerifySdkSample.ps1`
-- `dsm.ps1 validate Projects\PBR\PBR.dsmproj -Configuration Debug`
+- `dsm.ps1 validate Projects\RenderLab\RenderLab.dsmproj -Configuration Debug`
 - `dumpbin /exports` 检查 Runtime 不再导出已删除函数
 
 ## 进展 (Progress)
@@ -53,7 +53,7 @@
 - [x] 删除 8 个空模块锚点、`RuntimeModuleInit.h`、`EngineModule.cpp`、`DSM_InitializeRuntimeModules()` 和 `DSM_GetRuntimeApiVersion()`。
 - [x] 删除 `HasLoadedProject/HasLoadedScene`、管线数量/选中 ID 查询和 `DSMPluginManager::IsLoaded()`。
 - [x] 精简 Host 服务表、插件上下文、面板/命令信息和 UI checkbox 回调。
-- [x] 同步 Engine/PBR/Sample/PluginFixture、Editor UI、外部项目脚本和架构文档。
+- [x] 同步 Engine/RenderLab/Sample/PluginFixture、Editor UI、外部项目脚本和架构文档。
 - [x] 完成定向构建与运行验证并归档。
 
 ## 意外与发现 (Surprises & Discoveries)
@@ -74,4 +74,4 @@
 
 Contracts 和 Runtime 只保留当前有实际用途的接口。Host 服务表现在只传递项目路径与命令行；插件上下文和 UI/面板/命令结构移除了无消费者字段。Scene、EditorRuntimeApi、项目渲染管线扩展和插件核心 ABI 均未削弱。
 
-验证覆盖 Engine Debug 构建、`PluginContractTests`、`ImGuiInputTests`、仓库外项目双 Host、SDK SamplePlugin 和 PBR Runtime/Editor/PBRTools validate。未执行额外 Release/LTO 矩阵，因为本次只收缩接口且 Debug、外部项目和 SDK 已覆盖二进制布局与加载闭环。
+验证覆盖 Engine Debug 构建、`PluginContractTests`、`ImGuiInputTests`、仓库外项目双 Host、SDK SamplePlugin 和 RenderLab Runtime/Editor/RenderLabTools validate。未执行额外 Release/LTO 矩阵，因为本次只收缩接口且 Debug、外部项目和 SDK 已覆盖二进制布局与加载闭环。

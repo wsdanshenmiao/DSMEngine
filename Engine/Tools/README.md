@@ -15,11 +15,11 @@ DSMEngine 工具链分为三层，PowerShell 不再承担实现或兼容包装�
 ```powershell
 python Engine\Tools\dsm.py configure --preset engine
 python Engine\Tools\dsm.py install-dxc
-python Engine\Tools\dsm.py check Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py build Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj -- --validate-runtime
-python Engine\Tools\dsm.py editor Projects\PBR\PBR.dsmproj --headless -- --validate-project
+python Engine\Tools\dsm.py check Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py build Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py run Projects\RenderLab\RenderLab.dsmproj -- --validate-runtime
+python Engine\Tools\dsm.py editor Projects\RenderLab\RenderLab.dsmproj --headless -- --validate-project
 ```
 
 也可以在 `Engine/Tools/` 下使用模块入口：
@@ -41,8 +41,8 @@ python -m dsm --help
 `DSMTool` 输出在 `build/cmake/<preset>/tools/<Config>/DSMTool.exe`，可由 CMake 自动构建，也可直接验证：
 
 ```powershell
-cmake --build build/cmake/pbr --config Debug --target DSMTool
-.\build\cmake\pbr\tools\Debug\DSMTool.exe self-test
+cmake --build build/cmake/renderlab --config Debug --target DSMTool
+.\build\cmake\renderlab\tools\Debug\DSMTool.exe self-test
 ```
 
 子命令职责：
@@ -73,9 +73,9 @@ cmake --build build/cmake/pbr --config Debug --target DSMTool
 
 ```powershell
 python Engine\Tools\dsm.py verify --gate docs --task docs-change
-python Engine\Tools\dsm.py verify --gate cmake-build --preset pbr --target PBRModule --task pbr-change
-python Engine\Tools\dsm.py verify --gate project-build --project-file Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py verify --gate project-validate --project-file Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py verify --gate cmake-build --preset renderlab --target RenderLabModule --task renderlab-change
+python Engine\Tools\dsm.py verify --gate project-build --project-file Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py verify --gate project-validate --project-file Projects\RenderLab\RenderLab.dsmproj
 ```
 
 退出码为 `0` 通过、`1` 验证失败、`2` 前置条件阻塞；`status.raw.json` 记录命令、时间、实际进程退出码、产物和诊断摘要。

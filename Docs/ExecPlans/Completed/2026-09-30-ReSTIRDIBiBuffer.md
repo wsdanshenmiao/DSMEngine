@@ -42,7 +42,7 @@
 3. **验证门扩展**
    - 增加四种 Temporal/Spatial 组合的首帧与 3 个后续帧采样，单独输出组合指标/图像。
    - 增加有限 HDR、有效 Reservoir、`M > 0`、`0 < normalizationM <= M`、visibility 上限与预期接受状态断言；保留 Reference、source modes、motion、Resize、shadow、HDR fixture 和 DebugLayer 检查。
-   - 运行 `git diff --check`、RayTracing/PBR 实际构建、`--validate-render`、`--validate-editor --frames 120`。
+   - 运行 `git diff --check`、RayTracing/RenderLab 实际构建、`--validate-render`、`--validate-editor --frames 120`。
 
 4. **收口**
    - 检查 diff 仅涉及任务范围且用户内容未被覆盖。
@@ -53,7 +53,7 @@
 默认工作目录为 `D:\Code\DSMEngine`。临时产物位于 `build/verification/restir-di-two-reservoir-buffers/2026-09-30/attempt-N/`，包括 `status.raw.json`、`metrics.json`、四组合 JSON/BMP、DebugLayer 消息和运行日志。
 
 - 静态：`git diff --check` 通过；检查确认 C++ 两个 Reservoir 数组均为 2 槽、Temporal BindingSet 没有当前槽 SRV，shader 通过输出 UAV 读写当前槽。
-- 构建：`xmake build RayTracing` 通过；`xmake build PBR` 通过。未运行 CMake 或 Release 构建，因为本次没有修改构建图，且用户要求的实际目标构建已完成。
+- 构建：`xmake build RayTracing` 通过；`xmake build RenderLab` 通过。未运行 CMake 或 Release 构建，因为本次没有修改构建图，且用户要求的实际目标构建已完成。
 - 渲染：
   - 命令：`Projects/RayTracing/Binaries/Debug/RayTracing.exe --validate-render --output build/verification/restir-di-two-reservoir-buffers/2026-09-30/attempt-3/render`
   - `status.raw.json`：`passed=true`、`exit_code=0`、`numeric_passed=true`、`debug_layer_passed=true`、`artifacts_ok=true`。
@@ -73,7 +73,7 @@
 - [x] 已阅读当前 RestirDI C++/HLSL 资源、调度、状态跟踪和验证入口。
 - [x] 完成双缓冲 C++/HLSL 实现。
 - [x] 完成四组合验证 gate 与 metrics。
-- [x] 完成 `git diff --check`、RayTracing/PBR 构建、render 验证和 editor 120 帧验证。
+- [x] 完成 `git diff --check`、RayTracing/RenderLab 构建、render 验证和 editor 120 帧验证。
 - [x] 完成计划收口并归档。
 
 ## 意外与发现 (Surprises & Discoveries)

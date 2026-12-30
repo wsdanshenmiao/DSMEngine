@@ -50,7 +50,7 @@
 默认工作目录：`E:\Code\DSMEngine`。
 
 ```powershell
-xmake build PBR
+xmake build RenderLab
 ```
 
 结果：Release 构建通过。

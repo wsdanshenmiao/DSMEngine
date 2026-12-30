@@ -24,7 +24,7 @@
 - 在 `Samples/RayTracing/xmake.lua` 注册子目录；在新目录定义 `RestirDI` 目标并按工程根路径复制 Sample Shader、Engine Shader、Assets 和 ImGui 布局。
 - 新增正常 Editor 入口、`--validate-render` 和 `--validate-editor` 命令行入口。
 - 在 `EngineParameters` 增加可选图形消息回调透传；在 `DSMEditor` 提取 `RunFrame()`，保持原 `Run()` 行为不变。
-- 判定成功：RestirDI 和 PBR 均能编译，原 RayTracing 用户文件哈希不变，Runtime/Graphics 无 diff。
+- 判定成功：RestirDI 和 RenderLab 均能编译，原 RayTracing 用户文件哈希不变，Runtime/Graphics 无 diff。
 
 ### 里程碑 2：场景转译与 DXR
 
@@ -67,7 +67,7 @@
 
 - `xmake f -m debug`
 - `xmake build RestirDI`
-- `xmake build PBR`
+- `xmake build RenderLab`
 - `xmake project -k vsxmake2022`
 - `xmake f -m release`
 - `xmake build RestirDI`
@@ -108,7 +108,7 @@ attempt-13 全部 Gate 已通过；计划归档到 `Docs/ExecPlans/Completed/`�
 - D3D12 后端当前未把 `GeometryTriangles` 的 vertex/index offset 传入底层 AS Geometry；因 Graphics/RHI 禁止修改，Sample 保留统一着色缓冲，同时为每个 BLAS 建立零偏移的局部 AS 构建缓冲。
 - 使用动态增长的 bindless 描述符表会触发现有后端描述符堆扩容问题；Sample 改为容量 256 的完整固定纹理数组并缓存稳定 BindingSet，最终 DebugLayer 无描述符错误。
 - 可执行目录中的 `imgui.ini` 会被正常 Editor 会话持久化，曾留下独立平台窗口；ImGui D3D12 多视口后端会在该窗口首帧提交 fence=0 的等待。Editor 自动验证改用输出目录中的确定性临时布局，既不修改 ThirdParty，也不受用户布局污染。
-- attempt-11 的首次 PBR 回归遇到 MSVC `link.exe`/PDB 服务死锁：10 分钟内 CPU 时间仅 0.109 秒且输出时间戳不变。终止该次工具链进程并保留失败日志后，attempt-12 先重跑失败 Gate，再完成全量回归；PBR 最终两次成功，分别耗时 1104.953 秒和 197.437 秒。
+- attempt-11 的首次 RenderLab 回归遇到 MSVC `link.exe`/PDB 服务死锁：10 分钟内 CPU 时间仅 0.109 秒且输出时间戳不变。终止该次工具链进程并保留失败日志后，attempt-12 先重跑失败 Gate，再完成全量回归；RenderLab 最终两次成功，分别耗时 1104.953 秒和 197.437 秒。
 - attempt-12 通过后进行交付前契约复查，发现 Editor 菜单仍假设当前管线为 Deferred。ReSTIR 状态下点击已选中的 Deferred 项不会执行切换；改为 Forward/Deferred 任一菜单项被点击时都显式重建对应管线，确保两条离开 ReSTIR 的路径均有效。
 
 ## 决策记录 (Decision Log)
@@ -131,7 +131,7 @@ attempt-13 全部 Gate 已通过；计划归档到 `Docs/ExecPlans/Completed/`�
 最终验证结果：
 
 - 静态检查：`git diff --check` 退出码 0；新文件无行尾空白；禁止依赖检索无结果；Graphics/RHI 和 ThirdParty 的工作区/暂存区 diff 为空。
-- Debug：菜单修复后的 RestirDI `build ok, spent 24.765s`；PBR `build ok, spent 617.062s`；`xmake project -k vsxmake2022` 输出 `create ok!`。
+- Debug：菜单修复后的 RestirDI `build ok, spent 24.765s`；RenderLab `build ok, spent 617.062s`；`xmake project -k vsxmake2022` 输出 `create ok!`。
 - Release：菜单修复后的 DSMEngine 编译及 RestirDI 链接成功，`build ok, spent 28.281s`。
 - 最终恢复 Debug 后 RestirDI `build ok, spent 25.235s`。
 - Render 与 Editor 两种 DebugLayer/GPU-Based Validation 均以 0 退出，D3D12、DXGI 和 RHI 消息中无 Warning/Error/Corruption。

@@ -72,13 +72,13 @@ Builder 在 `Setup` 期间独立收集资源访问、Render Target、显式依�
 ### 里程碑 3：文档与完整验证
 
 - 更新 `Docs/Architecture/RenderGraph.md` 的 Builder 职责和生命周期说明。
-- 运行 RenderGraph 编译测试、GPU 测试和 PBR Forward/Deferred Debug Layer smoke。
+- 运行 RenderGraph 编译测试、GPU 测试和 RenderLab Forward/Deferred Debug Layer smoke。
 - 记录验证结果到本计划。
 
 完成判据：
 
 - `RenderGraphCompilerTests`、`RenderGraphTests` 通过。
-- PBR Forward/Deferred Debug Layer 为零 ERROR。
+- RenderLab Forward/Deferred Debug Layer 为零 ERROR。
 - `git diff --check` 通过。
 
 ## 验证 (Validation)
@@ -90,8 +90,8 @@ xmake build RenderGraphCompilerTests
 xmake run RenderGraphCompilerTests
 xmake build RenderGraphTests
 xmake run RenderGraphTests
-xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 3 --debug-layer
-xmake run PBR --project Projects\PBR\PBR.dsmproj --deferred --smoke-frames 3 --debug-layer
+xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj --smoke-frames 3 --debug-layer
+xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj --deferred --smoke-frames 3 --debug-layer
 git diff --check
 ```
 
@@ -113,8 +113,8 @@ git diff --check
 
 - `RenderGraphCompilerTests: PASS`。
 - `RenderGraphTests: PASS`，`debugErrors=0`。
-- PBR Forward 3 帧 Debug Layer：`0` 条错误。
-- PBR Deferred 3 帧 Debug Layer：`0` 条错误。
+- RenderLab Forward 3 帧 Debug Layer：`0` 条错误。
+- RenderLab Deferred 3 帧 Debug Layer：`0` 条错误。
 - `git diff --check`：通过。
 
 ## 意外与发现 (Surprises & Discoveries)

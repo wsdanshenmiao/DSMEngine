@@ -30,7 +30,7 @@
 从 `D:\Code\DSMEngine` 执行：
 
 1. `git diff --check`，检索 `samplesPerPixel`、`reservoirLaneCount`、`reservoirHistoryIndices`、`sampleIndex` 和 Shader `sampling`，确认正式多 lane 代码清零；确认未改 `Runtime/Graphics` 与 `ThirdParty`。
-2. `xmake f -m debug`，`xmake build RayTracing`，`xmake build PBR`。
+2. `xmake f -m debug`，`xmake build RayTracing`，`xmake build RenderLab`。
 3. `xmake f -m release`，`xmake build RayTracing`，最后恢复 debug 配置。
 4. 运行 `bin/debug/RayTracing/RayTracing.exe --validate-render --output build/verification/restir-di-one-spp/2026-09-13/attempt-1`，要求退出码 0、固定 1 SPP Gate 和 DebugLayer 通过。
 5. 运行 `bin/debug/RayTracing/RayTracing.exe --validate-editor --frames 120 --output build/verification/restir-di-one-spp/2026-09-13/editor-attempt-1`，要求退出码 0。
@@ -61,6 +61,6 @@
 
 正式渲染现为单链固定 1 SPP：三个 Reservoir Buffer 足以容纳旧历史和两个 ping-pong 工作集，历史索引由 vector 收敛为一个整数；Frame Constants 删除 `sampling`，Visibility 删除 HDR 跨 lane 读改写和 `1/N`；UI、验证器和文档中的 1～8 SPP/Independent RIS 分支均已移除。
 
-全量回归通过：Debug/Release `RayTracing`、Debug `PBR` 均编译成功；Render 验证见 `build/verification/restir-di-one-spp/2026-09-13/attempt-2`，退出码 0、正式 SPP=1、最大 Visibility=1、平均亮度相对误差 0.003270、分块 NRMSE 0.039933、D3D12/DXGI 0 消息；Editor 验证见 `editor-attempt-4`，120/120 帧、相机移动和捕获通过、D3D12/DXGI 0 消息。
+全量回归通过：Debug/Release `RayTracing`、Debug `RenderLab` 均编译成功；Render 验证见 `build/verification/restir-di-one-spp/2026-09-13/attempt-2`，退出码 0、正式 SPP=1、最大 Visibility=1、平均亮度相对误差 0.003270、分块 NRMSE 0.039933、D3D12/DXGI 0 消息；Editor 验证见 `editor-attempt-4`，120/120 帧、相机移动和捕获通过、D3D12/DXGI 0 消息。
 
 视觉检查确认能量、阴影、环境、自发光、Alpha 轮廓、运动与支持域图方向正确。1 SPP 最终图仍有明显可见性噪声，这是当前不启用 visibility reuse/denoiser 的预期方差，不应伪装成已达到 Reference 的像素级平滑度。

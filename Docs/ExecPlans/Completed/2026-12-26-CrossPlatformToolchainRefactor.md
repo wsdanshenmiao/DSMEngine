@@ -4,7 +4,7 @@
 当前里程碑：M4 已完成
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：Engine/PBR 的 Debug、Release、Capture 矩阵，Python unittest 9 项、`DSMTool self-test` 5 组、产物基线对比、CLI/Host/SDK/DLSS smoke 均通过
+最近一次有效验证：Engine/RenderLab 的 Debug、Release、Capture 矩阵，Python unittest 9 项、`DSMTool self-test` 5 组、产物基线对比、CLI/Host/SDK/DLSS smoke 均通过
 本轮需要先读的文件：无需恢复；复查时先读 `Engine/Tools/README.md`、`Engine/BuildSystem/Root.cmake`、`Engine/BuildSystem/DSMProjects.cmake`
 
 ## 摘要 (Summary)
@@ -94,17 +94,17 @@
 
 - `cmake --preset engine`：退出 0，日志 `configure-engine.log`。
 - `cmake --build --preset engine-debug`：退出 0，日志 `build-engine-debug.log`；Host 后置动作调用 `DSMTool stage-runtime`。
-- `cmake --preset pbr`：退出 0，日志 `configure-pbr.log`。
-- `cmake --preset pbr-capture`：退出 0，日志 `configure-pbr-capture.log`。
-- `cmake --build --preset pbr-debug`：退出 0，日志 `build-pbr-debug.log`。
-- `cmake --build --preset pbr-capture-debug`：退出 0，日志 `build-pbr-capture-debug.log`。
-- `cmake --build --preset pbr-release`：退出 0，日志 `build-pbr-release.log`。
-- `cmake --build --preset pbr-capture-release`：退出 0，日志 `build-pbr-capture-release.log`。
+- `cmake --preset renderlab`：退出 0，日志 `configure-renderlab.log`。
+- `cmake --preset renderlab-capture`：退出 0，日志 `configure-renderlab-capture.log`。
+- `cmake --build --preset renderlab-debug`：退出 0，日志 `build-renderlab-debug.log`。
+- `cmake --build --preset renderlab-capture-debug`：退出 0，日志 `build-renderlab-capture-debug.log`。
+- `cmake --build --preset renderlab-release`：退出 0，日志 `build-renderlab-release.log`。
+- `cmake --build --preset renderlab-capture-release`：退出 0，日志 `build-renderlab-capture-release.log`。
 - Python `configure --preset engine`：退出 0，日志 `cli-configure-engine.log`。
 
 生成工程检查：
 
-- `DSMEngineHost`、`DSMEditorHost`、`PBRModule`、`PBRTools`、`DSMSamplePlugin` 的后置命令均指向 `DSMTool.exe`。
+- `DSMEngineHost`、`DSMEditorHost`、`RenderLabModule`、`RenderLabTools`、`DSMSamplePlugin` 的后置命令均指向 `DSMTool.exe`。
 - CMake cache 中不存在 `DSM_PWSH_EXECUTABLE`。
 - CMake/BuildSystem 源码中无 PowerShell、`pwsh` 或 `.ps1` 引用。
 - `Engine/Tools/` 中 `.ps1` 数量为 0。
@@ -118,16 +118,16 @@
 
 - `DSMTool.exe self-test`：退出 0，`DSMTool self-test passed: 5 groups`，日志 `dsmtool-selftest-final.log`。
 - `DSMTool stage-runtime --target X` 参数不足：退出 2，输出所需参数与应用，日志 `dsmtool-cli-error.log`。
-- `ValidateModuleGraph` 在真实 PBR 图上返回 `moduleCount=15, projectCount=1, pluginCount=2, errors=[]`，日志 `verify-module-graph-json.log`。
+- `ValidateModuleGraph` 在真实 RenderLab 图上返回 `moduleCount=15, projectCount=1, pluginCount=2, errors=[]`，日志 `verify-module-graph-json.log`。
 
 ### Python CLI 与测试
 
 - `python -m compileall -q Engine/Tools/dsm Engine/Tools/dsm.py`：退出 0。
 - `python -m unittest discover -s Engine/Tools/dsm/tests -v`：9 项通过，日志 `python-unittest-final.log`。
-- `python Engine/Tools/dsm.py check Projects/PBR/PBR.dsmproj`：退出 0，日志 `cli-check-project.log`。
-- `python Engine/Tools/dsm.py build Projects/PBR/PBR.dsmproj`：退出 0，日志 `cli-build-project.log`。
-- `python Engine/Tools/dsm.py validate Projects/PBR/PBR.dsmproj` 通过 `verify --gate project-validate` 获得正式退出码 0，status 位于 `.tmp/verification/toolchain-refactor/project-validate-pbr/20261226-194933-0f3140f1/status.raw.json`。
-- `run -- --validate-runtime`、`editor --headless -- --validate-project`、`plugin --plugin-id pbr.editor-tools`：均退出 0，日志 `cli-run-validate.log`、`cli-editor-validate.log`、`cli-plugin-validate.log`。
+- `python Engine/Tools/dsm.py check Projects/RenderLab/RenderLab.dsmproj`：退出 0，日志 `cli-check-project.log`。
+- `python Engine/Tools/dsm.py build Projects/RenderLab/RenderLab.dsmproj`：退出 0，日志 `cli-build-project.log`。
+- `python Engine/Tools/dsm.py validate Projects/RenderLab/RenderLab.dsmproj` 通过 `verify --gate project-validate` 获得正式退出码 0，status 位于 `.tmp/verification/toolchain-refactor/project-validate-renderlab/20261226-194933-0f3140f1/status.raw.json`。
+- `run -- --validate-runtime`、`editor --headless -- --validate-project`、`plugin --plugin-id renderlab.editor-tools`：均退出 0，日志 `cli-run-validate.log`、`cli-editor-validate.log`、`cli-plugin-validate.log`。
 - `install-dxc`：已有安装返回就绪并退出 0，日志 `cli-install-dxc.log`；单元测试覆盖缓存归档解压、哈希失败、幂等和未知版本。
 - `check-repository --staged`：退出 0，日志 `cli-check-repository.log`；单元测试覆盖提醒与阻断阈值。
 - `stage-sdk --configuration Debug/Release` 与 `Debug --capture`：退出 0，日志 `stage-sdk-debug.log`、`stage-sdk-release.log`、`stage-sdk-debug-capture.log`。
@@ -139,7 +139,7 @@
 
 ### 产物兼容对比
 
-- Debug 与 Debug-Capture：两个 Host closure、PBR runtime manifest 和 PBRTools 部署 manifest（除随 DLL 重算的 `sha256`，并验证其等于实际 DLL 哈希）与基线逐字段相等。
+- Debug 与 Debug-Capture：两个 Host closure、RenderLab runtime manifest 和 RenderLabTools 部署 manifest（除随 DLL 重算的 `sha256`，并验证其等于实际 DLL 哈希）与基线逐字段相等。
 - Release 与 Release-Capture：同上逐字段相等。
 - Capture 四个 Host closure 均满足 `streamline=false`、`externalSystems` 仅含 DXC、文件列表不含 Streamline DLL。
 - SDK：`sdk.json` schema、字段顺序、`configuration`、3 个导入库和全部 66 个 include 路径/哈希通过实际文件校验；基线中的路径 0 缺失，差异为当前源码已有的 3 个新增公共头和 5 个内容更新公共头，非 staging 行为变化。日志 `compare-sdk-semantic.log`。

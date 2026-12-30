@@ -14,7 +14,7 @@
 | `DSMImGui.dll` | SHARED | 共享 ImGui context、allocator、输入桥、D3D12 overlay 与 ImGuizmo 实现 |
 | `DSMEditor.dll` | SHARED | Editor 基础设施与宿主服务，显式导出 `DSM_EDITOR_API`，依赖 Runtime 和 ImGui |
 | `DSMEditorHost.exe` | EXE | 唯一 Editor 进程入口，依赖 `DSMEditor.dll`、`DSMImGui.dll` 与 `DSMEngineRuntime.dll` |
-| `PBRModule.dll` 等 | SHARED | 项目 Runtime 模块，只导出 `DSM_ProjectModule_GetApi`，由两个 Host 运行时加载 |
+| `RenderLabModule.dll` 等 | SHARED | 项目 Runtime 模块，只导出 `DSM_ProjectModule_GetApi`，由两个 Host 运行时加载 |
 
 Runtime 内部静态/对象模块为：
 
@@ -99,18 +99,18 @@ C++ 接口要求同工具链、同标准库和同构建配置，不承诺跨编�
 默认 Debug：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-debug
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
-.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 Capture：
 
 ```powershell
-cmake --preset pbr-capture
-cmake --build --preset pbr-capture-debug
-.\Engine\Binaries\Debug-Capture\DSMEngine.exe --no-streamline --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug-Capture\PBR.runtime.json --validate-runtime
+cmake --preset renderlab-capture
+cmake --build --preset renderlab-capture-debug
+.\Engine\Binaries\Debug-Capture\DSMEngine.exe --no-streamline --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug-Capture\RenderLab.runtime.json --validate-runtime
 ```
 
 依赖与导出核对（`dumpbin` 可从 VS Developer PowerShell 获取）：
@@ -122,7 +122,7 @@ dumpbin /dependents Engine\Binaries\Debug-Capture\DSMEngineRuntime.dll
 dumpbin /exports Engine\Binaries\Debug\DSMEngineRuntime.dll
 dumpbin /exports Engine\Binaries\Debug\DSMImGui.dll
 dumpbin /exports Engine\Binaries\Debug\DSMEditor.dll
-dumpbin /exports Projects\PBR\Binaries\Debug\PBRModule.dll
+dumpbin /exports Projects\RenderLab\Binaries\Debug\RenderLabModule.dll
 ```
 
 预期：

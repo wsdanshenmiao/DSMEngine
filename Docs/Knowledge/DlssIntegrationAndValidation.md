@@ -19,9 +19,9 @@
 | Graphics | D3D12 设备、队列、资源、命令列表 | `Engine/Source/Runtime/Graphics/` |
 | Render | RenderGraph、Renderer、TAA/DLAA/DLSS、Streamline 接入 | `Engine/Source/Runtime/Render/` |
 | RenderCore | 帧上下文与图调度公共契约 | `Engine/Source/Runtime/RenderCore/` |
-| PBR 项目 | 验证场景、透明材质、物体运动脚本 | `Projects/PBR/Source/PbrDlssValidationScripts.cpp` |
+| RenderLab 项目 | 验证场景、透明材质、物体运动脚本 | `Projects/RenderLab/Source/RenderLabDlssValidationScripts.cpp` |
 
-依赖方向保持 `Render -> Graphics`，Graphics 不反向依赖 Streamline 或 Upscaler。`UpscalerContext` 位于 Render，集中管理 Streamline 生命周期、DLSS Options、资源标签与 Geometry/Constants。PBR 侧通过公开 `NativeScript`/`NativeScriptComponent` 挂载验证运动脚本；曾用于自动运行的 EngineRuntime 验证驱动和专用统计接口已经删除。
+依赖方向保持 `Render -> Graphics`，Graphics 不反向依赖 Streamline 或 Upscaler。`UpscalerContext` 位于 Render，集中管理 Streamline 生命周期、DLSS Options、资源标签与 Geometry/Constants。RenderLab 侧通过公开 `NativeScript`/`NativeScriptComponent` 挂载验证运动脚本；曾用于自动运行的 EngineRuntime 验证驱动和专用统计接口已经删除。
 
 ## 初始化和帧时序
 
@@ -139,11 +139,11 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 
 ## 验证场景和脚本
 
-- 场景：`Projects/PBR/Content/Scenes/DlssValidation.dsmscene`，包含地面、背景、彩色条、移动立方体、透明面板、方向光和冷暖点光。
-- 资源：`Projects/PBR/Content/Models/DlssValidation/`，全部为最小可分发 OBJ/MTL fixture。
-- 运动脚本：`pbr.dlss-validation.motion` 与 `pbr.dlss-validation.transparent-motion`，由 PBR 模块注册，固定 60 Hz 步进按正弦函数更新 Transform。
+- 场景：`Projects/RenderLab/Content/Scenes/DlssValidation.dsmscene`，包含地面、背景、彩色条、移动立方体、透明面板、方向光和冷暖点光。
+- 资源：`Projects/RenderLab/Content/Models/DlssValidation/`，全部为最小可分发 OBJ/MTL fixture。
+- 运动脚本：`renderlab.dlss-validation.motion` 与 `renderlab.dlss-validation.transparent-motion`，由 RenderLab 模块注册，固定 60 Hz 步进按正弦函数更新 Transform。
 - `NativeScriptComponent` 保存并序列化 `scriptType`；场景加载、复制和重载时通过脚本工厂重新绑定脚本实例。模块卸载前必须解绑并反注册，避免留下指向已卸载 DLL 的虚表。
-- 原验证 harness 负责相机正弦平移/旋转、事件序列、截屏、逐帧 CSV 和统计 JSON；该 harness 已移除，PBR 场景和运动脚本作为项目内容保留。
+- 原验证 harness 负责相机正弦平移/旋转、事件序列、截屏、逐帧 CSV 和统计 JSON；该 harness 已移除，RenderLab 场景和运动脚本作为项目内容保留。
 
 ## 历史验证方法
 
@@ -234,10 +234,10 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 
 ```powershell
 # 手工运行
-python Engine\Tools\dsm.py run Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py run Projects\RenderLab\RenderLab.dsmproj
 
 # 手工打开 Editor
-python Engine\Tools\dsm.py editor Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py editor Projects\RenderLab\RenderLab.dsmproj
 ```
 
 运行时仍可通过 `--upscaler=...`、`--resolution=WxH`、`--no-vsync`、`--debug-layer` 等常规参数启动；需要外部性能或 GPU 证据时，使用 Nsight Graphics、FrameView 或新增独立的开发验证工具。原自动验证的原始证据保存在 `.tmp/verification/dlss-validation/`，这些是忽略的临时产物，文档只保存路径和摘要。

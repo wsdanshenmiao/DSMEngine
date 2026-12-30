@@ -26,12 +26,12 @@
 
 ## 验证 (Validation)
 
-- `xmake build PBR`
+- `xmake build RenderLab`
 - `xmake build RayTracing`
 - `.\Tools\CheckShaderIncludes.ps1`
 - `rg -n "Runtime/Render|Streamline|Upscaler|DLSS" Engine/Source/Runtime/Graphics -g "*.h" -g "*.cpp"` 应无结果。
-- `xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 10 --upscaler=taa`
-- `xmake run PBR --project Projects\PBR\PBR.dsmproj --smoke-frames 10 --upscaler=dlss-quality`
+- `xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj --smoke-frames 10 --upscaler=taa`
+- `xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj --smoke-frames 10 --upscaler=dlss-quality`
 - Deferred DLSS smoke。
 - 检查应用关闭无 Streamline 访问冲突。
 
@@ -58,6 +58,6 @@
 
 - 新目录为 `Runtime/Render/Upscaler`，包含 `UpscalerContext`、`UpscalerSettings` 和 `TemporalJitter`。
 - Graphics 扫描无 `Runtime/Render`、Streamline、Upscaler 或 DLSS 引用；Render 中保留 28 处对 Graphics 的合法依赖。
-- `xmake build PBR` 与 `xmake build RayTracing` 通过。
+- `xmake build RenderLab` 与 `xmake build RayTracing` 通过。
 - Forward TAA、Forward DLSS Quality、Deferred DLSS Quality 均完成 10 帧 `--debug-layer` smoke，D3D12 验证错误为 0。
 - 删除临时 `AssumeTextureState()` 接口；依赖显式 `CommitBarriers()` 和 `ClearState()` 的路径完成 300 帧 DLSS 回归，无状态或 barrier 错误。

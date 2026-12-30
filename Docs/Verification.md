@@ -9,16 +9,16 @@
 从改动范围反推最小可证明验证：
 
 - 文档、Harness 目录或 README 改动：验证文档可读性、路径引用、目录形态和 `git diff --check`，不要伪造运行态结论。
-- C++ 源码或头文件改动：先运行 `cmake --preset engine` 与 `cmake --build --preset engine-debug`；项目相关改动使用 `cmake --preset pbr` 与 `cmake --build --preset pbr-debug`，或按范围构建对应 preset 下的目标。
+- C++ 源码或头文件改动：先运行 `cmake --preset engine` 与 `cmake --build --preset engine-debug`；项目相关改动使用 `cmake --preset renderlab` 与 `cmake --build --preset renderlab-debug`，或按范围构建对应 preset 下的目标。
 - 渲染、着色器、资源生命周期、场景或编辑器行为改动：运行 `python Engine\Tools\dsm.py build Projects\<名>\<名>.dsmproj`，再启动 `Engine/Binaries/<Config>/DSMEngine.exe` 或 `DSMEditorHost.exe` 做人工观察。
 - 运行配置或项目加载改动：运行 `DSMEngine.exe --validate-runtime --project <dsmproj> --runtime-manifest <runtime.json>`；该入口不注入 UI 输入，只断言模块加载、项目对象与场景加载及模块验证摘要。ImGui 布局落点由 `DSMEditorHost.exe --headless --validate-project` 验证。
 - Shader include 或 shader 路径约定改动：运行 `python Engine\Tools\dsm.py check-shader-includes`；该 gate 要求引擎 shader 只使用 `/EngineShaders/...`，项目 shader 使用 `/GameShaders/...` 或 `/EngineShaders/...`，并检查目标文件存在且不越出挂载根。
-- Shader 编译或缓存改动：执行 Engine/PBR 构建，再运行 `python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj` 与对应 Shader 运行入口验证。
-- 构建图、目标或工程生成规则变化：先运行 `python Engine\Tools\dsm.py verify-module-graph --project-file Projects\PBR\PBR.dsmproj`，再运行 `cmake --preset engine`；Visual Studio generator 会在配置阶段直接生成工程文件。
-- CMake 构建入口或第三方接入变化：运行 `cmake --preset pbr` 与 `cmake --build --preset pbr-debug`；Capture 对应 `pbr-capture` 与 `pbr-capture-debug`。
+- Shader 编译或缓存改动：执行 Engine/RenderLab 构建，再运行 `python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj` 与对应 Shader 运行入口验证。
+- 构建图、目标或工程生成规则变化：先运行 `python Engine\Tools\dsm.py verify-module-graph --project-file Projects\RenderLab\RenderLab.dsmproj`，再运行 `cmake --preset engine`；Visual Studio generator 会在配置阶段直接生成工程文件。
+- CMake 构建入口或第三方接入变化：运行 `cmake --preset renderlab` 与 `cmake --build --preset renderlab-debug`；Capture 对应 `renderlab-capture` 与 `renderlab-capture-debug`。
 - 项目锚点或资源路径变化：运行 `python Engine\Tools\dsm.py check Projects\<名>\<名>.dsmproj`，并确认 runtime manifest 与项目描述一致。
-- 项目或 Host 生命周期变化：运行 `python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj`。
-- release、性能、优化或配置敏感变更：运行 `cmake --preset engine` 与 `cmake --build --preset engine-release`；项目使用 `pbr`/`pbr-release` 或 `pbr-capture-debug`。
+- 项目或 Host 生命周期变化：运行 `python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj`。
+- release、性能、优化或配置敏感变更：运行 `cmake --preset engine` 与 `cmake --build --preset engine-release`；项目使用 `renderlab`/`renderlab-release` 或 `renderlab-capture-debug`。
 - 多阶段、跨模块或需要多条验证路径的任务：在 `Docs/ExecPlans/Active/` 的 ExecPlan 中写明验证矩阵。
 
 需要压缩构建输出并保留完整证据时，优先使用统一包装器：
@@ -26,8 +26,8 @@
 ```powershell
 python Engine\Tools\dsm.py verify --gate cmake-build --preset engine --target DSMEngineRuntime --task engine-change
 python Engine\Tools\dsm.py verify --gate shader-includes --task shader-change
-python Engine\Tools\dsm.py verify --gate module-graph --project-file Projects\PBR\PBR.dsmproj --task graph-change
-python Engine\Tools\dsm.py verify --gate project-check --project-file Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py verify --gate module-graph --project-file Projects\RenderLab\RenderLab.dsmproj --task graph-change
+python Engine\Tools\dsm.py verify --gate project-check --project-file Projects\RenderLab\RenderLab.dsmproj
 ```
 
 包装器只向终端输出状态、退出码、日志路径和少量关键诊断；完整 stdout/stderr 与

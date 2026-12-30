@@ -780,7 +780,7 @@ PostEffect。
 
 ```powershell
 $env:DSM_RG_DUMP='1'
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 2
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --smoke-frames 2
 Remove-Item Env:DSM_RG_DUMP
 ```
 
@@ -800,7 +800,7 @@ Remove-Item Env:DSM_RG_DUMP
 输出位于：
 
 ```text
-Projects/PBR/Saved/Profiling/PBR.json
+Projects/RenderLab/Saved/Profiling/RenderLab.json
 ```
 
 性能对比不要和默认模式混用。
@@ -821,12 +821,12 @@ graph.GetLastCrossQueueWaitCount()
 RenderGraph、TAA 与真实管线改动通过项目构建、Host 验证和运行 smoke 检查：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-debug
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 25 --debug-layer
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --deferred --smoke-frames 25 --debug-layer
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --smoke-frames 300
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --smoke-frames 25 --debug-layer
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --deferred --smoke-frames 25 --debug-layer
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --smoke-frames 300
 ```
 
 ## 17. 使用约束与反模式

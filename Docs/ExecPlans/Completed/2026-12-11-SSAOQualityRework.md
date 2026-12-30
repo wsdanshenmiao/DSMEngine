@@ -40,7 +40,7 @@
 从 `E:\Code\DSMEngine` 执行：
 
 ```powershell
-xmake build PBR
+xmake build RenderLab
 .\Tools\CheckShaderIncludes.ps1
 git diff --check
 ```
@@ -55,7 +55,7 @@ git diff --check
 涉及运行态 Shader 编译和画质的人工入口为：
 
 ```powershell
-xmake run PBR --project Projects\PBR\PBR.dsmproj
+xmake run RenderLab --project Projects\RenderLab\RenderLab.dsmproj
 ```
 
 本轮不主动操作 GUI；如果无法运行，记录为人工观察未执行。
@@ -68,8 +68,8 @@ xmake run PBR --project Projects\PBR\PBR.dsmproj
 - 临时 MSVC 编译检查：`SSAOPass.h` 和 `RenderResource.cpp` 对象编译通过，C++ 常量大小同为 `160` 和 `96`。
 - `.\Tools\CheckShaderIncludes.ps1`：通过。
 - `git diff --check`：通过。
-- `xmake build PBR`：被当前分支 Xmake 运行时复制 API 错误阻断，未进入 SSAO 编译。
-- CMake PBR 构建：被当前分支 ImGui `IMGUI_API` 动态导出宏错误阻断。
+- `xmake build RenderLab`：被当前分支 Xmake 运行时复制 API 错误阻断，未进入 SSAO 编译。
+- CMake RenderLab 构建：被当前分支 ImGui `IMGUI_API` 动态导出宏错误阻断。
 - 运行态画质：按用户要求未操作 GUI，未执行截图或人工视角检查。
 
 ## 进展 (Progress)

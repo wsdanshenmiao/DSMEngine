@@ -37,7 +37,7 @@
 | 光追目标编译 | `xmake build RayTracing`（release） | 编译及链接成功 |
 | 光追端到端运行 | `xmake run RayTracing`（release） | 无 pipeline/设备移除错误，退出码 0 |
 | 渲染结果 | 检查 `bin/release/RayTracing/raytracing_output.bmp` | 图像不是全零黑图，内容符合三角形光追示例 |
-| 仓库 C++ gate | `xmake build PBR`（release） | 编译及链接成功 |
+| 仓库 C++ gate | `xmake build RenderLab`（release） | 编译及链接成功 |
 | 补丁完整性 | `git diff --check` | 无空白错误 |
 
 当前 debug 目标被 Visual Studio 调试会话占用，无法覆盖 `bin/debug/RayTracing/RayTracing.exe`。因此先用 release 产物完成等价端到端验证，结束时恢复 xmake 的 debug 配置；不终止用户的 Visual Studio 进程。
@@ -73,7 +73,7 @@
 - debug 输出 `bin/debug/RayTracing/RayTracingOutput.bmp` 为 512x512，像素区非零字节数 786304，SHA-256 为 `38E07F5C26AB1B1BCAD30CE0B4A7ECF02AD634596234572729B94BFE8083B74C`。
 - `xmake build RayTracing` 与 `xmake run RayTracing`（release）：退出码均为 0；输出图像与 debug 的 SHA-256 完全一致。
 - 保留 D3D12 调试层的诊断构建运行时，没有再产生 validation、DRED、设备移除或 shader identifier 错误；验证后已删除临时诊断代码。
-- `xmake build PBR`（release）：退出码 0，`build ok, spent 181.235s`。首次命令因 120 秒工具上限超时，清理仅属于该命令的孤儿 Xmake 进程后，以 300 秒上限重跑并取得明确成功结果。
+- `xmake build RenderLab`（release）：退出码 0，`build ok, spent 181.235s`。首次命令因 120 秒工具上限超时，清理仅属于该命令的孤儿 Xmake 进程后，以 300 秒上限重跑并取得明确成功结果。
 - `git diff --check`：退出码 0，仅有仓库行尾转换提示，无空白错误。
 
 最终实现恢复了 NVRHI 的外部契约，而不是在后端重新保存或猜测已被清理的资源指针。这样既修复当前三角形示例，也保留 BLAS 重建/更新所需的资源生命周期语义，并修复 AABB native 类型和 AS 更新标志路径。

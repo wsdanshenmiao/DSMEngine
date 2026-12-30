@@ -61,13 +61,13 @@ DSMEngine.dll
 DSMEngineCore.lib
         ^
         |
-DSMEditor.dll / PBR.exe / RayTracing.exe / GaussianSplatting.exe / tests
+DSMEditor.dll / RenderLab.exe / RayTracing.exe / GaussianSplatting.exe / tests
 ```
 
 当前已经解决的问题：
 
-- Runtime 非 inline 实现只进入 `DSMEngine.dll`，不会再静态复制到 PBR 和 Editor。
-- PBR、Editor 和测试只链接 `DSMEngine.dll`，不直接链接 `DSMEngineCore.lib`。
+- Runtime 非 inline 实现只进入 `DSMEngine.dll`，不会再静态复制到 RenderLab 和 Editor。
+- RenderLab、Editor 和测试只链接 `DSMEngine.dll`，不直接链接 `DSMEngineCore.lib`。
 - 默认构建保留 Streamline/DLSS，Capture 构建不链接也不部署 Streamline。
 - `DSMEngine.dll`、`DSMEditor.dll`、DXC、Streamline 和 PDB 已按目标目录部署。
 
@@ -75,9 +75,9 @@ DSMEditor.dll / PBR.exe / RayTracing.exe / GaussianSplatting.exe / tests
 
 - `DSMEngineCore` 仍是覆盖全部 Runtime 的单一静态库，目录分层没有形成可强制的编译期依赖边界。
 - `DSMEngine.dll` 通过 `/WHOLEARCHIVE` 和扫描静态库符号生成 `.def` 自动导出约三万个符号，公共 API 没有真正收敛。
-- PBR 与 Editor 继续直接包含 Runtime 内部 Renderer、Pass、RenderGraph 和资产类型，项目入口承担 Editor Host 职责。
+- RenderLab 与 Editor 继续直接包含 Runtime 内部 Renderer、Pass、RenderGraph 和资产类型，项目入口承担 Editor Host 职责。
 - Renderer 直接依赖 ImGui/ImGuizmo；Engine UI、Editor 和 Runtime 生命周期仍混在同一模块中。
-- `Project` 和 Serializer 位于 Editor，但 PBR 运行时也必须加载项目并支持无 Editor 的验证入口。
+- `Project` 和 Serializer 位于 Editor，但 RenderLab 运行时也必须加载项目并支持无 Editor 的验证入口。
 - `EngineThirdParty.dll` 把 GLFW、ImGui、ImGuizmo、DDSTextureLoader 等不同领域和 ABI 聚在一个部署单元中。
 - Xmake 与 CMake 重复编码导出文件生成、静态库 whole-archive、依赖和 staging 规则，新增模块和插件会继续放大漂移风险。
 - 没有稳定的模块清单、插件入口、版本协商或卸载契约，无法安全支持长期 Editor/项目模块/插件生态。
@@ -103,7 +103,7 @@ DSMEditor.dll / PBR.exe / RayTracing.exe / GaussianSplatting.exe / tests
 
 渲染内部按三层组织：`DSMGraphics` 只处理 RHI 与 GPU 提交；`DSMRenderCore` 在其上提供 Shader、编译缓存、布局和 RenderGraph 等基础框架；`DSMRender` 再基于前两者实现具体 Renderer、管线和算法。这样 RHI 可以独立替换和测试，Shader/RenderGraph 可供多个渲染器复用，具体算法不会反向污染底层。
 
-内部静态模块只允许作为 `DSMEngineRuntime.dll` 的私有构建输入。PBR、Editor、项目模块和插件等产品 target 不得直接链接这些静态库，否则会重新引入重复静态状态和生命周期分裂。唯一例外是不会部署的测试 EXE：它可以通过 `testedModules` 明确链接被测内部静态模块并访问该模块的 `Internal/`，但不得把这种依赖传递给其他产品 target。
+内部静态模块只允许作为 `DSMEngineRuntime.dll` 的私有构建输入。RenderLab、Editor、项目模块和插件等产品 target 不得直接链接这些静态库，否则会重新引入重复静态状态和生命周期分裂。唯一例外是不会部署的测试 EXE：它可以通过 `testedModules` 明确链接被测内部静态模块并访问该模块的 `Internal/`，但不得把这种依赖传递给其他产品 target。
 
 物理动态模块和可执行目标：
 
@@ -114,13 +114,13 @@ DSMEditor.dll / PBR.exe / RayTracing.exe / GaussianSplatting.exe / tests
 | `DSMEditor` | SHARED | Editor 基础设施、命令、面板、检查器和项目编辑服务，显式导出 `DSM_EDITOR_API` 与插件宿主 C API |
 | `DSMEditorHost` | EXE | 唯一编辑器入口，加载 Engine/Editor、项目 Runtime 模块、项目声明的 Editor 工具插件和通用插件 |
 | `DSMEngineHost` | EXE，输出名 `DSMEngine.exe` | 唯一 Runtime 入口，按参数选择项目、加载 Runtime/项目模块并运行主循环 |
-| `PBRModule` | SHARED | PBR Runtime 注册、渲染管线工厂和项目运行逻辑 |
-| `PBRTools` | SHARED，Editor 插件，可选 | PBR 专用 Editor 面板、检查器和编辑命令 |
+| `RenderLabModule` | SHARED | RenderLab Runtime 注册、渲染管线工厂和项目运行逻辑 |
+| `RenderLabTools` | SHARED，Editor 插件，可选 | RenderLab 专用 Editor 面板、检查器和编辑命令 |
 | `RayTracingModule` / `RayTracingTools` | 同上 | RayTracing 项目及其可选 Editor 工具插件 |
 | `GaussianSplattingModule` / `GaussianSplattingTools` | 同上 | GaussianSplatting 项目及其可选 Editor 工具插件 |
 | `DSMSamplePlugin` | SHARED | 验证插件 SDK、加载、服务注册、注销和卸载 |
 
-`DSMEditorHost.exe` 是唯一链接 `DSMEditor.dll` 的产品入口。唯一的 Runtime EXE 是 `Engine/Binaries/<Config>/DSMEngine.exe`，它不得依赖 `DSMEditor.dll` 或 `DSMImGui.dll`。PBR、RayTracing、GaussianSplatting 不再拥有 `main.cpp`，也不再生成 `PBR.exe` 等项目名可执行文件；项目选择完全由 `--project` 和 runtime manifest 参数决定。Runtime Facade 使用 `DSMEngineRuntime.dll`，与 `DSMEngine.exe` 名称明确区分。
+`DSMEditorHost.exe` 是唯一链接 `DSMEditor.dll` 的产品入口。唯一的 Runtime EXE 是 `Engine/Binaries/<Config>/DSMEngine.exe`，它不得依赖 `DSMEditor.dll` 或 `DSMImGui.dll`。RenderLab、RayTracing、GaussianSplatting 不再拥有 `main.cpp`，也不再生成 `RenderLab.exe` 等项目名可执行文件；项目选择完全由 `--project` 和 runtime manifest 参数决定。Runtime Facade 使用 `DSMEngineRuntime.dll`，与 `DSMEngine.exe` 名称明确区分。
 
 目标依赖方向：
 
@@ -143,16 +143,16 @@ DSMEngineRuntime.dll
 
 DSMEngineRuntime.dll
   <- DSMEngineHost / DSMEngine.exe
-       <- 运行时加载 PBRModule.dll / RayTracingModule.dll / GaussianSplattingModule.dll
+       <- 运行时加载 RenderLabModule.dll / RayTracingModule.dll / GaussianSplattingModule.dll
 
 DSMEditorHost.exe
   links DSMEngineRuntime.dll + DSMImGui.dll + DSMEditor.dll
   loads via Plugin SDK:
-    PBRTools
+    RenderLabTools
     第三方插件
 
 Plugin SDK (C ABI + header-only wrapper)
-  used by PBRTools / third-party plugins
+  used by RenderLabTools / third-party plugins
   Editor services are implemented by DSMEditor.dll and passed in at Register
 ```
 
@@ -165,18 +165,18 @@ Engine 侧提供两个 Engine-owned 可执行入口：
 - `DSMEngine.exe`（构建目标 `DSMEngineHost`）：用于按命令行参数独立运行不同项目。
 - `DSMEditorHost.exe`：用于打开项目、运行 PIE，并加载项目声明的 Editor 工具插件和通用插件。
 
-项目侧不再提供进程入口。`Projects/PBR/` 最终只包含：
+项目侧不再提供进程入口。`Projects/RenderLab/` 最终只包含：
 
-- `PBR.dsmproj`：项目数据和 Editor/Runtime 共享描述。
-- `PBRModule.dll`：项目 Runtime 注册、渲染管线工厂、场景/游戏回调。
-- `PBRTools`：可选的 PBR 自有 Editor 插件包，包含 manifest 与 DLL，提供面板、检查器和命令。
+- `RenderLab.dsmproj`：项目数据和 Editor/Runtime 共享描述。
+- `RenderLabModule.dll`：项目 Runtime 注册、渲染管线工厂、场景/游戏回调。
+- `RenderLabTools`：可选的 RenderLab 自有 Editor 插件包，包含 manifest 与 DLL，提供面板、检查器和命令。
 - 项目资源与配置。
 
 独立运行命令：
 
 ```powershell
-DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
-DSMEditorHost.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
+DSMEditorHost.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 Runtime Host 启动顺序：
@@ -188,7 +188,7 @@ Runtime Host 启动顺序：
 5. 先加载并验证 manifest 中的全部项目 Runtime 模块，再按依赖顺序执行 `Register` 和 `Startup`。
 6. 项目模块通过公开服务注册项目类型、渲染管线工厂、游戏循环回调或验证命令；引擎进入帧循环。失败或退出时按后述契约逆序回滚、撤销令牌并释放模块。
 
-Editor Host 在步骤 4 之后加载 `DSMEditor.dll` 和 `DSMImGui.dll`，再加载项目 Runtime 模块、项目声明的 Editor 工具插件和通用插件。`PBRTools` 不进入 Runtime 模块输出，`PBRModule.dll` 则同时被 `DSMEngine.exe` 和 `DSMEditorHost.exe` 使用，避免项目运行逻辑维护两份。项目专用编辑器功能继续以插件 manifest、ABI 校验和注册令牌接入，不再定义独立的“项目 Editor 模块”类型。
+Editor Host 在步骤 4 之后加载 `DSMEditor.dll` 和 `DSMImGui.dll`，再加载项目 Runtime 模块、项目声明的 Editor 工具插件和通用插件。`RenderLabTools` 不进入 Runtime 模块输出，`RenderLabModule.dll` 则同时被 `DSMEngine.exe` 和 `DSMEditorHost.exe` 使用，避免项目运行逻辑维护两份。项目专用编辑器功能继续以插件 manifest、ABI 校验和注册令牌接入，不再定义独立的“项目 Editor 模块”类型。
 
 不再把一个 Runtime Host 复制成多个项目名 EXE，也不生成依赖 EXE 名称的 `*.runtime.json` sidecar。Runtime manifest 是构建生成的模块映射文件；`.dsmproj` 与 `Content/` 始终留在 `Projects/<Project>/`，`DSMEngine.exe` 通过显式路径读取它们。
 
@@ -198,9 +198,9 @@ Editor Host 在步骤 4 之后加载 `DSMEditor.dll` 和 `DSMImGui.dll`，再加
 
 | 文件 | 所有者与生成方式 | 只负责 | 不负责 |
 | --- | --- | --- | --- |
-| `PBR.dsmproj` | 项目作者维护 | 公共身份与 `runtime`（内容根、逻辑 Runtime 模块）、`editor`（插件 ID）和 `build`（可选 Tools/Tests）三个命名空间分段 | DLL 路径、具体 CMake/Xmake 规则、ABI 版本、构建 ID |
-| `PBR.runtime.json` | Xmake/CMake staging 或未来打包器生成 | `projectId`、目标平台/架构、Engine 兼容信息、按 ID 解析的模块相对路径、模块 API 版本和构建 ID | 项目内容设置、`projectFile`、绝对路径、当前工作目录推断 |
-| `PBRTools.dsmplugin.json` | 源码声明由插件作者维护；部署副本由 BuildSystem 生成 | 源码 ID、版本、Host/ABI、能力、依赖、加载阶段和入口；生成副本额外包含目标平台/架构、构建 ID、相对模块路径和产物校验信息 | 项目业务数据、Runtime 模块映射、运行时启停设置 |
+| `RenderLab.dsmproj` | 项目作者维护 | 公共身份与 `runtime`（内容根、逻辑 Runtime 模块）、`editor`（插件 ID）和 `build`（可选 Tools/Tests）三个命名空间分段 | DLL 路径、具体 CMake/Xmake 规则、ABI 版本、构建 ID |
+| `RenderLab.runtime.json` | Xmake/CMake staging 或未来打包器生成 | `projectId`、目标平台/架构、Engine 兼容信息、按 ID 解析的模块相对路径、模块 API 版本和构建 ID | 项目内容设置、`projectFile`、绝对路径、当前工作目录推断 |
+| `RenderLabTools.dsmplugin.json` | 源码声明由插件作者维护；部署副本由 BuildSystem 生成 | 源码 ID、版本、Host/ABI、能力、依赖、加载阶段和入口；生成副本额外包含目标平台/架构、构建 ID、相对模块路径和产物校验信息 | 项目业务数据、Runtime 模块映射、运行时启停设置 |
 
 `*.runtime.json` 只是构建生成的模块与兼容清单，不承担 EXE 自发现职责。Host 把 manifest 所在目录作为模块路径基准，规范化后确认模块路径没有通过绝对路径或 `..` 逃出清单声明的模块根；项目路径来自显式 `--project` 参数，不在清单内重复保存。
 
@@ -209,31 +209,31 @@ Editor Host 在步骤 4 之后加载 `DSMEditor.dll` 和 `DSMImGui.dll`，再加
 ```json
 {
   "schemaVersion": 1,
-  "projectId": "pbr",
-  "displayName": "PBR",
+  "projectId": "renderlab",
+  "displayName": "RenderLab",
   "runtime": {
     "contentRoot": "Content",
     "modules": [
-      { "id": "pbr.runtime", "target": "PBRModule" }
+      { "id": "renderlab.runtime", "target": "RenderLabModule" }
     ]
   },
   "editor": {
     "plugins": [
-      { "id": "pbr.editor-tools" }
+      { "id": "renderlab.editor-tools" }
     ]
   },
   "build": {
     "tools": [
       {
-        "id": "pbr.asset-audit",
-        "target": "PBRAssetAudit",
+        "id": "renderlab.asset-audit",
+        "target": "RenderLabAssetAudit",
         "source": "Tools/AssetAudit"
       }
     ],
     "tests": [
       {
-        "id": "pbr.runtime",
-        "target": "PBRRuntimeTests",
+        "id": "renderlab.runtime",
+        "target": "RenderLabRuntimeTests",
         "source": "Tests/Runtime",
         "testedModules": ["DSMRuntime"]
       }
@@ -242,7 +242,7 @@ Editor Host 在步骤 4 之后加载 `DSMEditor.dll` 和 `DSMImGui.dll`，再加
 }
 ```
 
-Runtime Host 只读取公共身份与 `runtime`；EditorHost 额外读取 `editor.plugins`；Engine BuildSystem 读取 `runtime`、`editor` 和 `build` 来生成项目 target。`build.tools[].source` 与 `build.tests[].source` 只能是项目根内的相对目录；`tools` 生成普通工具 EXE，`tests` 生成不部署的测试 EXE。测试的 `testedModules` 只在推导出的 target 为 `role=test` 时生效，产品 target 不得使用该字段。需要拆分时，整个 `build` 对象可原样移动到未来独立的 `PBR.build.json`。
+Runtime Host 只读取公共身份与 `runtime`；EditorHost 额外读取 `editor.plugins`；Engine BuildSystem 读取 `runtime`、`editor` 和 `build` 来生成项目 target。`build.tools[].source` 与 `build.tests[].source` 只能是项目根内的相对目录；`tools` 生成普通工具 EXE，`tests` 生成不部署的测试 EXE。测试的 `testedModules` 只在推导出的 target 为 `role=test` 时生效，产品 target 不得使用该字段。需要拆分时，整个 `build` 对象可原样移动到未来独立的 `RenderLab.build.json`。
 
 项目 Runtime 模块使用独立于 Editor 插件的 `Engine/Source/Public/DSM/ProjectModuleApi/` 契约：
 
@@ -296,11 +296,11 @@ Engine/
     Contract/
     Integration/
 Projects/
-  PBR/
-    PBR.dsmproj
+  RenderLab/
+    RenderLab.dsmproj
     Content/
     Plugins/
-      PBRTools/
+      RenderLabTools/
     Source/
     Tools/
     Tests/
@@ -331,7 +331,7 @@ Projects/
 - `Internal/` 只对当前模块和声明了 `role=test`、`testedModules` 指向该模块的测试 target 可见；普通产品 target 始终不可见。
 - 第三方头文件只能出现在模块 `Private/` 实现或专用适配器中，不出现在 Runtime/Editor 公共头中。
 - 公共头使用 `DSM/<Module>/...` include 前缀，不再使用宽泛的 `Engine/Source` 根路径互相穿透。
-- 项目默认只有一个 Runtime 模块时，`Projects/<Project>/Source/` 直接作为该模块的源码根；Engine BuildSystem 从 `.dsmproj` 的 `runtime.modules`、`editor.plugins` 和 `build.tools`/`build.tests` 生成对应 target，不再维护每项目构建 JSON，也不多套一层 `Source/PBRModule/`。
+- 项目默认只有一个 Runtime 模块时，`Projects/<Project>/Source/` 直接作为该模块的源码根；Engine BuildSystem 从 `.dsmproj` 的 `runtime.modules`、`editor.plugins` 和 `build.tools`/`build.tests` 生成对应 target，不再维护每项目构建 JSON，也不多套一层 `Source/RenderLabModule/`。
 - 项目专属 Editor 工具插件放在 `Projects/<Project>/Plugins/<Tool>/`，Engine 通用插件放在 `Engine/Plugins/`；仓库不再维护顶层 `Plugins/`、`Sdk/`、`Tools/` 或 `Tests/` 目录。
 - 源码插件目录不直接加载。编译后的 Engine Runtime 插件进入 `Engine/Binaries/<Config>/Plugins/<Name>/`，Engine Editor 插件进入 `Engine/Binaries/<Config>/EditorPlugins/<Name>/`，项目 Editor 插件进入 `Projects/<Project>/Binaries/<Config>/EditorPlugins/<Name>/`；每个加载目录同时包含 DLL、复制/生成的 manifest 和所需运行文件。
 - 源码移动前先建立目标边界和验证 gate；单次提交不同时进行大规模目录移动和行为重写。
@@ -415,7 +415,7 @@ Editor 工具插件的 UI 采用“纯 C 入口 + 宿主服务表”，插件不
 - `Register` 收到只读、带版本和 `structSize` 的 `DSMEditorHostServicesV1`，其中提供命令、菜单、面板、检查器和 UI 绘制函数表。宿主负责面板创建、停靠、输入、焦点、ImGui context/allocator 和实际 D3D12 提交。
 - 插件只提交面板描述和回调，并通过 `DSMUiContext*` 加 C 函数绘制文本、按钮、输入框、树、属性和布局；`DSMUiContext` 及所有 UI 句柄均为不透明 C 类型，不暴露 `ImGuiContext`、`ImDrawList` 或 `ImGuiIO`。
 - 面板回调只在 Editor UI 线程、模块处于已启动且令牌有效时调用。插件创建的长期状态必须带销毁回调或由宿主句柄拥有；令牌撤销后宿主不得继续调用旧 DLL 地址。
-- 简单插件可以直接使用 C API；同仓库的 `PBRTools` 在内部使用 C++，通过 SDK 的 header-only 包装调用同一服务表。需要新的复杂控件或自定义 surface 时，通过版本化服务扩展提供，不把第三方 UI 类型加入稳定 ABI。
+- 简单插件可以直接使用 C API；同仓库的 `RenderLabTools` 在内部使用 C++，通过 SDK 的 header-only 包装调用同一服务表。需要新的复杂控件或自定义 surface 时，通过版本化服务扩展提供，不把第三方 UI 类型加入稳定 ABI。
 
 ## 实施计划 (Implementation Plan)
 
@@ -517,7 +517,7 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 - `MeshRenderer` 只持有 Assets 定义的资源句柄，不依赖 Renderer 实现。
 - `DSMRender` 可以依赖 `DSMScene`，`DSMScene` 不能反向包含 Renderer、RenderGraph 或 Pass。
 - `DSMRenderCore` 拥有 Shader、HLSL 数据布局和 RenderGraph 合同，并建立在 `DSMGraphics` 的 RHI 之上；Assets/Render 只依赖这些底层公共合同。具体 Renderer、管线和算法保留在 `DSMRender`，不得下沉到 RHI、Shader 或 RenderGraph。
-- 所有 Runtime 静态模块只作为 `DSMEngine.dll` 私有依赖。PBR、Editor、项目和插件等产品 target 仍只链接 `DSMEngine.dll`；仅隔离的单元测试 EXE 可按 `testedModules` 链接被测模块。
+- 所有 Runtime 静态模块只作为 `DSMEngine.dll` 私有依赖。RenderLab、Editor、项目和插件等产品 target 仍只链接 `DSMEngine.dll`；仅隔离的单元测试 EXE 可按 `testedModules` 链接被测模块。
 
 过渡兼容：
 
@@ -529,8 +529,8 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 - `DSMEngineCore` 不再承载全部 Runtime 源文件。
 - Xmake/CMake 都构建出相同静态模块集合，模块之间无环。
 - M2 产物包含上述八个基础模块；`DSMProject`、`DSMRuntime` 未被空壳化，其建立与验收分别在 M5、M3 完成。
-- PBR、Editor、项目和插件等产品产物的二进制依赖没有出现内部静态库；测试 EXE 只允许出现其 `testedModules` 声明的测试依赖。
-- 现有 PBR/Editor/RenderGraph/TemporalAA 运行验证通过。
+- RenderLab、Editor、项目和插件等产品产物的二进制依赖没有出现内部静态库；测试 EXE 只允许出现其 `testedModules` 声明的测试依赖。
+- 现有 RenderLab/Editor/RenderGraph/TemporalAA 运行验证通过。
 
 ### M3：收敛 `DSMEngineRuntime.dll` 公共 Facade
 
@@ -549,7 +549,7 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 
 - `DSMEngineRuntime.dll` 只导出 `Public/` 中标记 `DSM_RUNTIME_API` 的函数、类型和版本入口。
 - 内部静态模块不再 `/WHOLEARCHIVE`；逐一按 `StaticRegistrationInventory.md` 转为 `DSMRuntime`/`DSMRenderCore`/`DSMRender` 等归属模块的显式初始化函数，只有确需保留全部对象的局部目标才使用 object library。
-- PBR 不再在 `main.cpp` 中直接实例化 Forward/Deferred Pipeline 和 header-only Pass。
+- RenderLab 不再在 `main.cpp` 中直接实例化 Forward/Deferred Pipeline 和 header-only Pass。
 - 项目模块通过公共 `IRenderPipelineFactory` 或等价扩展点注册自己的管线。
 - 运行服务通过显式上下文或只读服务表提供，逐步移除对 `sm_GlobalContext` 的新增使用。
 - 保留必要的同版本 C++ 接口，但不在公共 API 中暴露拥有所有权的 STL 容器和第三方类型。
@@ -558,7 +558,7 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 
 - `DSMEngineRuntime.dll` 导出表由显式 API 构成，不再出现整库符号扫描产物。
 - `DSMRuntime` 正式成为 Runtime 生命周期和服务编排模块，并接管 `DSMEngineRuntime.dll` 的显式初始化入口。
-- 迁移前的现有 PBR 入口和 `DSMEditor.dll` 等产品只从 `DSMEngineRuntime.dll` 导入；内部单元测试可按例外链接 `testedModules`。PBR 的进程入口在 M5 迁入引擎 Host。
+- 迁移前的现有 RenderLab 入口和 `DSMEditor.dll` 等产品只从 `DSMEngineRuntime.dll` 导入；内部单元测试可按例外链接 `testedModules`。RenderLab 的进程入口在 M5 迁入引擎 Host。
 - 现有场景、TAA、DLSS、RenderGraph 行为不回退。
 - 无 `/WHOLEARCHIVE:DSMEngineCore.lib` 和统一 `.def` 自动导出依赖。
 
@@ -605,35 +605,35 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 - 新增 `Engine/Source/Public/DSM/ProjectModuleApi/` 项目模块 C ABI、版本定义和 schema
 - 新增 `Engine/Source/Runtime/DSMProject/` 并迁移 `Project`、Serializer、项目路径和项目加载实现
 - 新增由 `DSMProject` 实现的 `Project` 公共契约，与 M3 的 Engine 生命周期契约衔接
-- 项目运行源码收敛为 `PBRModule` 等项目 Runtime 模块，移除项目侧 `main.cpp/WinMain`
-- 取消 `PBR`、`RayTracing`、`GaussianSplatting` 等项目名 EXE 包装目标；项目构建只产出 Runtime 模块、Editor 工具插件和生成 manifest
+- 项目运行源码收敛为 `RenderLabModule` 等项目 Runtime 模块，移除项目侧 `main.cpp/WinMain`
+- 取消 `RenderLab`、`RayTracing`、`GaussianSplatting` 等项目名 EXE 包装目标；项目构建只产出 Runtime 模块、Editor 工具插件和生成 manifest
 - 更新 Engine 构建适配、根 `xmake.lua`/CMake 薄转发入口和 presets；项目目录不新增 CMake/Xmake 文件
 
 行为：
 
 - `DSMEngine.exe` 与 `DSMEditorHost.exe` 的入口函数、参数解析、模块加载和主循环全部由 Engine 维护。
 - `DSMEngine.exe` 同时接收 `--project` 和 `--runtime-manifest`：前者指定项目数据目录，后者按逻辑 ID 查找项目 Runtime 模块；无参数时报告用法错误。
-- 项目不提供 `main/WinMain`；`PBRModule.dll` 只实现模块查询、`Register`、`Startup` 和 `Shutdown`。
-- `PBRModule.dll` 只导出无副作用的 `DSM_ProjectModule_GetApi`；Host 读取描述后、调用 `Register`/`Startup` 前完成 manifest/二进制双端版本与构建 ID 校验，并实现部分初始化失败时的逆序回滚。
-- `PBRModule.dll` 通过公开服务注册项目类型、管线工厂、场景/游戏回调和验证命令，不直接调用项目入口。
-- 项目不再定义 `PBREditor` 一类模块。项目专用 Editor 功能在 M6 通过 `PBRTools` 项目自有 Editor 工具插件接入，由 EditorHost 按 `.dsmproj` 声明加载。
-- `DSMEngine.exe` 只加载项目 Runtime 模块，不链接或加载 `DSMEditor.dll`、`DSMImGui.dll` 或 `PBRTools`。
-- M5 的 EditorHost 只加载自身基础设施和同一项目 Runtime 模块，不提前实现项目 Editor 工具插件加载；项目插件管理器、`PBRTools` 接入和对应验证统一放在 M6，避免在插件 SDK 存在前引入第二套加载逻辑。
-- `.dsmproj` 继续只保存项目数据；DLL 解析来自生成的 `PBR.runtime.json` 和逻辑模块 ID，不写死绝对路径或依赖当前工作目录。
-- 项目 `Binaries` 的 Runtime 输出只保存 `PBRModule.dll` 和 `PBR.runtime.json`，不复制 Engine EXE，也不混入 `PBRTools`；Editor 工具插件进入独立插件输出目录。唯一 Runtime 可执行文件始终是 `Engine/Binaries/<Config>/DSMEngine.exe`。
+- 项目不提供 `main/WinMain`；`RenderLabModule.dll` 只实现模块查询、`Register`、`Startup` 和 `Shutdown`。
+- `RenderLabModule.dll` 只导出无副作用的 `DSM_ProjectModule_GetApi`；Host 读取描述后、调用 `Register`/`Startup` 前完成 manifest/二进制双端版本与构建 ID 校验，并实现部分初始化失败时的逆序回滚。
+- `RenderLabModule.dll` 通过公开服务注册项目类型、管线工厂、场景/游戏回调和验证命令，不直接调用项目入口。
+- 项目不再定义 `RenderLabEditor` 一类模块。项目专用 Editor 功能在 M6 通过 `RenderLabTools` 项目自有 Editor 工具插件接入，由 EditorHost 按 `.dsmproj` 声明加载。
+- `DSMEngine.exe` 只加载项目 Runtime 模块，不链接或加载 `DSMEditor.dll`、`DSMImGui.dll` 或 `RenderLabTools`。
+- M5 的 EditorHost 只加载自身基础设施和同一项目 Runtime 模块，不提前实现项目 Editor 工具插件加载；项目插件管理器、`RenderLabTools` 接入和对应验证统一放在 M6，避免在插件 SDK 存在前引入第二套加载逻辑。
+- `.dsmproj` 继续只保存项目数据；DLL 解析来自生成的 `RenderLab.runtime.json` 和逻辑模块 ID，不写死绝对路径或依赖当前工作目录。
+- 项目 `Binaries` 的 Runtime 输出只保存 `RenderLabModule.dll` 和 `RenderLab.runtime.json`，不复制 Engine EXE，也不混入 `RenderLabTools`；Editor 工具插件进入独立插件输出目录。唯一 Runtime 可执行文件始终是 `Engine/Binaries/<Config>/DSMEngine.exe`。
 - `DSMEngine.exe` 和 `DSMEditorHost.exe` 都支持 headless/验证模式，用于自动化。
 
 完成标准：
 
-- `Projects/PBR`、`Projects/RayTracing`、`Projects/GaussianSplatting` 中不存在 `main()`、`wmain()` 或 `wWinMain()` 实现。
-- `Engine/Binaries/Debug/DSMEngine.exe --project Projects/PBR/PBR.dsmproj --runtime-manifest Projects/PBR/Binaries/Debug/PBR.runtime.json --validate-runtime` 可启动并退出 0。
+- `Projects/RenderLab`、`Projects/RayTracing`、`Projects/GaussianSplatting` 中不存在 `main()`、`wmain()` 或 `wWinMain()` 实现。
+- `Engine/Binaries/Debug/DSMEngine.exe --project Projects/RenderLab/RenderLab.dsmproj --runtime-manifest Projects/RenderLab/Binaries/Debug/RenderLab.runtime.json --validate-runtime` 可启动并退出 0。
 - 不兼容模块、缺失导出、版本不符、`Register`/`Startup` 中途失败均由契约测试验证，失败后不进入帧循环且已加载模块按逆序释放。
-- `Projects/PBR/Binaries/Debug/` 不存在 `PBR.exe`；同一个 `DSMEngine.exe` 可通过切换 `--project`/`--runtime-manifest` 启动 PBR、RayTracing 和 GaussianSplatting。
-- `DSMEditorHost.exe --headless --validate-project Projects/PBR/PBR.dsmproj --runtime-manifest Projects/PBR/Binaries/Debug/PBR.runtime.json` 可启动并退出 0。
+- `Projects/RenderLab/Binaries/Debug/` 不存在 `RenderLab.exe`；同一个 `DSMEngine.exe` 可通过切换 `--project`/`--runtime-manifest` 启动 RenderLab、RayTracing 和 GaussianSplatting。
+- `DSMEditorHost.exe --headless --validate-project Projects/RenderLab/RenderLab.dsmproj --runtime-manifest Projects/RenderLab/Binaries/Debug/RenderLab.runtime.json` 可启动并退出 0。
 - `dumpbin /dependents Engine/Binaries/Debug/DSMEngine.exe` 不包含 `DSMEditor.dll`、`DSMImGui.dll` 或内部静态模块。
-- PBR、RayTracing、GaussianSplatting 在 `DSMEngine.exe` 与 EditorHost 中加载同一项目 `Module.dll`。
-- 项目运行目录不存在 `PBRTools`、`RayTracingTools`、`GaussianSplattingTools` 或其他 Editor 插件。
-- Editor 核心不包含 PBR/RayTracing 专用类型。
+- RenderLab、RayTracing、GaussianSplatting 在 `DSMEngine.exe` 与 EditorHost 中加载同一项目 `Module.dll`。
+- 项目运行目录不存在 `RenderLabTools`、`RayTracingTools`、`GaussianSplattingTools` 或其他 Editor 插件。
+- Editor 核心不包含 RenderLab/RayTracing 专用类型。
 - `DSMProject` 正式建立后，目标内部模块集合完整闭合；`Projects/*/Source`、Editor 和项目插件不直接依赖任何内部静态模块。
 
 ### M6：插件 SDK、版本协商与生命周期
@@ -645,7 +645,7 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 - 新增 `Engine/Source/Public/DSM/PluginApi/` 纯 C API、版本定义、manifest schema 和 header-only C++ 包装
 - 新增 Engine/Editor 插件加载器、服务表、能力注册和卸载令牌
 - 新增 `Engine/Plugins/SamplePlugin/`
-- 新增 `Projects/PBR/Plugins/PBRTools/` 作为首个项目自有 Editor 工具插件
+- 新增 `Projects/RenderLab/Plugins/RenderLabTools/` 作为首个项目自有 Editor 工具插件
 - 新增 `Engine/Tests/Contract/PluginContractTests.cpp`
 
 行为：
@@ -660,13 +660,13 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 - 插件注册任何能力都必须返回卸载令牌；重复 ID、缺失依赖和 ABI 不匹配必须给出可诊断错误。
 - `Shutdown` 期间禁止创建新任务或向宿主提交回调；卸载前验证令牌已全部归还。
 - SamplePlugin 演示菜单项、Editor 面板、Engine 服务和可撤销注册。
-- `PBRTools` 通过同一插件 SDK 的宿主服务表注册并绘制 PBR 专用面板、检查器和命令，只在 EditorHost 中加载；DLL 不直接链接 `DSMEditor.dll` 或 `DSMImGui.dll`，实际代码由 EditorHost 代为实现。
+- `RenderLabTools` 通过同一插件 SDK 的宿主服务表注册并绘制 RenderLab 专用面板、检查器和命令，只在 EditorHost 中加载；DLL 不直接链接 `DSMEditor.dll` 或 `DSMImGui.dll`，实际代码由 EditorHost 代为实现。
 - 不兼容 Major、错误 Host、错误目标平台/架构、构建 ID 或产物摘要不匹配的测试插件必须被拒绝，且在调用插件代码前失败。
 
 完成标准：
 
 - SamplePlugin 可以从命令行加载、执行最小测试，并在注销全部注册后安全卸载。
-- `PBRTools` 只依赖 `Sdk/` 中的公开 C ABI、schema 与包装头构建，不直接链接 `DSMEditor.dll`/`DSMImGui.dll`，通过 EditorHost 传入的服务表工作；Runtime 运行目录不包含它。
+- `RenderLabTools` 只依赖 `Sdk/` 中的公开 C ABI、schema 与包装头构建，不直接链接 `DSMEditor.dll`/`DSMImGui.dll`，通过 EditorHost 传入的服务表工作；Runtime 运行目录不包含它。
 - 不兼容插件、重复 ID、循环依赖和缺失依赖均有确定性错误码/诊断。
 - 非法 `hosts`/`loadPhase`、`LoadLibrary`/`GetApi` 失败以及 `Register`/`Startup` 中途失败均有契约测试，验证已加载模块按逆序清理且不留下宿主回调。
 - 插件卸载后，Editor 关闭前不再触发插件地址中的回调。
@@ -691,7 +691,7 @@ M2 不包含 `DSMProject` 与 `DSMRuntime` 的实现迁移；这两项分别按 
 
 - deployment 解析器根据 target 依赖和插件依赖生成开发期闭包，复制 DLL、PDB、manifest 和外部运行库。
 - `DSMEngine.exe`、`DSMEditorHost.exe` 和插件输出目录不再手写每个 DLL 的复制列表。
-- Engine 输出目录生成唯一的 `DSMEngine.exe`、Host DLL 和运行库闭包；项目输出目录只生成 `PBRModule`、`PBR.runtime.json` 及按需生成的 Editor 工具插件，不复制 Runtime EXE，也不复制 `.dsmproj`/`Content`。
+- Engine 输出目录生成唯一的 `DSMEngine.exe`、Host DLL 和运行库闭包；项目输出目录只生成 `RenderLabModule`、`RenderLab.runtime.json` 及按需生成的 Editor 工具插件，不复制 Runtime EXE，也不复制 `.dsmproj`/`Content`。
 - Engine 插件按加载角色进入 `Engine/Binaries/<Config>/Plugins/` 或 `EditorPlugins/`；项目插件只进入项目输出的 `EditorPlugins/`，Host 只扫描与自身角色对应的生成目录。
 - 模块与插件清单保留角色、Host、加载阶段、依赖、ABI、实际目标平台/架构、构建 ID 和相对路径，保证未来打包器可以复用闭包结果，而不需要改造运行时模块模型。
 - SDK 输出拆为 `Engine/Binaries/<Config>/Sdk/`（Include、Schema、Samples）和 `ImportLibs/`（仅宿主及同构建组件使用的 `DSMEngineRuntime.lib`、`DSMEditor.lib`、`DSMImGui.lib`）；插件 SDK 不包含 Editor/ImGui 导入库。
@@ -749,7 +749,7 @@ build/verification/plugin-architecture/<milestone>-<timestamp>/
 xmake f -m debug --dsm_streamline=y
 xmake
 xmake f -m debug --dsm_streamline=n
-xmake build PBRModule
+xmake build RenderLabModule
 xmake f -m debug --dsm_streamline=y
 ```
 
@@ -757,10 +757,10 @@ VS 18 使用其内置 CMake；PATH 中的旧版 CMake 不作为 VS 18 preset 的
 
 ```powershell
 $cmake = 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
-& $cmake --preset pbr
-& $cmake --build --preset pbr-debug
-& $cmake --preset pbr-capture
-& $cmake --build --preset pbr-capture-debug
+& $cmake --preset renderlab
+& $cmake --build --preset renderlab-debug
+& $cmake --preset renderlab-capture
+& $cmake --build --preset renderlab-capture-debug
 ```
 
 计划完成后的稳定入口应至少包括：
@@ -770,15 +770,15 @@ xmake build DSMEngineRuntime
 xmake build DSMEditor
 xmake build DSMEngineHost
 xmake build DSMEditorHost
-xmake build PBRModule
-xmake build PBRTools
+xmake build RenderLabModule
+xmake build RenderLabTools
 xmake build RayTracingModule
 xmake build GaussianSplattingModule
 xmake build DSMSamplePlugin
 
-.\Engine\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
-Engine\Binaries\Debug\DSMEditorHost.exe --headless --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-project
+.\Engine\Tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj
+Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime
+Engine\Binaries\Debug\DSMEditorHost.exe --headless --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-project
 Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-plugin DSMSamplePlugin
 ```
 
@@ -799,11 +799,11 @@ Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-plugin DSMSamplePl
 
 行为检查：
 
-- 默认 PBR：启动日志确认 Streamline/DLSS 初始化，项目、标题、ImGui 布局和日志路径验证通过。
-- Capture PBR：不加载 Streamline，项目与单帧渲染验证通过。
+- 默认 RenderLab：启动日志确认 Streamline/DLSS 初始化，项目、标题、ImGui 布局和日志路径验证通过。
+- Capture RenderLab：不加载 Streamline，项目与单帧渲染验证通过。
 - `DSMEngine.exe`：不带 Editor 启动项目，日志确认已加载对应项目 `Module.dll` 并执行项目注册。
-- EditorHost/PIE：加载同一项目 Runtime 模块，并按项目声明加载 `PBRTools` 等 Editor 工具插件。
-- EditorHost：打开 PBR 场景，`PBRTools` 提供的项目专用面板/命令可见；SamplePlugin 面板和菜单可操作。
+- EditorHost/PIE：加载同一项目 Runtime 模块，并按项目声明加载 `RenderLabTools` 等 Editor 工具插件。
+- EditorHost：打开 RenderLab 场景，`RenderLabTools` 提供的项目专用面板/命令可见；SamplePlugin 面板和菜单可操作。
 - 插件错误路径：错误 ABI、重复 ID、循环依赖、缺失依赖和卸载时未归还令牌均有测试。
 - 模块生命周期预留：项目模块和插件的全部注册都能按所属模块与令牌反向撤回，进程关闭后不再调用已卸载模块地址；编辑器内替换 DLL 与重复重载属于后续 M8，不纳入本次验收。
 
@@ -826,7 +826,7 @@ git diff --check
 默认工作目录为 `E:\Code\DSMEngine`。下列命令均已实际执行并以退出码 0 结束：
 
 1. 模块图与生成同步：
-   - `pwsh -File Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\PBR\PBR.dsmproj`
+   - `pwsh -File Engine\Tools\VerifyModuleGraph.ps1 -ProjectFile Projects\RenderLab\RenderLab.dsmproj`
    - 结果：`24` 个 Engine 模块、`3` 个项目、`2` 个插件；生成文件与源声明一致。
 2. Xmake Debug 默认全量：
    - `xmake f -m debug --dsm_streamline=y -y`
@@ -837,34 +837,34 @@ git diff --check
    - `xmake -y`
    - 结果：全量构建通过；Capture Runtime 不依赖 `sl.interposer.dll`。
 4. Host 与项目：
-   - `Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime`
-   - `Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json`
-   - `Engine\Binaries\Debug-Capture\DSMEngine.exe --no-streamline --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug-Capture\PBR.runtime.json --validate-runtime`
-   - `Engine\Binaries\Debug-Capture\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug-Capture\PBR.runtime.json`
-   - `pwsh -File Engine\Tools\dsm.ps1 validate Projects\PBR\PBR.dsmproj -Configuration Debug`
-   - 结果：PBR 模块加载、484 个对象、Sponza100Lights 场景与 PBRTools 插件验证通过。
+   - `Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime`
+   - `Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json`
+   - `Engine\Binaries\Debug-Capture\DSMEngine.exe --no-streamline --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug-Capture\RenderLab.runtime.json --validate-runtime`
+   - `Engine\Binaries\Debug-Capture\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug-Capture\RenderLab.runtime.json`
+   - `pwsh -File Engine\Tools\dsm.ps1 validate Projects\RenderLab\RenderLab.dsmproj -Configuration Debug`
+   - 结果：RenderLab 模块加载、484 个对象、Sponza100Lights 场景与 RenderLabTools 插件验证通过。
 5. 单元与契约：
    - `VirtualFileSystemTests.exe`、`SceneBoundsTests.exe`、`RenderGraphCompilerTests.exe`、`PluginContractTests.exe` 直接运行通过。
    - `ShaderCacheTests.exe`、`RenderGraphTests.exe`、`TemporalAATests.exe` 真实 GPU 直接运行通过；测试产生的 Streamline 标准输出较长，ExecPlan 仅记录退出码为 0 与通过结论。
    - `.github` 对应 PowerShell 测试：`Engine\Tests\Tools\TestVerify.ps1`、`Engine\Tests\Tools\TestRepositoryHygiene.ps1` 通过。
 6. CMake（VS 18 自带 CMake）：
-   - `cmake --preset pbr`、`cmake --build --preset pbr-debug` 通过。
-   - `cmake --preset pbr-capture`、`cmake --build --preset pbr-capture-debug` 通过。
-   - `cmake --build build\cmake\pbr --config Debug --target PluginContractTests --parallel` 构建并运行通过；`DSMSamplePlugin` CMake 目标构建并由 EditorHost 验证通过。
-   - `Engine\Tools\dsm.ps1 build Projects\PBR\PBR.dsmproj -BuildSystem xmake` 与 `-BuildSystem cmake` 均完成配置和多目标构建并通过。
+   - `cmake --preset renderlab`、`cmake --build --preset renderlab-debug` 通过。
+   - `cmake --preset renderlab-capture`、`cmake --build --preset renderlab-capture-debug` 通过。
+   - `cmake --build build\cmake\renderlab --config Debug --target PluginContractTests --parallel` 构建并运行通过；`DSMSamplePlugin` CMake 目标构建并由 EditorHost 验证通过。
+   - `Engine\Tools\dsm.ps1 build Projects\RenderLab\RenderLab.dsmproj -BuildSystem xmake` 与 `-BuildSystem cmake` 均完成配置和多目标构建并通过。
 7. SDK：
    - `Engine\Tools\StageSdk.ps1 -Configuration Debug` 与 `-Capture` 通过。
    - `Engine\Tools\VerifySdkSample.ps1 -Configuration Debug` 与 `-Capture` 通过；独立 `cl.exe` 只引用 `Sdk/Include`，`dumpbin` 确认无 `DSMEditor.dll`/`DSMImGui.dll`/`DSMEngineRuntime.dll` 依赖，并由 EditorHost 加载。
 8. 导出与依赖审计（`dumpbin`）：
    - `DSMEngineRuntime.dll`：641 个显式导出，Assimp/pugixml/stb 导出为 0；默认依赖 `sl.interposer.dll`，Capture 不依赖；两者均不依赖 `DSMEditor.dll`/`DSMImGui.dll`。
    - `DSMEngine.exe`：不依赖 `DSMEditor.dll`/`DSMImGui.dll`；`DSMEditor.dll` 显式导出 11 个符号且依赖 `DSMImGui.dll`。
-   - `PBRModule.dll` 唯一导出 `DSM_ProjectModule_GetApi`；`DSMSamplePlugin.dll` 唯一导出 `DSM_GetPluginApi`。
-   - `Projects/*/Binaries/` 中项目 EXE 数量为 0；旧 `EngineThirdParty.dll`、`DSMEngine.dll` 残留数量为 0；PBR 项目 Debug 目录只包含 `PBRModule.dll/.pdb`、`PBR.runtime.json`、`PBRTools.dll/.pdb/.dsmplugin.json`。
+   - `RenderLabModule.dll` 唯一导出 `DSM_ProjectModule_GetApi`；`DSMSamplePlugin.dll` 唯一导出 `DSM_GetPluginApi`。
+   - `Projects/*/Binaries/` 中项目 EXE 数量为 0；旧 `EngineThirdParty.dll`、`DSMEngine.dll` 残留数量为 0；RenderLab 项目 Debug 目录只包含 `RenderLabModule.dll/.pdb`、`RenderLab.runtime.json`、`RenderLabTools.dll/.pdb/.dsmplugin.json`。
 9. 文档与差异：
    - `Engine\Tools\Verify.ps1 -Gate docs -Task final-docs` 通过（等价 `git diff --check`）。
    - 最终文档扫描确认当前有效的 `AGENTS.md`、`README.md`、`Docs/Verification.md`、`Docs/Knowledge/DynamicLinking.md` 与三份架构契约不再把旧 `DSMEngineCore`/`EngineThirdParty`/项目 EXE 描述为当前实现。
 10. 无 `pwsh` 回退回归：
-   - 将子进程 PATH 限制为 `System32`/`Windows`，强制重编 `DSMContractLeakToken`、`PBRTools`、`PBRModule`、`DSMEngineHost` 全部通过；证明 Windows PowerShell 5.1 回退可完成插件 manifest、项目 runtime manifest 与运行闭包 staging。
+   - 将子进程 PATH 限制为 `System32`/`Windows`，强制重编 `DSMContractLeakToken`、`RenderLabTools`、`RenderLabModule`、`DSMEngineHost` 全部通过；证明 Windows PowerShell 5.1 回退可完成插件 manifest、项目 runtime manifest 与运行闭包 staging。
 
 说明：上面“旧生成目录清理后全量构建”覆盖默认与 Capture；之后修改的插件 `buildTarget` 字段和双 Host 阶段校验已重新执行默认/Capture Xmake 构建、两套 CMake preset、插件 staging、契约测试、SDK 样例与最终 `dumpbin` 审计。
 
@@ -880,8 +880,8 @@ git diff --check
 - [x] M2：十个 Runtime 内部静态模块已闭合，对象闭包只进入 `DSMEngineRuntime.dll`。
 - [x] M3：`DSMEngineRuntime.dll` 关闭自动导出与 `/WHOLEARCHIVE`，显式导出 641 个 Public API 符号，无 Assimp/pugixml/stb 泄漏。
 - [x] M4：`DSMEngineRuntime` 不依赖 Editor/ImGui；`DSMImGui.dll` 共享唯一 ImGui context/allocator，`DSMEditor.dll` 显式导出 11 个符号，`EngineThirdParty.dll` 已退役。
-- [x] M5：`DSMEngine.exe` 与 `DSMEditorHost.exe` 已接管入口；项目 `main` 和项目构建文件已删除；PBR/RayTracing/GaussianSplatting 模块由同一 Host 加载，PBR 场景验证 484 个对象。
-- [x] M6：插件 manifest/ABI/版本/哈希/依赖/阶段校验、服务表、注册令牌、事务回滚和卸载保护已实现；SamplePlugin、PBRTools 与契约测试通过。
+- [x] M5：`DSMEngine.exe` 与 `DSMEditorHost.exe` 已接管入口；项目 `main` 和项目构建文件已删除；RenderLab/RayTracing/GaussianSplatting 模块由同一 Host 加载，RenderLab 场景验证 484 个对象。
+- [x] M6：插件 manifest/ABI/版本/哈希/依赖/阶段校验、服务表、注册令牌、事务回滚和卸载保护已实现；SamplePlugin、RenderLabTools 与契约测试通过。
 - [x] M7：统一 staging、SDK 分离、Xmake/CMake 目标生成、`Engine/Tools/dsm.ps1`、验证入口与文档已收口；默认/Capture 与 SDK 独立样例通过。
 
 后续扩展，不纳入当前交付：M8 项目 Runtime 模块、项目自有 Editor 工具插件和通用插件热重载。
@@ -896,7 +896,7 @@ git diff --check
 - ImGui context、allocator 和全局状态要求 Engine overlay 与 Editor 共享同一个实现 DLL；不能分别静态吸收。
 - Streamline、DXC 等第三方运行库需要和可执行文件同目录部署；模块化后部署闭包必须由清单统一生成，不能由每个新插件自行处理。
 - VS 18 需要其内置 CMake；旧 PATH 版本会拒绝 `Visual Studio 18 2026` 生成器。
-- 当前 PBR、RayTracing、GaussianSplatting 各自拥有 `main.cpp` 并直接驱动 Editor，与目标“引擎提供进程入口、启动后加载项目代码”不符；该职责必须在 M5 迁移到 Engine Host。
+- 当前 RenderLab、RayTracing、GaussianSplatting 各自拥有 `main.cpp` 并直接驱动 Editor，与目标“引擎提供进程入口、启动后加载项目代码”不符；该职责必须在 M5 迁移到 Engine Host。
 - Xmake 描述阶段沙箱不提供 `os.execv`，因此 Xmake 不把源声明扫描伪装成配置期魔法；`GenerateXmakeProjectData.ps1` 生成 `generated_projects.lua`，`VerifyModuleGraph.ps1` 以临时重生成对比强制防止漂移，CI 与 `dsm.ps1` 在构建前执行该 gate。
 - CMake Capture 首次链接时暴露出 `DSMEngineRuntime` 缺少对 `d3d12/dxgi` 的直接链接；默认配置只是被 `sl.interposer.lib` 间接补齐，已在 `Engine/CMakeLists.txt` 显式声明。
 - Capture Xmake 首次构建时 `Modules.json` 里的裸 `DSM_ENABLE_STREAMLINE` define 覆盖了配置值 `0`，已把 feature 与 compile define 分离；Capture 重新全量构建通过且 `sl.interposer.dll` 依赖消失。
@@ -912,7 +912,7 @@ git diff --check
 - 决策：采用“逻辑多模块、少量物理 DLL”。
   - 原因：保留源码级清晰边界和并行构建，同时避免当前大量 C++ 类、STL 和 inline 状态造成不可控的 DLL ABI 成本。
 - 决策：保留 `DSMEngineRuntime.dll` 作为唯一 Runtime Facade，Runtime 进程入口固定为 `DSMEngine.exe`。
-  - 原因：PBR、独立项目、Editor 和插件需要共享唯一 Runtime 状态；多个内部 Runtime DLL 不提供当前规模所需的部署或隔离收益。
+  - 原因：RenderLab、独立项目、Editor 和插件需要共享唯一 Runtime 状态；多个内部 Runtime DLL 不提供当前规模所需的部署或隔离收益。
 - 决策：内部模块为 static，只由 `DSMEngineRuntime.dll` 私有链接。
   - 原因：防止项目或 Editor 重复静态链接模块导致单例、分配器和注册表出现多个实例，同时让 Runtime Facade 名称与 `DSMEngine.exe` 明确区分。
 - 决策：仅 `role=test` 且声明 `testedModules` 的不部署测试目标可以链接内部静态模块并访问其 `Internal/`。
@@ -961,11 +961,11 @@ git diff --check
   - 原因：同一个项目 Runtime 模块可被 Runtime Host 和 EditorHost/PIE 复用；项目专属编辑功能通过统一插件 SDK 和 manifest 接入，打包时按产物角色自然排除，并复用通用插件的版本、依赖、生命周期和未来重载机制。
 - 决策：`.dsmproj` 只保存项目数据，生成的 `*.runtime.json` 负责模块相对路径与兼容信息，项目模块只导出 `DSM_ProjectModule_GetApi` 并通过版本化 C 表回调 Host。
   - 原因：作者数据、构建产物和可执行 ABI 的变更周期不同；拆分职责并定义失败回滚后，Host 与项目 DLL 可以独立构建和验证，未来打包器也能直接复用 runtime manifest。
-- 决策：M5 只交付 Engine Host 和项目 Runtime 模块加载，M6 再交付插件加载器与 `PBRTools`。
+- 决策：M5 只交付 Engine Host 和项目 Runtime 模块加载，M6 再交付插件加载器与 `RenderLabTools`。
   - 原因：插件加载、版本协商、服务表和卸载令牌应由同一套 SDK 一次性引入，避免 M5 为项目 Editor 工具临时实现随后又替换的加载路径。
 - 决策：本阶段不实现正式发布打包，只让运行目录与清单元数据可被未来打包器直接消费。
   - 原因：当前重点是稳定 Host、模块边界、产物角色和依赖闭包；Cooking、压缩、安装器、签名和更新系统应在模块模型稳定后独立设计。
-- 决策：不生成 `PBR.exe` 等项目名可执行文件；统一使用 `Engine/Binaries/<Config>/DSMEngine.exe --project <dsmproj> --runtime-manifest <json>`。
+- 决策：不生成 `RenderLab.exe` 等项目名可执行文件；统一使用 `Engine/Binaries/<Config>/DSMEngine.exe --project <dsmproj> --runtime-manifest <json>`。
   - 原因：Engine 和 Project 是独立归属单元，项目只提供数据、模块和插件；单一 Runtime EXE 已能按参数加载不同项目，继续复制 EXE 会增加无意义的产物和启动约定。
 - 决策：`/WHOLEARCHIVE` 移除前先完成静态注册盘点，并把每项迁移到明确模块的显式初始化函数。
   - 原因：当前整库链接承担了隐式注册作用；没有清单就直接移除会让工厂、Pass 或 RTTI 被链接器裁剪，形成编译成功但运行时功能缺失的问题。
@@ -997,8 +997,8 @@ git diff --check
 本计划 M0–M7 已落地并完成自动验证：
 
 - Runtime 已拆为十个无环内部模块，`DSMEngineRuntime.dll` 只通过显式 API 导出；导出表为 641 个符号，无 Assimp/pugixml/stb；默认依赖 Streamline，Capture 不依赖 Streamline，均不依赖 Editor/ImGui。
-- `DSMEngine.exe` 与 `DSMEditorHost.exe` 接管全部进程入口；项目 `main`、项目 Xmake/CMake 文件与项目名 EXE 全部删除。PBR/RayTracing/GaussianSplatting 只输出项目模块、runtime manifest 和可选 Editor 插件。
-- Runtime Host 与 EditorHost 已加载真实 PBR 模块并通过验证（484 个对象、Sponza100Lights 场景）；PBRTools 与 SamplePlugin 通过服务表绘制面板/命令并安全卸载。
+- `DSMEngine.exe` 与 `DSMEditorHost.exe` 接管全部进程入口；项目 `main`、项目 Xmake/CMake 文件与项目名 EXE 全部删除。RenderLab/RayTracing/GaussianSplatting 只输出项目模块、runtime manifest 和可选 Editor 插件。
+- Runtime Host 与 EditorHost 已加载真实 RenderLab 模块并通过验证（484 个对象、Sponza100Lights 场景）；RenderLabTools 与 SamplePlugin 通过服务表绘制面板/命令并安全卸载。
 - Xmake 与 CMake 默认/Capture 构建均通过；同一模块清单、`.dsmproj` 与插件 manifest 驱动两套系统；`StageRuntimeClosure.ps1` 统一生成闭包和 `dsm.<Target>.closure.json`。
 - 插件 SDK 与 `ImportLibs/` 分离；SDK SamplePlugin 在默认和 Capture 下均只使用 `Sdk/Include` 独立编译、无 Editor/ImGui/Runtime 导入，并由 EditorHost 成功加载。
 - 契约测试覆盖 Register/Startup 失败回滚、未归还令牌、坏摘要、缺失依赖、循环、重复 ID、错误 Host/phase；全部既有 CPU/GPU 单元测试继续通过。

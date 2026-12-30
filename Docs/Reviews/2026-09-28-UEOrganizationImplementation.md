@@ -13,12 +13,12 @@
 本次实施已经把原先“目录搬迁 + 固定物理路径搜索”推进为可运行的项目/引擎资产边界：
 
 - Engine 资产位于 `Engine/Content`，项目资产位于 `Projects/<Name>/Content`；
-- `Projects/Shared` 已删除，PBR 场景不再依赖兄弟目录；
+- `Projects/Shared` 已删除，RenderLab 场景不再依赖兄弟目录；
 - 项目和场景保存 `/Game/...` 等逻辑路径，不保存机器绝对路径；
 - Runtime 通过 MountPoint 将 `/Game/`、`/Engine/`、`/GameShaders/`、`/EngineShaders/` 映射到物理目录；
 - Xmake 和 CMake 都使用仓库内 `Engine/ThirdParty`，Assimp 不再从系统或用户缓存解析；
 - 普通构建不再复制 Content 或 Shader；
-- PBR、RayTracing、虚拟路径行为测试和 ReSTIR DI 验证均已实际运行通过。
+- RenderLab、RayTracing、虚拟路径行为测试和 ReSTIR DI 验证均已实际运行通过。
 
 ### 风险排序
 
@@ -31,14 +31,14 @@
 
 | 范围 | 修改前 | 修改后 | 验证 |
 |---|---|---|---|
-| 项目资产 | `Projects/Shared/Content` 被多个项目间接引用 | 资产由 PBR 持有；Engine 默认天空盒由 Engine 持有 | 旧引用扫描为 0；PBR 场景资产映射通过 |
-| 资源身份 | `../Shared/Content/...`、物理路径和相对路径混用 | `/Game/...`、`/Engine/...`、`/GameShaders/...`、`/EngineShaders/...` | VFS 行为测试、PBR 加载、RayTracing 验证 |
+| 项目资产 | `Projects/Shared/Content` 被多个项目间接引用 | 资产由 RenderLab 持有；Engine 默认天空盒由 Engine 持有 | 旧引用扫描为 0；RenderLab 场景资产映射通过 |
+| 资源身份 | `../Shared/Content/...`、物理路径和相对路径混用 | `/Game/...`、`/Engine/...`、`/GameShaders/...`、`/EngineShaders/...` | VFS 行为测试、RenderLab 加载、RayTracing 验证 |
 | 路径解析 | `ContentPaths` 固定目录搜索 | `VirtualPath` + `MountPoint` + `VirtualFileSystem` | 读写、Provider、优先级、反向映射、枚举、越界测试 |
 | 构建资产 | `AssetsCopy`/ShaderCopy 可能把源资源复制到二进制目录 | 普通构建不复制 Content/Shader；发布 staging 尚未引入 | 构建规则扫描为 0；Xmake/CMake 构建通过 |
 | 序列化 | 旧字段和物理/相对资源引用 | `.dsmproj` schema v2，场景使用 `assetPath`/`scenePath` | 3 个项目描述检查通过；旧字段扫描为 0 |
-| 写入安全 | 场景和 Content Browser 可直接操作物理路径 | 场景写入必须经过 `/Game/` 可写挂载；Engine 只读 | VFS 写入测试和 PBR `virtualPath=通过` |
+| 写入安全 | 场景和 Content Browser 可直接操作物理路径 | 场景写入必须经过 `/Game/` 可写挂载；Engine 只读 | VFS 写入测试和 RenderLab `virtualPath=通过` |
 | JSON 保存 | 直接截断目标文件 | 同目录临时文件 + Windows 原子替换 | 编译和项目加载验证通过 |
-| Shader 缓存 | Shader key 使用解析后的物理路径 | 优先使用虚拟路径作为逻辑 key | PBR/RayTracing Shader 编译及运行通过 |
+| Shader 缓存 | Shader key 使用解析后的物理路径 | 优先使用虚拟路径作为逻辑 key | RenderLab/RayTracing Shader 编译及运行通过 |
 | Assimp | 构建入口存在远程/缓存解析歧义 | `Engine/ThirdParty/assimp` 本地源码构建 | CMake 配置输出本地 Assimp；子模块干净 |
 
 ## 主要实现位置
@@ -68,7 +68,7 @@
 - [Project.h](file:///D:/Code/DSMEngine/Engine/Source/Editor/Project.h)
 - [Serializer.h](file:///D:/Code/DSMEngine/Engine/Source/Editor/Serializer/Serializer.h)
 - [Engine.dsmengine.json](file:///D:/Code/DSMEngine/Engine/Engine.dsmengine.json)
-- [PBR.dsmproj](file:///D:/Code/DSMEngine/Projects/PBR/PBR.dsmproj)
+- [RenderLab.dsmproj](file:///D:/Code/DSMEngine/Projects/RenderLab/RenderLab.dsmproj)
 - [RayTracing.dsmproj](file:///D:/Code/DSMEngine/Projects/RayTracing/RayTracing.dsmproj)
 
 项目加载会先反序列化和校验新项目，再加载启动场景；新场景加载失败时不会直接替换当前 Scene。场景保存只接受 `/Game/` 虚拟路径，不能通过 `/Engine/` 绕过只读边界。
@@ -124,7 +124,7 @@ Content Browser 的拖放 payload 使用 `/Game/...`，删除前先通过 VFS �
 - 346 个模型文件逐文件 SHA-256 一致；
 - 12 个非 daylight 纹理逐文件 SHA-256 一致；
 - 6 个 daylight 文件复制到 Engine 默认天空盒并通过哈希校验；
-- PBR 场景 `Sponza.dsmscene` 和 `test0.dsmscene` 的唯一模型虚拟路径均映射到实际文件。
+- RenderLab 场景 `Sponza.dsmscene` 和 `test0.dsmscene` 的唯一模型虚拟路径均映射到实际文件。
 
 ### Xmake
 
@@ -132,7 +132,7 @@ Content Browser 的拖放 payload 使用 `/Game/...`，删除前先通过 VFS �
 xmake
 xmake build DSMEngine
 xmake build DSMEditor
-xmake build PBR
+xmake build RenderLab
 xmake build RayTracing
 xmake build VirtualFileSystemTests
 ```
@@ -151,11 +151,11 @@ xmake build VirtualFileSystemTests
 
 ```powershell
 cmake --preset engine
-cmake --preset pbr
+cmake --preset renderlab
 cmake --preset raytracing
 cmake --build build/cmake/engine --config Debug --target DSMEngine
 cmake --build build/cmake/engine --config Debug --target VirtualFileSystemTests
-cmake --build build/cmake/pbr --config Debug --target PBR
+cmake --build build/cmake/renderlab --config Debug --target RenderLab
 cmake --build build/cmake/raytracing --config Debug --target RayTracing
 ```
 
@@ -164,11 +164,11 @@ cmake --build build/cmake/raytracing --config Debug --target RayTracing
 ### 工具入口
 
 ```powershell
-.\tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-.\tools\dsm.ps1 check Projects\PBR\test0.dsmproj
+.\tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj
+.\tools\dsm.ps1 check Projects\RenderLab\test0.dsmproj
 .\tools\dsm.ps1 check Projects\RayTracing\RayTracing.dsmproj
-.\tools\dsm.ps1 build Projects\PBR\PBR.dsmproj -BuildSystem xmake -Configuration Debug
-.\tools\dsm.ps1 build Projects\PBR\PBR.dsmproj -BuildSystem cmake -Configuration Debug
+.\tools\dsm.ps1 build Projects\RenderLab\RenderLab.dsmproj -BuildSystem xmake -Configuration Debug
+.\tools\dsm.ps1 build Projects\RenderLab\RenderLab.dsmproj -BuildSystem cmake -Configuration Debug
 ```
 
 结果：全部通过。
@@ -176,8 +176,8 @@ cmake --build build/cmake/raytracing --config Debug --target RayTracing
 ### 运行和项目/资产加载
 
 ```powershell
-PBR.exe --project Projects\PBR\PBR.dsmproj --validate-project
-PBR.exe --project Projects\PBR\test0.dsmproj --validate-project
+RenderLab.exe --project Projects\RenderLab\RenderLab.dsmproj --validate-project
+RenderLab.exe --project Projects\RenderLab\test0.dsmproj --validate-project
 ```
 
 分别从项目目录和 CMake 构建目录启动，退出码均为 0。验证逻辑检查：

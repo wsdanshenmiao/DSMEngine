@@ -19,25 +19,25 @@ Window 使用 `GLFW_NO_API` 创建原生窗口，不再创建 OpenGL 上下文�
 仅使用 `--no-streamline` 不足以绕开静态导入的 `sl.interposer.dll`。捕获构建需要在构建期关闭 Streamline：
 
 ```powershell
-cmake --preset pbr-capture
-cmake --build --preset pbr-capture-debug
+cmake --preset renderlab-capture
+cmake --build --preset renderlab-capture-debug
 ```
 
 Engine 闭包位于 `Engine/Binaries/Debug-Capture/`，项目模块位于
-`Projects/PBR/Binaries/Debug-Capture/`；Runtime 依赖原生 `d3d12.dll`/`dxgi.dll`，
-不会加载 `sl.interposer.dll`。`pbr-capture` preset 通过 `DSM_ENABLE_STREAMLINE=OFF` 关闭 Streamline。
+`Projects/RenderLab/Binaries/Debug-Capture/`；Runtime 依赖原生 `d3d12.dll`/`dxgi.dll`，
+不会加载 `sl.interposer.dll`。`renderlab-capture` preset 通过 `DSM_ENABLE_STREAMLINE=OFF` 关闭 Streamline。
 
 捕获完成后恢复普通 Debug 构建：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-debug
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
 ```
 
 ## 启动配置
 
 - 可执行文件：`Engine/Binaries/Debug-Capture/DSMEngine.exe`
-- 启动参数：`--no-streamline --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug-Capture\PBR.runtime.json`
+- 启动参数：`--no-streamline --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug-Capture\RenderLab.runtime.json`
 - 工作目录：仓库根目录
 - Runtime Host 通过显式项目与 runtime manifest 参数加载项目
 

@@ -35,7 +35,7 @@ git status --short --untracked-files=all
 - DSMEngine/Editor/
 - DSMEngine/Shaders/
 - ThirdParty/
-- Samples/PBR/
+- Samples/RenderLab/
 - Samples/RayTracing/
 - Projects/Assets/
 + Engine/Source/Runtime/
@@ -43,9 +43,9 @@ git status --short --untracked-files=all
 + Engine/Shaders/
 + Engine/ThirdParty/
 + Engine/Content/
-+ Projects/PBR/Source/PBR/
-+ Projects/PBR/Content/
-+ Projects/PBR/Shaders/
++ Projects/RenderLab/Source/RenderLab/
++ Projects/RenderLab/Content/
++ Projects/RenderLab/Shaders/
 + Projects/RayTracing/Source/RayTracing/
 + Projects/RayTracing/Content/
 + Projects/RayTracing/Shaders/
@@ -59,8 +59,8 @@ git status --short --untracked-files=all
 - Projects/Shared/Content/
 - Projects/Assets/Models/
 - Projects/Assets/Textures/
-+ Projects/PBR/Content/Models/
-+ Projects/PBR/Content/Textures/
++ Projects/RenderLab/Content/Models/
++ Projects/RenderLab/Content/Textures/
 + Engine/Content/Textures/DefaultSkybox/
 ```
 
@@ -69,11 +69,11 @@ git status --short --untracked-files=all
 ```diff
 - includes("ThirdParty")
 - includes("DSMEngine")
-- includes("Samples/PBR")
+- includes("Samples/RenderLab")
 - includes("Samples/RayTracing")
 + includes("Engine/ThirdParty")
 + includes("Engine")
-+ includes("Projects/PBR")
++ includes("Projects/RenderLab")
 + includes("Projects/RayTracing")
 + includes("Tests")
 ```
@@ -120,17 +120,17 @@ git status --short --untracked-files=all
 - }
 + {
 +     "schemaVersion": 2,
-+     "name": "PBR",
++     "name": "RenderLab",
 +     "engine": "DSMEngine",
-+     "startupTarget": "PBR",
++     "startupTarget": "RenderLab",
 +     "startupScene": "/Game/Scenes/Sponza.dsmscene",
-+     "modules": ["PBR"],
-+     "targets": ["PBRGame", "PBREditor", "PBRValidation"],
++     "modules": ["RenderLab"],
++     "targets": ["RenderLabGame", "RenderLabEditor", "RenderLabValidation"],
 +     "plugins": []
 + }
 ```
 
-当前文件：[Projects/PBR/PBR.dsmproj](file:///D:/Code/DSMEngine/Projects/PBR/PBR.dsmproj)。
+当前文件：[Projects/RenderLab/RenderLab.dsmproj](file:///D:/Code/DSMEngine/Projects/RenderLab/RenderLab.dsmproj)。
 
 ## 6. 场景资产引用 Diff
 
@@ -144,7 +144,7 @@ git status --short --untracked-files=all
 + "scenePath": "/Game/Scenes/Sponza.dsmscene"
 ```
 
-当前场景：[Sponza.dsmscene](file:///D:/Code/DSMEngine/Projects/PBR/Content/Scenes/Sponza.dsmscene)。
+当前场景：[Sponza.dsmscene](file:///D:/Code/DSMEngine/Projects/RenderLab/Content/Scenes/Sponza.dsmscene)。
 
 ## 7. ContentPaths / VFS Diff
 

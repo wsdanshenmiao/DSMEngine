@@ -33,7 +33,7 @@
 - [x] 已完成第一轮代码审查，确认实现是实用 ReSTIR DI 框架而非可直接视为严格标准实现。
 - [x] 已修正 proposal PDF、Reservoir 合并、M-capping、复用门控和数值健壮性。
 - [x] 已补齐自发光分布变化的历史失效判断。
-- [x] 已完成静态检查、Debug/Release 编译、PBR 回归、Render 与 Editor DebugLayer 验证。
+- [x] 已完成静态检查、Debug/Release 编译、RenderLab 回归、Render 与 Editor DebugLayer 验证。
 - [x] 已人工检查 ReSTIR、Reference、1/8 SPP、Source Debug 和 Alpha 输出图。
 
 ## Surprises & Discoveries
@@ -57,7 +57,7 @@
 ## Outcomes & Retrospective
 
 - `git diff --check` 通过；RestirDI 中未引用 Forward、Deferred、CommonPass 或 RenderResource，`DSMEngine/Runtime/Graphics/**` 与 `ThirdParty/**` 均无修改。
-- Debug：`xmake f -m debug`、`xmake build -r RayTracing`、`xmake build PBR` 全部通过。
+- Debug：`xmake f -m debug`、`xmake build -r RayTracing`、`xmake build RenderLab` 全部通过。
 - Release：`xmake f -m release`、`xmake build RayTracing` 通过；之后已恢复 Debug 配置并再次构建成功。
 - Render 验证：从 `bin/debug/RayTracing` 执行 `RayTracing.exe --validate-render --output D:\Code\DSMEngine\build\verification\restir-di-standardization\2026-09-07\attempt-6\render`，退出码 0。有限像素比例 1.0、有效 Reservoir 0.999964、Temporal 接受率 0.999964、Spatial 接受/拒绝分别为 166219/409781；相对 Reference 的平均亮度误差 3.14%，16×16 block NRMSE 6.25%。1/2/4/8 SPP 色调映射 RMSE 为 0.2003/0.1544/0.1271/0.1031。D3D12/DXGI 消息为空。
 - Editor 验证：从同一目录执行 `RayTracing.exe --validate-editor --frames 120 ...`，退出码 0；120 帧渲染与 UI 均完成，相机移动和捕获成功，DebugLayer 无警告。

@@ -1,6 +1,6 @@
-#include "PbrDlssValidationScripts.h"
+#include "RenderLabDlssValidationScripts.h"
 
-#include "PbrValidationComponent.h"
+#include "RenderLabValidationComponent.h"
 #include "Behaviour.h"
 #include "Component/Light.h"
 #include "Component/MeshRenderer.h"
@@ -17,15 +17,15 @@
 #include <string_view>
 #include <utility>
 
-namespace DSM::PbrValidation
+namespace DSM::RenderLabValidation
 {
     namespace
     {
-        constexpr std::string_view kOwnerModuleId = "pbr.runtime";
+        constexpr std::string_view kOwnerModuleId = "renderlab.runtime";
         constexpr std::string_view kMovingScriptType =
-            "pbr.dlss-validation.motion";
+            "renderlab.dlss-validation.motion";
         constexpr std::string_view kTransparentScriptType =
-            "pbr.dlss-validation.transparent-motion";
+            "renderlab.dlss-validation.transparent-motion";
 
         class DlssValidationMotionBehaviour : public Behaviour
         {

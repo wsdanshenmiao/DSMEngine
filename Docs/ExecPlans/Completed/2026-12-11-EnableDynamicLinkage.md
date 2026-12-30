@@ -6,32 +6,32 @@
 
 ## 摘要 (Summary)
 
-本计划将 DSMEngine 中适合跨项目复用、且需要共享进程级状态的组件改为 Windows DLL，同时保留不应机械动态化的第三方组件。改造覆盖 Xmake 与 CMake、MSVC 导出/导入、运行库和 PDB staging、PBR 默认及无 Streamline 捕获构建，并在完成后记录动态链接决策与剩余限制。
+本计划将 DSMEngine 中适合跨项目复用、且需要共享进程级状态的组件改为 Windows DLL，同时保留不应机械动态化的第三方组件。改造覆盖 Xmake 与 CMake、MSVC 导出/导入、运行库和 PDB staging、RenderLab 默认及无 Streamline 捕获构建，并在完成后记录动态链接决策与剩余限制。
 
-用户可见结果是：PBR 可执行文件启动时从自身的 `Binaries/<配置>` 目录加载同一套引擎、编辑器、第三方兼容层、DXC 和可选 Streamline DLL，不再依赖当前工作目录或构建树中的偶然搜索路径。
+用户可见结果是：RenderLab 可执行文件启动时从自身的 `Binaries/<配置>` 目录加载同一套引擎、编辑器、第三方兼容层、DXC 和可选 Streamline DLL，不再依赖当前工作目录或构建树中的偶然搜索路径。
 
 明确不在范围内：
 
 - 不修改 `Engine/ThirdParty/` 下 vendor 源码，除非编译宏或构建目标配置可在仓库自有脚本中完成。
 - 不把纯头文件库、模板库或 ABI 不稳定且没有共享状态需求的小型 vendor 强制改为 DLL。
-- 不改变 PBR Capture 使用原生 D3D12、且不链接 `sl.interposer` 的行为。
+- 不改变 RenderLab Capture 使用原生 D3D12、且不链接 `sl.interposer` 的行为。
 - 不把 Editor 改造成独立 Editor Host 可执行程序。
 
 ## 背景 (Context)
 
 当前构建图：
 
-- Xmake：`EngineThirdParty`、`DSMEngine`、`DSMEditor` 均为 static；PBR 直接链接 `DSMEngine` 和 `DSMEditor`。
+- Xmake：`EngineThirdParty`、`DSMEngine`、`DSMEditor` 均为 static；RenderLab 直接链接 `DSMEngine` 和 `DSMEditor`。
 - CMake：`EngineGLFW`、`EngineImGui`、`EngineImGuizmo`、`EngineDDSTextureLoader` 等由独立 static/interface target 表示，`DSMEngine` 和 `DSMEditor` 为 static。
-- PBR 默认构建链接 Streamline 并输出到 `Projects/PBR/Binaries/<Config>`；关闭 `dsm_streamline`/`DSM_ENABLE_STREAMLINE` 时输出到 `<Config>-Capture`。
+- RenderLab 默认构建链接 Streamline 并输出到 `Projects/RenderLab/Binaries/<Config>`；关闭 `dsm_streamline`/`DSM_ENABLE_STREAMLINE` 时输出到 `<Config>-Capture`。
 - DXC 构建使用 `dxcompiler`；Xmake 由 `directxshadercompiler` 包提供，CMake 当前从 Windows SDK staging。
 - Streamline 以导入库 `sl.interposer.lib` 和一组外部 DLL 接入，不属于仓库内可重编译 target。
 
 关键约束：
 
-- PBR 和 DSMEditor 都直接使用 Dear ImGui。若把 `DSMEngine` 与 `DSMEditor` 分别改成 DLL 而继续各自静态链接 ImGui，会产生多个 `GImGui`/`ImGuiContext`，表现为 DLL 边界两侧上下文不一致。
+- RenderLab 和 DSMEditor 都直接使用 Dear ImGui。若把 `DSMEngine` 与 `DSMEditor` 分别改成 DLL 而继续各自静态链接 ImGui，会产生多个 `GImGui`/`ImGuiContext`，表现为 DLL 边界两侧上下文不一致。
 - 大量 C++ 类、静态成员和 inline static 数据跨目标边界使用；仅设置 `SHARED` 或 `BUILD_SHARED_LIBS` 必然产生 unresolved external 或状态副本。
-- Windows 默认 DLL 搜索不包含父目录或任意构建目录，PBR 必须与所有运行时 DLL 同目录部署。
+- Windows 默认 DLL 搜索不包含父目录或任意构建目录，RenderLab 必须与所有运行时 DLL 同目录部署。
 - 当前 MSVC 运行库应统一为 `/MDd`（Debug）和 `/MD`（Release），避免跨 DLL 分配/释放不一致。
 
 本计划使用的术语：
@@ -39,7 +39,7 @@
 - 运行时 DLL：`EngineThirdParty.dll`、`DSMEngine.dll`、`DSMEditor.dll`。
 - 外部动态依赖：`dxcompiler.dll`、`dxil.dll`、Streamline DLL 组。
 - 静态边界：不产生独立 DLL，但仍由目标图传递 include/link 要求。
-- Capture：`dsm_streamline=OFF` / `DSM_ENABLE_STREAMLINE=OFF` 的 PBR 原生 D3D12 构建。
+- Capture：`dsm_streamline=OFF` / `DSM_ENABLE_STREAMLINE=OFF` 的 RenderLab 原生 D3D12 构建。
 
 ## 实施计划 (Implementation Plan)
 
@@ -55,28 +55,28 @@
 - 为 `EngineThirdParty` 定义 GLFW/ImGui/ImGuizmo/DDS 的导出策略；纯头文件和 Assimp 继续保持静态边界。
 - 为 `DSMEngine`、`DSMEditor` 增加自动导出 C++ 符号和必要的数据导入/导出宏。
 - 增加统一 runtime staging，将三个运行时 DLL、PDB、DXC DLL、可选 Streamline DLL 复制到每个依赖其运行的可执行目标目录。
-- 成功标准：`xmake build PBR` 和 Capture 配置均可完成编译、链接，并生成相邻的完整 DLL 集合。
+- 成功标准：`xmake build RenderLab` 和 Capture 配置均可完成编译、链接，并生成相邻的完整 DLL 集合。
 
 ### 里程碑 3：实现 CMake 对等目标
 
 - 以相同名称和运行库配置实现 shared `EngineThirdParty`、`DSMEngine`、`DSMEditor`。
 - 使用 MSVC 自动导出和必要显式导出处理数据符号。
 - 统一 `ARCHIVE_OUTPUT_DIRECTORY`、`RUNTIME_OUTPUT_DIRECTORY`、`PDB_OUTPUT_DIRECTORY`。
-- 增加 CMake runtime staging helper，保证 PBR、测试和验证可执行目标拥有相同 DLL/PDB 布局。
-- 增加 Capture preset；保留默认 PBR 的 Streamline/DLSS。
-- 成功标准：CMake 默认与 Capture 配置均可配置、构建并生成可启动的 PBR。
+- 增加 CMake runtime staging helper，保证 RenderLab、测试和验证可执行目标拥有相同 DLL/PDB 布局。
+- 增加 Capture preset；保留默认 RenderLab 的 Streamline/DLSS。
+- 成功标准：CMake 默认与 Capture 配置均可配置、构建并生成可启动的 RenderLab。
 
 ### 里程碑 4：修复 ABI 与进程级状态
 
 - 为直接跨 DLL 使用的引擎静态状态增加 `dllimport`/`dllexport`。
 - 消除 `Project` 等 header-only singleton 在 EXE 与 Editor DLL 中产生多个实例的风险。
 - 校验 ImGui context、allocator 和 ImGuizmo 只存在于 `EngineThirdParty.dll`。
-- 成功标准：链接无 unresolved external；PBR 启动并完成现有 runtime validation，不出现重复 ImGui 上下文或项目单例分裂。
+- 成功标准：链接无 unresolved external；RenderLab 启动并完成现有 runtime validation，不出现重复 ImGui 上下文或项目单例分裂。
 
 ### 里程碑 5：验证、记录和归档
 
 - 执行 Xmake 默认、Xmake Capture、CMake 默认、CMake Capture 的配置/构建矩阵。
-- 运行 PBR 启动检查和相关运行库依赖检查。
+- 运行 RenderLab 启动检查和相关运行库依赖检查。
 - 将关键命令、时间、结果、产物路径和失败排查记录到本计划。
 - 更新动态链接决策、剩余限制和必要技术债；完成后将计划移动到 `Docs/ExecPlans/Completed/`。
 
@@ -88,23 +88,23 @@
 
 1. Xmake 默认构建
    - `xmake f -m debug --dsm_streamline=y`
-   - `xmake build PBR`
-   - 检查 `Projects/PBR/Binaries/Debug` 中存在 `DSMEngine.dll`、`DSMEditor.dll`、`EngineThirdParty.dll`、`dxcompiler.dll`、`dxil.dll` 和 Streamline DLL。
+   - `xmake build RenderLab`
+   - 检查 `Projects/RenderLab/Binaries/Debug` 中存在 `DSMEngine.dll`、`DSMEditor.dll`、`EngineThirdParty.dll`、`dxcompiler.dll`、`dxil.dll` 和 Streamline DLL。
 2. Xmake Capture 构建
    - `xmake f -m debug --dsm_streamline=n`
-   - `xmake build PBR`
-   - 检查 `Projects/PBR/Binaries/Debug-Capture` 中存在运行时 DLL，且不存在 `sl.interposer.dll` 链接依赖。
+   - `xmake build RenderLab`
+   - 检查 `Projects/RenderLab/Binaries/Debug-Capture` 中存在运行时 DLL，且不存在 `sl.interposer.dll` 链接依赖。
 3. CMake 默认构建
-   - `cmake --preset pbr`
-   - `cmake --build --preset pbr-debug`
+   - `cmake --preset renderlab`
+   - `cmake --build --preset renderlab-debug`
    - 检查 Debug 输出目录中的 DLL/PDB 集合。
 4. CMake Capture 构建
-   - `cmake --preset pbr-capture`
-   - `cmake --build --preset pbr-capture-debug`
+   - `cmake --preset renderlab-capture`
+   - `cmake --build --preset renderlab-capture-debug`
    - 检查 `Debug-Capture` 输出，不链接 `sl.interposer`。
 5. 运行验证
-   - `xmake run PBR --validate-runtime --project Projects/PBR/PBR.dsmproj`
-   - 通过 `dumpbin /dependents` 或等价工具检查 PBR、DSMEngine、DSMEditor、EngineThirdParty 的 DLL 依赖。
+   - `xmake run RenderLab --validate-runtime --project Projects/RenderLab/RenderLab.dsmproj`
+   - 通过 `dumpbin /dependents` 或等价工具检查 RenderLab、DSMEngine、DSMEditor、EngineThirdParty 的 DLL 依赖。
    - 记录启动目录、窗口标题、`Saved/imgui.ini` 和项目日志检查结果。
 6. 文档与差异检查
    - `git diff --check`
@@ -112,17 +112,17 @@
 
 执行结果（2026-12-11）：
 
-- Xmake 默认配置 `dsm_streamline=y`：`xmake` 全量构建通过，包含 DSMEngine、DSMEditor、PBR、RayTracing、GaussianSplatting 和全部测试目标。
-- Xmake Capture 配置 `dsm_streamline=n`：`xmake build PBR` 通过。
-- CMake 默认配置：`pbr` + `pbr-debug` 通过，CMake Debug 全目标构建也通过。
-- CMake Capture 配置：`pbr-capture` + `pbr-capture-debug` 通过。
-- Xmake 与 CMake 的默认 PBR runtime validation 均通过；Streamline 2.14.16 初始化并加载 DLSS Feature。
-- Xmake 与 CMake 的 Capture PBR runtime validation 均通过；未加载 Streamline。
+- Xmake 默认配置 `dsm_streamline=y`：`xmake` 全量构建通过，包含 DSMEngine、DSMEditor、RenderLab、RayTracing、GaussianSplatting 和全部测试目标。
+- Xmake Capture 配置 `dsm_streamline=n`：`xmake build RenderLab` 通过。
+- CMake 默认配置：`renderlab` + `renderlab-debug` 通过，CMake Debug 全目标构建也通过。
+- CMake Capture 配置：`renderlab-capture` + `renderlab-capture-debug` 通过。
+- Xmake 与 CMake 的默认 RenderLab runtime validation 均通过；Streamline 2.14.16 初始化并加载 DLSS Feature。
+- Xmake 与 CMake 的 Capture RenderLab runtime validation 均通过；未加载 Streamline。
 - `dumpbin /dependents`：
   - 默认 `DSMEngine.dll` 依赖 `sl.interposer.dll`、`dxcompiler.dll`、`EngineThirdParty.dll`。
   - Capture `DSMEngine.dll` 不依赖 `sl.interposer.dll`。
-  - PBR 默认/Capture 均依赖 `DSMEngine.dll`、`DSMEditor.dll`、`EngineThirdParty.dll`。
-- `xmake run VirtualFileSystemTests` 通过，验证 staging 后的 DLL 可由非 PBR 测试目标加载。
+  - RenderLab 默认/Capture 均依赖 `DSMEngine.dll`、`DSMEditor.dll`、`EngineThirdParty.dll`。
+- `xmake run VirtualFileSystemTests` 通过，验证 staging 后的 DLL 可由非 RenderLab 测试目标加载。
 - `git diff --check` 退出码为 0；仅有 Git 对工作区既有 LF/CRLF 策略的提示。
 - 验证摘要：`build/verification/dynamic-linkage/status.raw.json`。
 
@@ -130,7 +130,7 @@
 
 - `build/verification/dynamic-linkage/` 下的命令日志。
 - Xmake/CMake 链接器错误和 `dumpbin /dependents` 输出。
-- PBR 启动日志和 `Projects/PBR/Saved/Logs/`。
+- RenderLab 启动日志和 `Projects/RenderLab/Saved/Logs/`。
 
 ## 进展 (Progress)
 
@@ -147,7 +147,7 @@
 
 ## 意外与发现 (Surprises & Discoveries)
 
-- 当前 Xmake 配置处于 `dsm_streamline=n`，因此 `xmake show -t PBR` 显示输出为 `Debug-Capture`；后续验证必须显式恢复默认 Streamline 配置，不能把 Capture 成功误当成默认构建成功。
+- 当前 Xmake 配置处于 `dsm_streamline=n`，因此 `xmake show -t RenderLab` 显示输出为 `Debug-Capture`；后续验证必须显式恢复默认 Streamline 配置，不能把 Capture 成功误当成默认构建成功。
 - 当前工作区已有大量未提交改动，且构建文件本身已被修改。实施时必须以当前工作树为基线，只做必要增量，不回退既有 Streamline/Capture 逻辑。
 - Dear ImGui 官方 `imconfig.h` 明确提示 DLL 边界不共享堆和全局变量。仅动态化引擎层不够，必须让所有 ImGui 调用共享同一个实现 DLL。
 - Xmake 的 `utils.symbols.export_all` 可通过 `export_classes = true` 导出 C++ 符号；CMake 的 `WINDOWS_EXPORT_ALL_SYMBOLS` 仍需对数据符号补显式导入/导出。
@@ -170,7 +170,7 @@
 - 决策：DXC 与 Streamline 继续作为外部 DLL 依赖，不改成仓库内自定义 shared target。
   - 原因：它们是 vendor 发布物，已有明确导入库和运行库集合；项目职责是正确链接、按条件启用和 staging。
 - 决策：采用自动导出 C++ 符号，补显式数据 API 宏。
-  - 原因：当前项目大量内部类型被 PBR/Editor 直接使用，逐函数手工导出会产生高遗漏风险；自动导出用于函数，进程级静态数据仍需显式 `dllimport`/`dllexport`。
+  - 原因：当前项目大量内部类型被 RenderLab/Editor 直接使用，逐函数手工导出会产生高遗漏风险；自动导出用于函数，进程级静态数据仍需显式 `dllimport`/`dllexport`。
 - 决策：运行库按 `Debug`/`Debug-Capture`、`Release`/`Release-Capture` 分目录。
   - 原因：避免默认与 Capture 动态目标在同一 Xmake 配置或输出目录中互相覆盖，并让依赖检查具有确定性。
 - 决策：每个可执行目标复制完整运行库 bundle，而不是依赖 PATH、父目录搜索或启动脚本。
@@ -187,7 +187,7 @@
 - `DSMEditor.dll`：Editor；与 Runtime 共享 `EngineThirdParty.dll` 的 ImGui/ImGuizmo 实例。
 - entt、json、spdlog、stb_image：header-only/interface。
 
-默认与 Capture 的 Xmake/CMake 构建、PBR 启动、DLSS 初始化和依赖检查均通过。稳定的边界、部署目录和限制记录在 `Docs/Knowledge/DynamicLinking.md`。
+默认与 Capture 的 Xmake/CMake 构建、RenderLab 启动、DLSS 初始化和依赖检查均通过。稳定的边界、部署目录和限制记录在 `Docs/Knowledge/DynamicLinking.md`。
 
 剩余限制：
 

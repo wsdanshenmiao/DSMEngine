@@ -23,8 +23,8 @@
 
 1. 明确 pass、pipeline、资源 owner 和 shader entry。
 2. 确认 CPU 侧绑定和 shader 侧布局一致。
-3. 构建 `PBR`。
-4. 运行 `PBR` 并记录视觉验证结果。
+3. 构建 `RenderLab`。
+4. 运行 `RenderLab` 并记录视觉验证结果。
 
 ### 资源或场景变更
 

@@ -45,8 +45,8 @@
    - 重建完成后记录旧根目录、新根目录和目标布局路径。
 
 4. 补全验证和收口。
-   - 构建 PBR 并执行项目检查、运行时路径验证和 `git diff --check`。
-   - 人工验证项目门、`--project` 和 PBR/RayTracing 互切路径。
+   - 构建 RenderLab 并执行项目检查、运行时路径验证和 `git diff --check`。
+   - 人工验证项目门、`--project` 和 RenderLab/RayTracing 互切路径。
    - 完成验证后更新本计划并移动到 `Docs/ExecPlans/Completed/`。
 
 ## 验证 (Validation)
@@ -54,34 +54,34 @@
 默认工作目录：`E:\Code\DSMEngine`。
 
 ```powershell
-xmake build PBR
-.\Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj
-xmake run PBR --validate-runtime --project Projects\PBR\PBR.dsmproj
+xmake build RenderLab
+.\Tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj
+xmake run RenderLab --validate-runtime --project Projects\RenderLab\RenderLab.dsmproj
 git diff --check
 ```
 
 人工验证：
 
-1. 从项目门加载 PBR，重新停靠业务窗口并正常关闭。
-2. 确认 `Projects/PBR/Saved/imgui.ini` 中存在对应窗口的非零 `DockId` 和 DockNode 数据。
-3. 再次从项目门加载 PBR，确认窗口位置和停靠关系同时恢复。
+1. 从项目门加载 RenderLab，重新停靠业务窗口并正常关闭。
+2. 确认 `Projects/RenderLab/Saved/imgui.ini` 中存在对应窗口的非零 `DockId` 和 DockNode 数据。
+3. 再次从项目门加载 RenderLab，确认窗口位置和停靠关系同时恢复。
 4. 使用 `--project` 直接启动，确认布局正常加载。
-5. 在 PBR 与 RayTracing 之间切换，确认旧布局已保存、新布局独立加载，且无残留 Platform Viewport。
+5. 在 RenderLab 与 RayTracing 之间切换，确认旧布局已保存、新布局独立加载，且无残留 Platform Viewport。
 
 执行结果：
 
-- `xmake build PBR`：通过。
+- `xmake build RenderLab`：通过。
 - `xmake build RayTracing`：通过。
-- `xmake run PBR --validate-runtime --project Projects\PBR\PBR.dsmproj`：标题、布局路径和日志路径全部通过。
+- `xmake run RenderLab --validate-runtime --project Projects\RenderLab\RenderLab.dsmproj`：标题、布局路径和日志路径全部通过。
 - `git diff --check`：退出码 0；只有仓库既有的 CRLF 转换警告。
-- 项目门加载日志：`<disabled> -> Projects/PBR/Saved/imgui.ini`，确认跨根目录重建。
+- 项目门加载日志：`<disabled> -> Projects/RenderLab/Saved/imgui.ini`，确认跨根目录重建。
 - 手动停靠 Hierarchy 并等待 7 秒后，`imgui.ini` 写入
   `Viewport/DockId=0x00000001,0` 和 `Hierarchy/DockId=0x00000001,1`。
 - `--project` 直接重启后，Hierarchy 的 Dock tab 正常恢复。
 - 项目门再次加载后 Dock tab 正常恢复，说明重建后的首帧加载生效。
-- PBR 切换到 RayTracing 时日志显示旧路径保存并切换到
+- RenderLab 切换到 RayTracing 时日志显示旧路径保存并切换到
   `Projects/RayTracing/Saved/imgui.ini`，两个项目未串用布局。
-- `Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj` 因现有项目描述 `name` 为空而失败；
+- `Tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj` 因现有项目描述 `name` 为空而失败；
   这是既有项目数据问题，不属于本次布局修复。
 
 ## 进展 (Progress)
@@ -91,18 +91,18 @@ git diff --check
 - [x] 确认采用帧边界重建 EditorUI，而不是帧前手动重载设置。
 - [x] 确认不自动恢复当前已丢失的 Dock 布局。
 - [x] 实现 EditorUI 和 DSMEditor 改动。
-- [x] 完成 PBR/RayTracing 构建与运行时路径验证。
+- [x] 完成 RenderLab/RayTracing 构建与运行时路径验证。
 - [x] 完成项目门、Dock 保存、直接启动和跨项目切换人工验证。
 - [x] 已完成计划归档。
 
 ## 意外与发现 (Surprises & Discoveries)
 
-- 旧跟踪文件 `Projects/PBR/imgui.ini` 包含完整 DockId/DockNode 数据，而当前
-  `Projects/PBR/Saved/imgui.ini` 已没有任何 DockId，证明问题不是位置保存失败。
+- 旧跟踪文件 `Projects/RenderLab/imgui.ini` 包含完整 DockId/DockNode 数据，而当前
+  `Projects/RenderLab/Saved/imgui.ini` 已没有任何 DockId，证明问题不是位置保存失败。
 - 原验证只检查 `io.IniFilename` 路径，没有检查 DockId，因此未覆盖真实回归。
 - ImGui 菜单在当前桌面自动化环境下只能通过坐标操作；项目切换已验证成功，
   但没有保留可重复的自动化 UI 脚本。
-- `Tools\dsm.ps1 check` 对 PBR 的失败来自项目描述 `name` 为空，与本次 C++ 改动无关。
+- `Tools\dsm.ps1 check` 对 RenderLab 的失败来自项目描述 `name` 为空，与本次 C++ 改动无关。
 
 ## 决策记录 (Decision Log)
 
@@ -127,5 +127,5 @@ git diff --check
 剩余事项：
 
 - 当前已经损坏的布局不自动恢复；需要用户重新停靠一次并正常退出。
-- `Projects/PBR/PBR.dsmproj` 的 `name` 为空，导致严格的项目检查入口不可用；
+- `Projects/RenderLab/RenderLab.dsmproj` 的 `name` 为空，导致严格的项目检查入口不可用；
   这是独立的项目描述数据问题。

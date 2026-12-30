@@ -118,8 +118,8 @@ git diff --check
 必要时补充：
 
 ```powershell
-xmake build PBR
-xmake run PBR --smoke-frames 8 --debug-layer --project Projects\PBR\PBR.dsmproj
+xmake build RenderLab
+xmake run RenderLab --smoke-frames 8 --debug-layer --project Projects\RenderLab\RenderLab.dsmproj
 ```
 
 验证产物：
@@ -133,7 +133,7 @@ xmake run PBR --smoke-frames 8 --debug-layer --project Projects\PBR\PBR.dsmproj
 - `ShaderCacheTests` 退出码为 0，新增边界断言全部通过。
 - include 静态检查退出码为 0。
 - `git diff --check` 无空白错误。
-- Shader 编译/缓存改动若影响运行，PBR debug-layer smoke 的 D3D12 验证错误为 0。
+- Shader 编译/缓存改动若影响运行，RenderLab debug-layer smoke 的 D3D12 验证错误为 0。
 
 ## 进展 (Progress)
 
@@ -154,9 +154,9 @@ xmake run PBR --smoke-frames 8 --debug-layer --project Projects\PBR\PBR.dsmproj
 - `xmake run ShaderCacheTests`：通过；并发统计为
   `compile=1 memory=7 disk=0 shader=1 failures=0`。
 - `.\Tools\CheckShaderIncludes.ps1`：通过。
-- `xmake build PBR`：通过。
-- PBR 冷跑：57 次编译、10 次内存命中、0 次磁盘命中；debug-layer 错误 0。
-- PBR 热跑：0 次编译、10 次内存命中、57 次磁盘命中；debug-layer 错误 0。
+- `xmake build RenderLab`：通过。
+- RenderLab 冷跑：57 次编译、10 次内存命中、0 次磁盘命中；debug-layer 错误 0。
+- RenderLab 热跑：0 次编译、10 次内存命中、57 次磁盘命中；debug-layer 错误 0。
 - `xmake build RayTracing`：通过。
 - RayTracing 25 帧 editor validation：通过；`exit_code=0`，D3D12/DXGI 消息为空。
 - `xmake build`：通过。
@@ -170,7 +170,7 @@ xmake run PBR --smoke-frames 8 --debug-layer --project Projects\PBR\PBR.dsmproj
    静态 gate 与运行行为不一致。
 3. 磁盘缓存已使用原子 rename，但临时名只有进程内计数器，仍不足以支持多进程。
 4. DXC 的 `IDxcVersionInfo` 只给出 major/minor，无法单独表达同一版本号内的构建差异。
-5. PBR smoke 已实际覆盖多层 `/EngineShaders/` include，说明收紧 handler 后 DXC 传入的嵌套路径
+5. RenderLab smoke 已实际覆盖多层 `/EngineShaders/` include，说明收紧 handler 后 DXC 传入的嵌套路径
    仍可由最后一个虚拟根标记正确提取。
 6. RayTracing 首次用 4 帧验证返回退出码 6，但 `status.raw.json` 显示渲染、UI、截图和
    debug layer 均正常，只是验证逻辑固定在第 20 帧检查相机移动；改用文档规定的 25 帧后通过。
@@ -224,13 +224,13 @@ xmake run PBR --smoke-frames 8 --debug-layer --project Projects\PBR\PBR.dsmproj
 - 项目 generation 在 bytecode 获取、设备 shader 创建和条目发布阶段均有复核；
   `StaleGeneration` 由公开请求自动重试，不计入失败统计。
 - 磁盘缓存临时文件加入 PID，Store 限制 payload 大小，Load 拒绝尾随字节并检查文件系统错误。
-- DXC 缓存身份加入 commit count/hash；使用新身份后的 PBR 冷/热缓存行为符合预期。
+- DXC 缓存身份加入 commit count/hash；使用新身份后的 RenderLab 冷/热缓存行为符合预期。
 - Shader include 知识文档和总计划中过时的“物理相对路径回退”说明已同步更新。
 
 验证结论：
 
 - 自动化测试不仅覆盖 key 和文件格式，还覆盖 include 权限与设备 shader 创建去重。
-- PBR 覆盖引擎侧多层 include 和磁盘缓存。
+- RenderLab 覆盖引擎侧多层 include 和磁盘缓存。
 - RayTracing 覆盖项目侧 `/GameShaders/` include 与真实 DXR 管线运行。
 
 遗留风险：

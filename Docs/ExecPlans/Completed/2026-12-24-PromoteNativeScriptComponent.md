@@ -2,7 +2,7 @@
 当前里程碑：M3 完成
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、PBR Debug/Release 和外部项目 SDK 验证通过
+最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、RenderLab Debug/Release 和外部项目 SDK 验证通过
 本轮需要先读的文件：Engine/Source/Runtime/EngineRuntime/Private/EditorRuntimeApi.cpp、Engine/Source/Editor/Private/EditorUI/ComponentDrawer/NativeScriptDrawer.h、Engine/Source/Runtime/Scene/Private/Component/NativeScript.h
 
 # NativeScript 组件接口正规化
@@ -36,19 +36,19 @@
 ### M3 验证
 
 - 搜索确认 Engine/Editor 不再存在 `Editor*NativeScript*` 桥接函数。
-- Debug/Release 构建 Runtime、Host、Editor、SceneBoundsTests 和 PBR 目标。
-- 运行 SceneBoundsTests、PBR Debug/Release 验证与外部项目 SDK 验证。
+- Debug/Release 构建 Runtime、Host、Editor、SceneBoundsTests 和 RenderLab 目标。
+- 运行 SceneBoundsTests、RenderLab Debug/Release 验证与外部项目 SDK 验证。
 
 ## 验证 (Validation)
 
-构建 `DSMEngineRuntime`、`DSMEngineHost`、`DSMEditorHost`、`SceneBoundsTests`、PBRModule、PBRTools 和 DSMEditor；运行 Debug/Release SceneBoundsTests 和 PBR `validate`，以及外部项目 SDK 验证。
+构建 `DSMEngineRuntime`、`DSMEngineHost`、`DSMEditorHost`、`SceneBoundsTests`、RenderLabModule、RenderLabTools 和 DSMEditor；运行 Debug/Release SceneBoundsTests 和 RenderLab `validate`，以及外部项目 SDK 验证。
 
 ## 进展 (Progress)
 
 - 2026-12-24：确认 NativeScript 的额外硬编码集中在 EditorRuntime 六个专用导出接口，开始 M1。
 - 2026-12-24：完成 M1，新增公共 NativeScriptComponent，内部实现重命名为 NativeScriptComponentImpl，并纳入统一组件操作表。
 - 2026-12-24：完成 M2，NativeScriptDrawer 改用通用组件模板，六个 EditorRuntime 专用 NativeScript 导出全部删除。
-- 2026-12-24：完成 M3，NativeScript 复制状态测试和 Debug/Release、PBR、外部项目验证通过。
+- 2026-12-24：完成 M3，NativeScript 复制状态测试和 Debug/Release、RenderLab、外部项目验证通过。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -63,4 +63,4 @@
 
 NativeScript 现在与其他内建组件使用相同的公共类型 ID、模板操作、复制、序列化和 Editor 注册路径。EditorRuntime 不再导出任何 NativeScript 专用接口，内部 `ScriptableObject` 仍完全位于 Private 层。
 
-运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Runtime、Host、Editor、SceneBoundsTests 和 PBR 目标构建通过；Debug/Release PBR 验证与外部项目 SDK 验证通过。
+运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Runtime、Host、Editor、SceneBoundsTests 和 RenderLab 目标构建通过；Debug/Release RenderLab 验证与外部项目 SDK 验证通过。

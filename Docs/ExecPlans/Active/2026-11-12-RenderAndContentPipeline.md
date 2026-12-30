@@ -5,7 +5,7 @@
 当前里程碑：P1 完成；P2 编排层完成但资源所有权迁移未完成；P3/P4 部分完成。
 下一步：推进 P2 资源所有权迁移与同队列合并录制，再完成 P3 材质资产和 P4 GPU 上传、实例化与遮挡剔除。
 阻塞与待确认：无实现阻塞；材质落盘需先完成 `MaterialInstance`，`forceSRGB` 需与 Tone Mapping 和同机位画面验证一起处理。
-最近一次有效验证：PBR/RayTracing 构建与 smoke、TemporalAATests、shader include/项目检查均通过（2026-11-15 记录）。
+最近一次有效验证：RenderLab/RayTracing 构建与 smoke、TemporalAATests、shader include/项目检查均通过（2026-11-15 记录）。
 本轮需要先读的文件：本计划「进展 > 下一步」、`Docs/ExecPlans/Active/2026-11-13-RenderGraph.md`、受影响模块源码。
 ```
 
@@ -121,7 +121,7 @@
 3. `EditorMenuBar.cpp:152-167` 的管线切换包 try/catch。
 4. 修 `ShadowPass.hlsl:46` 的索引混用（`gObjectIndex` → `gMaterialIndex`）。
 
-完成判据：`xmake build PBR` 与 `xmake build RayTracing` 通过；Release 画面与改动前一致；写坏一个 shader 后编辑器不崩。
+完成判据：`xmake build RenderLab` 与 `xmake build RayTracing` 通过；Release 画面与改动前一致；写坏一个 shader 后编辑器不崩。
 
 ### P1：Shader 编译链（约 1 周）
 
@@ -137,7 +137,7 @@
 
 - 统计启动阶段 `ShaderByteCode` 构造次数，从约 68 降到「唯一 (文件, entry, defines) 组合数」。
 - 第二次启动命中磁盘缓存，DXC 编译次数为 0（加计数器验证）。
-- PBR 与 RayTracing 画面一致。
+- RenderLab 与 RayTracing 画面一致。
 
 ### P2：帧图（约 2–3 周）
 
@@ -148,7 +148,7 @@
 
 新目录 `Engine/Source/Runtime/Render/RenderGraph/`，全仓无同名符号。
 
-**关键约束**：`IRenderPass` 被 12 个 pass 实现，直接换签名会让仓库进入不可编译状态。因此按下面 7 步走，每步结束都必须能 `xmake build PBR` + `--validate-project`。
+**关键约束**：`IRenderPass` 被 12 个 pass 实现，直接换签名会让仓库进入不可编译状态。因此按下面 7 步走，每步结束都必须能 `xmake build RenderLab` + `--validate-project`。
 
 1. **新增 `FrameContext`**（相机、视口、jitter、view/proj/projInv、frameIndex、deltaTime），由 pipeline 每帧填充。pass 从它读，不再直接调 `renderer.GetCamera()`。此步不动资源与提交。
 2. **新增 `RenderGraph`，先只管 cmdlist 与 pass 顺序**，不引入 `ResourceID`。此时它等价于"一条 Graphics cmdlist + 有序 pass 列表"。
@@ -213,9 +213,9 @@ public:
 
 ```text
 xmake build DSMEngine
-xmake build PBR
+xmake build RenderLab
 xmake build RayTracing
-xmake run PBR
+xmake run RenderLab
 # 编辑器内 Render → Deferred 观察 GBuffer 路径
 ```
 
@@ -268,27 +268,27 @@ xmake run PBR
 
 | 项 | 结果 |
 |---|---|
-| `xmake build PBR` / `RayTracing` | 通过 |
-| `PBR.exe --validate-project` | exit 0，对象 383 / 有效网格 381 |
+| `xmake build RenderLab` / `RayTracing` | 通过 |
+| `RenderLab.exe --validate-project` | exit 0，对象 383 / 有效网格 381 |
 | Forward 管线 shader 编译次数 | 67 → **57** → 二次启动 **0** |
 | 内存缓存命中 | **10**；磁盘缓存首次写出 **57** 个 `.dxil`，二次启动命中 **57** |
 | release 编译参数 | 确认带 `-DNDEBUG` |
 | 帧图队列分段 | Forward/Deferred 各 **4** 处跨队列切换，与原 5 处手写 wait 语义对应 |
-| 新增验证入口 | `PBR.exe --smoke-frames N [--deferred] [--debug-layer]`，真正渲染 N 帧 |
+| 新增验证入口 | `RenderLab.exe --smoke-frames N [--deferred] [--debug-layer]`，真正渲染 N 帧 |
 | Forward / Deferred smoke | 各 6–8 帧，exit 0，GPU 空闲，无 device removed |
 | 结构性残留 | `SetRenderPassFinishFence` / `RenderPass::` / 手写 wait 均为 **0** |
 | pipeline 文件 | 189 / 127 行 → **33 / 34** 行 |
 
 ### 验收数据（2026-11-15 补）
 
-- `ShaderIncludeHandler` 冷跑 PBR：DXC 编译 **57** 次，磁盘命中 0；同目录二跑编译 **0** 次，磁盘命中 **57**。
+- `ShaderIncludeHandler` 冷跑 RenderLab：DXC 编译 **57** 次，磁盘命中 0；同目录二跑编译 **0** 次，磁盘命中 **57**。
 - 临时 RayTracing 项目冷跑：项目侧生成 **6** 个 DXIL，25 帧 editor validation 通过，D3D12/DXGI 消息为空。
-- `PBR --validate-runtime --project Projects\PBR\PBR.dsmproj`：项目标题、布局路径、项目日志全部通过。
-- `PBR --validate-runtime --project Projects\RayTracing\RayTracing.dsmproj`：项目标题、布局路径、项目日志全部通过；运行后只更新 RayTracing 的 `Saved/imgui.ini`，PBR 布局文件时间与哈希不变。
+- `RenderLab --validate-runtime --project Projects\RenderLab\RenderLab.dsmproj`：项目标题、布局路径、项目日志全部通过。
+- `RenderLab --validate-runtime --project Projects\RayTracing\RayTracing.dsmproj`：项目标题、布局路径、项目日志全部通过；运行后只更新 RayTracing 的 `Saved/imgui.ini`，RenderLab 布局文件时间与哈希不变。
 - RayTracing `Sponza.dsmscene` 已迁移到稳定 `meshKey` 格式（401 个网格键，保留原 Light），项目加载与 1 帧 smoke 通过。
 - `TemporalAATests` 已改用 RenderGraph 执行 TAA/MotionVector，并覆盖 barrier 合并；数值与 D3D12 debug layer 双通过。
 - `Tools/CheckShaderIncludes.ps1` 与 `Tools/dsm.ps1 check`：所有 shader include 均为合法虚拟根，目标文件存在且不越界。
-- 虚拟 include 冷跑 PBR：编译 **57** 次；同目录二跑编译 **0**、磁盘命中 **57**。
+- 虚拟 include 冷跑 RenderLab：编译 **57** 次；同目录二跑编译 **0**、磁盘命中 **57**。
 - 虚拟 include 临时 RayTracing 项目：生成 **6** 个项目侧 DXIL，25 帧 editor validation 通过，D3D12/DXGI 消息为空。
 - Forward 8 帧 / Deferred 4 帧 debug-layer smoke 通过，渲染期 D3D12 ERROR 0；TemporalAATests 全部数值与 debug layer 通过。
 
@@ -326,7 +326,7 @@ xmake run PBR
 8. **去掉 `-Od` 立刻暴露一个隐藏依赖**：`TaaPass.hlsl:54` 把 `offset` 当函数参数传给 `SampleLevel`，而硬件 offset 要求调用点是立即数。`-Od` 下 DXC 内联后碰巧能过，开优化后直接编译失败，连带 17 个 PSO 创建失败。改为 uv 偏移后解决。
 9. **迁移 `LitPass` 时把 tangent / no-tangent 变体映射写反**，自查时发现：原代码 `LitPS` 带 `USE_TANGENT`、`LitPSNoTangent` 不带，第一版迁移整个反了。若未发现会导致有切线网格的法线贴图失效。
 10. **手写跨队列 wait 恰好等于队列切换点**。两条管线各 4 处（`SSAO` / `Lit` 或 `DeferredLighting` / `PostEffect` / `Final`），正好对应 `G→C→G→C→G` 的 4 次切换，因此帧图自动推导是等价替换，不需要额外依赖声明。
-11. **`--validate-project` 不渲染帧**，只能验证加载与 PSO 创建，P0 的 TaaPass 编译失败就是在这里暴露的；但资源状态、跨队列同步错误抓不到。为此新增 `PBR.exe --smoke-frames N [--deferred] [--debug-layer]`，可真正渲染 N 帧并等待 GPU 空闲。
+11. **`--validate-project` 不渲染帧**，只能验证加载与 PSO 创建，P0 的 TaaPass 编译失败就是在这里暴露的；但资源状态、跨队列同步错误抓不到。为此新增 `RenderLab.exe --smoke-frames N [--deferred] [--debug-layer]`，可真正渲染 N 帧并等待 GPU 空闲。
 12. **非 DDS 分支原有数据布局错误**：`stbi_load(...,4)` 恒返回 4 通道 8-bit（4 B/px），`stbi_is_hdr` 却切到 `RGB32_FLOAT`（12 B/px），`WriteTexture` 会按 12 B/px 读源数据而越界。项目内无 `.hdr` 贴图故未暴露，生成 mip 时一并修正为 `RGBA8_UNORM` / `SRGBA8_UNORM`。
 13. **D3D12 验证消息未进 stdout**：`Device` 只调用 `EnableDebugLayer()` + `SetEnableGPUBasedValidation(true)`，没有注册 `ID3D12InfoQueue` 消息回调，验证消息走调试器。因此 `--debug-layer` 的"零错误"实际含义是「无崩溃、无 device removed」，不是「零验证错误」。
 14. **smoke 首版 Segfault**：直接调 `renderer->Render()` 会跳过 `editor.StartEditor()`，ImGui 上下文未建立，而 `RenderUI` 无条件调 `ImGui::Begin`。改为走 `DSMEditor::RunFrame()`，且不调 `ShutDownEditor` 以免验证过程写回项目文件。

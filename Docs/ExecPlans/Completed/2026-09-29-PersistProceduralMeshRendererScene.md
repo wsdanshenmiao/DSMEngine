@@ -32,7 +32,7 @@
 实际结果：
 
 - `cmake --preset raytracing`：通过，生成 `build/cmake/raytracing`。
-- `cmake --build build/cmake/pbr --config Debug --target DSMEditor -- /m:1`：通过，最终生成 `build/cmake/pbr/engine/Debug/DSMEditor.lib`。
+- `cmake --build build/cmake/renderlab --config Debug --target DSMEditor -- /m:1`：通过，最终生成 `build/cmake/renderlab/engine/Debug/DSMEditor.lib`。
 - JSON 静态检查：通过；场景包含 140 个对象、10 个 `MeshRenderer`，`NullMesh=0`、`EmbeddedMesh=10`，`scenePath=/Game/Scenes/Untitled.dsmscene`。
 - `xmake build RayTracing`：未通过，失败发生在现有 xmake Assimp include 配置（`Model.cpp` 找不到 `assimp/Importer.hpp`），不是本次序列化代码诊断。
 - `xmake run RayTracing --validate-render --output .tmp/verification/20260929-restir-render`：通过；`status.raw.json` 为 `exit_code=0`、`passed=true`、D3D12/DXGI debug layer 通过。

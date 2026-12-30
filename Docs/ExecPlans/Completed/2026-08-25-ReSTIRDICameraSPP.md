@@ -37,7 +37,7 @@
 
 - 自动 Render 验证增加 SPP=4 分支，输出 `spp-4.bmp`，并要求至少存在 visibility count 大于 1 的像素。
 - Editor 验证增加相机移动断言，并继续要求 120 帧 UI/Viewport/Present 与 DebugLayer 零 Warning。
-- 完成静态、Debug/Release、PBR、VS 工程、Render、Editor 和视觉检查后归档本文。
+- 完成静态、Debug/Release、RenderLab、VS 工程、Render、Editor 和视觉检查后归档本文。
 
 ## 验证 (Validation)
 
@@ -48,7 +48,7 @@
 - 检查 RestirDI 不引用 Forward/Deferred/CommonPass/RenderResource。
 - `xmake f -m debug`
 - `xmake build RestirDI`
-- `xmake build PBR`
+- `xmake build RenderLab`
 - `xmake project -k vsxmake2022`
 - `xmake f -m release`
 - `xmake build RestirDI`
@@ -61,7 +61,7 @@
 验证结果位于 `build/verification/restir-di-camera-spp/2026-08-25/attempt-1/`：
 
 - 静态检查通过：`git diff --check` 退出码为 0；`Runtime/Graphics/**` 与 `ThirdParty/**` 无改动；受保护的 `main.cpp`、`TestTriangle.h` SHA256 未变化；RestirDI 无 Forward、Deferred、CommonPass 或 RenderResource 引用。
-- Debug 的 RestirDI、PBR 构建通过，`vsxmake2022` 工程生成通过；Release RestirDI 构建通过；最终配置已恢复 Debug 并再次构建通过。
+- Debug 的 RestirDI、RenderLab 构建通过，`vsxmake2022` 工程生成通过；Release RestirDI 构建通过；最终配置已恢复 Debug 并再次构建通过。
 - `--validate-render` 退出码为 0，`numeric_passed`、`spp_passed`、`debug_layer_passed` 均为 true。4 SPP 的 `max_visibility_samples` 为 4、HDR finite ratio 为 1、平均亮度为 0.205916；1 SPP 平均亮度为 0.210647，Reference 为 0.204648。
 - ReSTIR 相对 Reference 的平均亮度误差为 2.93%，16×16 分块 NRMSE 为 5.73%；D3D12、DXGI 与 RHI 均无 Warning/Error。
 - `--validate-editor --frames 120` 退出码为 0，120 帧全部完成，Render/UI 计数均为 120，`camera_moved` 为 true，DebugLayer 无 Warning/Error。

@@ -8,7 +8,7 @@
 | 对象/状态 | 当前来源模块 | 之前依赖整库的原因 | 当前所有者与显式路径 |
 | --- | --- | --- | --- |
 | `DSMEngine::sm_GlobalContext` | `DSMRuntime` | 跨 Runtime/Editor 共享窗口、Renderer、Scene 和日志状态 | 状态由 `DSMEngineRuntime.dll` 私有持有；Editor/测试通过 `GetEngineGlobalContext()` 访问，项目通过 `DSM::Runtime` 门面访问 |
-| `PostEffectManager::sm_Enable` | `DSMRender` | 旧 PBR 入口直接控制静态后处理开关 | `DSMRender` 对象直接进入 Runtime DLL，由管线/验证命令修改 |
+| `PostEffectManager::sm_Enable` | `DSMRender` | 旧 RenderLab 入口直接控制静态后处理开关 | `DSMRender` 对象直接进入 Runtime DLL，由管线/验证命令修改 |
 | `Shadows::sm_Setting`、`Shadows::sm_Active` | `DSMRender` | header 静态设置和当前 Pass | `DSMRender` 对象直接进入 Runtime DLL，由阴影 Pass 使用 |
 | `TaaPass::sm_Settings` | `DSMRender` | header 静态 TAA 配置 | `DSMRender` 对象直接进入 Runtime DLL，由 TAA Pass 使用 |
 | `RenderResource::GetInstance()` | `DSMRender` | 全局 GPU 资源单例 | `RenderPipelineBase` 创建/销毁，`DSMRuntime` 管线生命周期驱动 |

@@ -2,7 +2,7 @@
 当前里程碑：M3 完成
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、PBR Debug/Release 和外部项目 SDK 验证通过
+最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、RenderLab Debug/Release 和外部项目 SDK 验证通过
 本轮需要先读的文件：Engine/Source/Runtime/Math/Public/Transform.h、Engine/Source/Runtime/Scene/Private/Component/TransformComponentImpl.h、Engine/Source/Runtime/Scene/Private/SceneHandleAllocator.h
 
 # Transform 状态去重与句柄域拆分
@@ -40,19 +40,19 @@
 
 - Debug/Release 构建 Runtime、Host、Editor 和 `SceneBoundsTests`。
 - 运行 Debug/Release `SceneBoundsTests`。
-- 构建 Debug PBRModule/PBRTools/DSMEditor，运行 Debug PBR 验证。
+- 构建 Debug RenderLabModule/RenderLabTools/DSMEditor，运行 Debug RenderLab 验证。
 - 执行外部项目 SDK 验证。
 
 ## 验证 (Validation)
 
-在仓库根目录执行 Engine 与 PBR 的 Debug/Release 定向构建，运行 Scene 测试、PBR `validate` 和 `VerifyExternalProject.ps1 -Configuration Debug`。搜索确认 `TransformComponentImpl` 不再声明变换数据字段，且 Object 分配不调用 `AllocateSceneHandle()`。
+在仓库根目录执行 Engine 与 RenderLab 的 Debug/Release 定向构建，运行 Scene 测试、RenderLab `validate` 和 `VerifyExternalProject.ps1 -Configuration Debug`。搜索确认 `TransformComponentImpl` 不再声明变换数据字段，且 Object 分配不调用 `AllocateSceneHandle()`。
 
 ## 进展 (Progress)
 
 - 2026-12-24：确认 Transform 存在两套状态，确定拆分 Scene 与 Object 分配器。
 - 2026-12-24：完成 M1，删除 TransformComponentImpl 的重复字段和读取实现，改为直接复用 Math::Transform。
 - 2026-12-24：完成 M2，新增独立 ObjectHandleAllocator，Scene 与对象不再共享分配序列。
-- 2026-12-24：完成 M3，新增基类状态一致性测试并完成 Debug/Release、PBR、外部项目验证。
+- 2026-12-24：完成 M3，新增基类状态一致性测试并完成 Debug/Release、RenderLab、外部项目验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -69,4 +69,4 @@
 
 `TransformComponentImpl` 现只保存 IComponent 身份与脏状态，所有变换数据直接归属 `Math::Transform`；通过父类或派生类接口访问都操作同一份状态。公共 Scene 与 Object 句柄使用独立分配序列，组件 ID 继续由对象局部计数器维护。
 
-运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Engine 目标与 Scene 测试、Debug/Release PBR 验证、外部项目 SDK 验证均通过。没有剩余功能阻塞。
+运行证据位于 `.tmp/verification/scene-components/`。Debug/Release Engine 目标与 Scene 测试、Debug/Release RenderLab 验证、外部项目 SDK 验证均通过。没有剩余功能阻塞。

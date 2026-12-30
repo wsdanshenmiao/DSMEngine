@@ -15,7 +15,7 @@ DSMEngine 是基于 CMake、MSVC、C++23 和 Direct3D 12 的 Windows 引擎。
 - Engine CMake 公共构建规则：`Engine/BuildSystem/`
 - Engine 构建与验证工具：`Engine/Tools/`
 - Engine 第三方依赖：`Engine/Source/ThirdParty/`
-- 项目：`Projects/PBR/`；项目也可以位于仓库外并通过显式 `.dsmproj` 路径构建
+- 项目：`Projects/RenderLab/`；项目也可以位于仓库外并通过显式 `.dsmproj` 路径构建
 - 项目描述：`Projects/*/*.dsmproj`
 - 生成产物：`build/`、`Engine/Binaries/`、`Projects/*/Binaries/`、`Projects/*/Intermediate/`
 
@@ -72,18 +72,18 @@ Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphi
 ```powershell
 cmake --preset engine
 cmake --build --preset engine-debug
-cmake --preset pbr
-cmake --build --preset pbr-debug
-cmake --preset pbr-capture
-cmake --build --preset pbr-capture-debug
-cmake --build build/cmake/pbr --config Debug --target PBRModule
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+cmake --preset renderlab-capture
+cmake --build --preset renderlab-capture-debug
+cmake --build build/cmake/renderlab --config Debug --target RenderLabModule
 
-python Engine\Tools\dsm.py check Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py build Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
+python Engine\Tools\dsm.py check Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py build Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
 
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
-.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 首次配置会自动下载并校验固定版本 DXC；离线环境可先运行 `python Engine\Tools\dsm.py install-dxc`，或传入 `-DDSM_DXC_KIT_DIR=<目录>`。
@@ -91,14 +91,14 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 渲染、资源、场景或编辑器改动还应根据 `Docs/Verification.md` 和对应 workflow 执行运行验证。涉及 Release 或性能时，使用：
 
 ```powershell
-cmake --preset pbr
-cmake --build --preset pbr-release
+cmake --preset renderlab
+cmake --build --preset renderlab-release
 ```
 
 ## 构建与验证成本
 
 - 迭代时使用单 target 构建；同一批 CMake/BuildSystem 修改只配置一次。BuildSystem 变化可能触发 Assimp、Runtime 等深层依赖重编译。
-- 同一配置的不同 preset 共享 `Engine/Binaries/<Config>`，不要无目的来回切换。`engine` 用于验证 `DSM_BUILD_PROJECTS=OFF`，`pbr` 用于常规项目，`pbr-capture` 用于 Capture 变体。
+- 同一配置的不同 preset 共享 `Engine/Binaries/<Config>`，不要无目的来回切换。`engine` 用于验证 `DSM_BUILD_PROJECTS=OFF`，`renderlab` 用于常规项目，`renderlab-capture` 用于 Capture 变体。
 - 跨模块、ABI、导出、staging 或发布改动默认在收尾运行一次 Debug/Release 完整矩阵；失败重试只重建失败目标。LTO 等额外实验需明确要求。
 - 构建验证优先使用 `python Engine\Tools\dsm.py verify --gate ...`；直接执行耗时命令时将完整日志写入 `.tmp/verification/`，只保留摘要和路径。
 - 失败时先读已有 `status.raw.json` 和日志；没有新增证据不重复配置或构建。文档和纯评审改动不触发完整构建。

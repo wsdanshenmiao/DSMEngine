@@ -4,7 +4,7 @@
 当前里程碑：第二阶段完成
 下一步：无；仅保留未自动化的人工 UI/像素外观复核
 阻塞与待确认：无
-最近一次有效验证：Engine/PBR Debug 与 Release 构建通过；`dsm.py validate`、双 Host、Forward/Deferred smoke、`DSMTool self-test` 和 DSMFrameworkTests 均退出 0
+最近一次有效验证：Engine/RenderLab Debug 与 Release 构建通过；`dsm.py validate`、双 Host、Forward/Deferred smoke、`DSMTool self-test` 和 DSMFrameworkTests 均退出 0
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、本计划「2-A」「2-B」「验证」「结果与复盘」
 
 ## 摘要 (Summary)
@@ -1617,7 +1617,7 @@ namespace DSM
 | `Runtime/Project` | 使用 ECS/Gameplay/Common；删除代理和类型擦除操作表；保存/恢复普通组件、层级、Behaviour 稳定类型与配置。 |
 | `Runtime/EngineRuntime` | 只持有 World 所有权集合（一个或多个独立 World）；创建并接管世界，按固定步累加器执行 0..N 次 FixedUpdate、1 次 Update、1 次 LateUpdate；每个阶段固定为数据系统 → 独占结构系统 → Behaviour，然后触发 Render 提取。 |
 | `Editor` | 链接 `DSMEngineRuntime`，只使用 Common/Gameplay；选择保存世界句柄和 EntityId；Behaviour 操作走 World。 |
-| `Projects/PBR` | 旧脚本迁移为新 Behaviour 项目接口；项目使用普通 SDK 可见的完整引擎 Public 路径，定义并注册 `PBR.DlssValidation.Motion`，同时使用 Framework 内置组件，不再需要项目级 include 开关。 |
+| `Projects/RenderLab` | 旧脚本迁移为新 Behaviour 项目接口；项目使用普通 SDK 可见的完整引擎 Public 路径，定义并注册 `RenderLab.DlssValidation.Motion`，同时使用 Framework 内置组件，不再需要项目级 include 开关。 |
 | 测试工具 | 增加场景序列化往返、双 Host headless、Forward/Deferred smoke、SDK 布局和 CMake 边界检查。 |
 
 #### A2. Render 边界
@@ -1672,7 +1672,7 @@ RegisterComponent<DlssValidationMotionData>(
     options);
 ```
 
-项目通过 `DSMEngineProjectSdk` 自动获得所有静态运行时模块的 Public include 与 EnTT include，因此可直接包含 `ComponentRegistration.h`，仍不得依赖 `DSMFramework` target 或调用 `CreateWorld()` 自行创建 World。组件通过 `ComponentRegistrationOptions::save/load` 提供稳定编码；Project 把这些值写入对象级 `projectComponents` 字段，并在清空 World 前完成类型存在性和 payload 验证。PBR 的 `DlssValidationMotionData` 必须实际挂到 `DlssValidation_Moving` 与 `DlssValidation_Transparent` 两个场景对象上，并由 Behaviour 读取其 `motionSpeed`，不能只用临时探针对象验证后销毁。
+项目通过 `DSMEngineProjectSdk` 自动获得所有静态运行时模块的 Public include 与 EnTT include，因此可直接包含 `ComponentRegistration.h`，仍不得依赖 `DSMFramework` target 或调用 `CreateWorld()` 自行创建 World。组件通过 `ComponentRegistrationOptions::save/load` 提供稳定编码；Project 把这些值写入对象级 `projectComponents` 字段，并在清空 World 前完成类型存在性和 payload 验证。RenderLab 的 `DlssValidationMotionData` 必须实际挂到 `DlssValidation_Moving` 与 `DlssValidation_Transparent` 两个场景对象上，并由 Behaviour 读取其 `motionSpeed`，不能只用临时探针对象验证后销毁。
 
 项目 DLL 卸载前，Framework 必须清空该 owner 的全部组件实例，并销毁对应的 EnTT 类型擦除 storage；仅在实例数为零时注销类型还不够，因为 storage 的析构回调代码仍位于项目 DLL。
 
@@ -1693,7 +1693,7 @@ RegisterComponent<DlssValidationMotionData>(
 4. 完成 Project 序列化。
 5. 完成 EngineRuntime 的 World 所有权和阶段驱动。
 6. 完成 Editor。
-7. 完成 PBR 项目。
+7. 完成 RenderLab 项目。
 8. 执行完整验证与清理。
 
 每个阶段只构建受影响的最小 target；同一批 CMake 修改只配置一次。
@@ -1793,17 +1793,17 @@ ctest --test-dir build\cmake\FrameworkTests -C Debug --output-on-failure
 cmake --preset engine
 cmake --build --preset engine-debug
 cmake --build --preset engine-release
-cmake --preset pbr
-cmake --build --preset pbr-debug
-cmake --build --preset pbr-release
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
-.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+cmake --build --preset renderlab-release
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 人工检查：
 
-- Editor 打开、保存、关闭并重新打开 PBR 场景，层级和组件值一致。
+- Editor 打开、保存、关闭并重新打开 RenderLab 场景，层级和组件值一致。
 - Render 结果与场景中的网格、相机和灯光一致。
 - 保存/加载恢复层级、Transform、Camera、Light、MeshRenderer 和 Behaviour 类型。
 - Behaviour 生命周期只在完整加载后开始。
@@ -1833,14 +1833,14 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 第二阶段实际执行结果：
 
 - `cmake --build --preset engine-debug` 与 `cmake --build --preset engine-release` 退出码 0；最终日志为 `.tmp/verification/dlss-motion-engine-debug.log`、`.tmp/verification/dlss-motion-engine-release.log`。
-- `cmake --build --preset pbr-debug` 与 `cmake --build --preset pbr-release` 退出码 0；日志为 `.tmp/verification/dlss-motion-pbr-debug.log`、`.tmp/verification/dlss-motion-pbr-release.log`。
+- `cmake --build --preset renderlab-debug` 与 `cmake --build --preset renderlab-release` 退出码 0；日志为 `.tmp/verification/dlss-motion-renderlab-debug.log`、`.tmp/verification/dlss-motion-renderlab-release.log`。
 - `DSMFrameworkTests` 重新构建并运行通过；日志为 `.tmp/verification/dlss-motion-framework-test.log`。测试已覆盖运行时注册组件的 save/validate/load、按稳定名挂接 Behaviour、owner 卸载与重注册，以及同一 Behaviour 连续两个 RunPhase 均被调用。
-- `python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj` 退出码 0；日志为 `.tmp/verification/dlss-motion-validate-final-out.log`。模块图检查、Runtime Host、Editor Host、shader include 和项目组件验证全部通过。
+- `python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj` 退出码 0；日志为 `.tmp/verification/dlss-motion-validate-final-out.log`。模块图检查、Runtime Host、Editor Host、shader include 和项目组件验证全部通过。
 - `DSMEngine.exe --validate-runtime`、`DSMEditorHost.exe --headless --validate-project` 直接调用均退出码 0；日志位于 `.tmp/verification/stage2-final-*.log`。
-- Runtime 的临时场景往返验证实际执行保存、清空、再加载，并恢复 14 个对象、PBR Behaviour 与项目自定义组件。
-- 项目组件双路径已落到真实场景对象：引擎定义的 `LocalTransformData`、`MeshRendererData`、`LightData` 由 DLSS 场景、Behaviour 和 Render 直接使用；项目定义的 `PbrValidation::DlssValidationMotionData` 挂在 `DlssValidation_Moving` 与 `DlssValidation_Transparent` 上并控制运动速度，场景往返后恢复为 `1.4/1` 与 `0.9/2`。
+- Runtime 的临时场景往返验证实际执行保存、清空、再加载，并恢复 14 个对象、RenderLab Behaviour 与项目自定义组件。
+- 项目组件双路径已落到真实场景对象：引擎定义的 `LocalTransformData`、`MeshRendererData`、`LightData` 由 DLSS 场景、Behaviour 和 Render 直接使用；项目定义的 `RenderLabValidation::DlssValidationMotionData` 挂在 `DlssValidation_Moving` 与 `DlssValidation_Transparent` 上并控制运动速度，场景往返后恢复为 `1.4/1` 与 `0.9/2`。
 - 移动行为验证覆盖加载后与序列化往返后两条路径：每个路径连续执行两个 Update，`DlssValidation_Moving` 的本地位置均发生非零变化；这同时验证了 `BehaviourInvocationList` 当前项跨阶段保留。
-- 跨 DLL 卸载验证通过：PBR 模块卸载前销毁其 EnTT storage；不再出现卸载 DLL 后由 `registry.clear()` 调用悬空析构函数指针的访问冲突。
+- 跨 DLL 卸载验证通过：RenderLab 模块卸载前销毁其 EnTT storage；不再出现卸载 DLL 后由 `registry.clear()` 调用悬空析构函数指针的访问冲突。
 - Forward 与 Deferred 的 2 帧 smoke 均退出码 0；日志为 `.tmp/verification/stage2-final-smoke-forward-out.log`、`.tmp/verification/stage2-final-smoke-deferred-out.log`，每次提取网格 11、灯光 3、相机 0，未崩溃。
 - `DSMTool.exe self-test` 5 组通过；日志为 `.tmp/verification/stage2-dsmtool-selftest-02.log`。Python CLI unittest 11 项通过。
 - `Test-Path Engine\Source\Runtime\Scene` 为 `False`；搜索不到 `DSMScene`、`SceneHandle`、`SceneRenderSnapshot`、`GameObjectImpl`、`ObjectHandle`、`NativeScriptComponent` 等旧 API。
@@ -1852,7 +1852,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - [x] 完成两阶段 ExecPlan。
 - [x] 用户批准实施。
 - [x] 第一阶段：完整删除 Scene，实现 Framework 并完成独立测试。
-- [x] 第二阶段：迁移 Render、Project、EngineRuntime、Editor、PBR 与工具，并完成 Debug/Release、双 Host、双管线 smoke 和项目组件验证。
+- [x] 第二阶段：迁移 Render、Project、EngineRuntime、Editor、RenderLab 与工具，并完成 Debug/Release、双 Host、双管线 smoke 和项目组件验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -1901,7 +1901,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-两个阶段均已完成：旧 Scene 模块与调用路径已删除；`DSMFramework` 成为唯一 World/ECS 生命周期根；Render 使用独立 RenderWorldData 与 AssetRegistry；Project 使用新文档模型保存/恢复内建组件、Behaviour、资源和项目定义组件；EngineRuntime 管理固定步与 Render 提取；Editor 和 PBR 只通过公共边界访问 World。
+两个阶段均已完成：旧 Scene 模块与调用路径已删除；`DSMFramework` 成为唯一 World/ECS 生命周期根；Render 使用独立 RenderWorldData 与 AssetRegistry；Project 使用新文档模型保存/恢复内建组件、Behaviour、资源和项目定义组件；EngineRuntime 管理固定步与 Render 提取；Editor 和 RenderLab 只通过公共边界访问 World。
 
 剩余风险与后续：
 

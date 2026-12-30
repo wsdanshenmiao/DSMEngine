@@ -815,7 +815,7 @@ Gate B 完成判据：
 - 所有结构搜索为零。
 - Forward/Deferred 都使用 Graph。
 - UI 使用 `FrameGraphOutput`。
-- PBR/RayTracing 构建通过。
+- RenderLab/RayTracing 构建通过。
 - Debug Layer 零 ERROR。
 - 双管线画面不回退。
 
@@ -909,7 +909,7 @@ rg -n "ExecuteCommandList" Engine/Source/Runtime/Render/RenderGraph -g "*.h" -g 
 
 ```powershell
 xmake build DSMEngine
-xmake build PBR
+xmake build RenderLab
 xmake build RayTracing
 xmake build TemporalAATests
 xmake run TemporalAATests
@@ -918,14 +918,14 @@ xmake run TemporalAATests
 smoke：
 
 ```powershell
-xmake run PBR --smoke-frames 25 --debug-layer
-xmake run PBR --smoke-frames 25 --deferred --debug-layer
+xmake run RenderLab --smoke-frames 25 --debug-layer
+xmake run RenderLab --smoke-frames 25 --deferred --debug-layer
 ```
 
 运行 smoke 前备份可能被项目加载逻辑重写的场景：
 
 ```text
-Projects/PBR/Content/Scenes/Untitled.dsmscene
+Projects/RenderLab/Content/Scenes/Untitled.dsmscene
 Projects/RayTracing/Content/Scenes/Sponza.dsmscene
 ```
 
@@ -943,8 +943,8 @@ Projects/RayTracing/Content/Scenes/Sponza.dsmscene
 
 固定：
 
-- 项目：`Projects/PBR/PBR.dsmproj`
-- 场景：`Projects/PBR/Content/Scenes/Untitled.dsmscene`
+- 项目：`Projects/RenderLab/RenderLab.dsmproj`
+- 场景：`Projects/RenderLab/Content/Scenes/Untitled.dsmscene`
 - 相同分辨率、相机位置和视角
 
 检查：
@@ -993,7 +993,7 @@ E:\Code\DSMEngine
 构建：
 
 ```powershell
-xmake build PBR
+xmake build RenderLab
 xmake build RayTracing
 xmake build RenderGraphCompilerTests
 xmake build RenderGraphTests
@@ -1023,8 +1023,8 @@ d3d12-debug-layer: PASS
 真实管线 smoke：
 
 ```powershell
-xmake run PBR --smoke-frames 25 --debug-layer
-xmake run PBR --smoke-frames 25 --deferred --debug-layer
+xmake run RenderLab --smoke-frames 25 --debug-layer
+xmake run RenderLab --smoke-frames 25 --deferred --debug-layer
 xmake run RayTracing --validate-render
 ```
 
@@ -1044,8 +1044,8 @@ xmake
 xmake run RenderGraphCompilerTests
 xmake run RenderGraphTests
 xmake run TemporalAATests
-xmake run PBR --smoke-frames 25 --debug-layer
-xmake run PBR --smoke-frames 25 --deferred --debug-layer
+xmake run RenderLab --smoke-frames 25 --debug-layer
+xmake run RenderLab --smoke-frames 25 --deferred --debug-layer
 xmake f -m release -y
 xmake
 ```
@@ -1055,9 +1055,9 @@ xmake
 性能回归验证：
 
 ```powershell
-xmake run PBR --project Projects/PBR/PBR.dsmproj --smoke-frames 300 --smoke-timing
-xmake run PBR --project Projects/PBR/PBR.dsmproj --deferred --smoke-frames 200 --smoke-timing
-xmake run PBR --project Projects/PBR/PBR.dsmproj --low-shadows --smoke-frames 200 --smoke-timing
+xmake run RenderLab --project Projects/RenderLab/RenderLab.dsmproj --smoke-frames 300 --smoke-timing
+xmake run RenderLab --project Projects/RenderLab/RenderLab.dsmproj --deferred --smoke-frames 200 --smoke-timing
+xmake run RenderLab --project Projects/RenderLab/RenderLab.dsmproj --low-shadows --smoke-frames 200 --smoke-timing
 ```
 
 结果：
@@ -1067,7 +1067,7 @@ xmake run PBR --project Projects/PBR/PBR.dsmproj --low-shadows --smoke-frames 20
 - Deferred 稳态 P50 约 5.5 ms。
 - `--low-shadows` P50 约 4.1 ms。
 - 图编译、剔除和 Barrier Plan 合计通常低于 0.1 ms。
-- PBR 默认 profiler 曾在同一场景产生约 11.9 ms P50，现改为 `--profile` opt-in。
+- RenderLab 默认 profiler 曾在同一场景产生约 11.9 ms P50，现改为 `--profile` opt-in。
 
 结构检查：
 
@@ -1116,7 +1116,7 @@ git diff --check
   和 CPU 可见/Volatile Buffer 不进入普通帧槽池；Persistent 资源复用同一比较规则。
 - [x] LightCull 和 PostEffect 改为 Graphics 队列，Command Batch 由 6 降为 3。
 - [x] MotionVector 拆成全屏 SRV Pass 与对象 DSV Pass。
-- [x] PBR profiling 改为显式 `--profile`，默认关闭 Instrumentor flush 开销。
+- [x] RenderLab profiling 改为显式 `--profile`，默认关闭 Instrumentor flush 开销。
 - [x] 新增 `Docs/Architecture/RenderGraph.md`，记录当前实现组成、使用方法和限制。
 - [x] 删除 `IRenderPass` / `IRenderGraphPass`，`RenderGraph::AddPass` 统一接收
   Setup/Execute lambda；复杂 Pass 类由管线 lambda 注册。
@@ -1261,7 +1261,7 @@ git diff --check
 
 ### D15：Profiler 默认关闭
 
-决定：PBR 仅在显式 `--profile` 时启动 Instrumentor session。
+决定：RenderLab 仅在显式 `--profile` 时启动 Instrumentor session。
 
 原因：
 

@@ -10,7 +10,7 @@
 ## 摘要 (Summary)
 
 将 NVIDIA Streamline SDK `2.14.16` 当前实际使用的最小运行子集直接纳入普通 Git，
-使干净克隆在默认启用 `dsm_streamline` 时也能完成 PBR 构建并部署 DLSS 所需 DLL。
+使干净克隆在默认启用 `dsm_streamline` 时也能完成 RenderLab 构建并部署 DLSS 所需 DLL。
 
 范围内只包含 6 个运行 DLL 和 `sl.interposer.lib`。不引入 Git LFS，不增加独立
 `SHA256SUMS.txt`，不提交完整 SDK、PDB、示例或额外插件；不修改现有 Streamline 版本。
@@ -40,8 +40,8 @@
 
 1. 运行 `git check-ignore`，7 个目标文件均不应再被忽略。
 2. 运行 `git status --short`，确认 6 个 DLL 和导入库作为新增文件出现。
-3. 运行 `xmake f -m release -y` 与 `xmake build PBR`，确认默认 Streamline 配置可以链接。
-4. 检查 `Projects/PBR/Binaries/Release/` 中存在 `sl.interposer.dll`、`sl.common.dll`、
+3. 运行 `xmake f -m release -y` 与 `xmake build RenderLab`，确认默认 Streamline 配置可以链接。
+4. 检查 `Projects/RenderLab/Binaries/Release/` 中存在 `sl.interposer.dll`、`sl.common.dll`、
    `sl.dlss.dll`、`sl.pcl.dll`、`NvLowLatencyVk.dll` 和 `nvngx_dlss.dll`。
 5. 使用 Release 二进制分别验证默认 DLSS Quality smoke 与 TAA/`--no-streamline` smoke。
 6. 运行 `TestRepositoryHygiene.ps1` 与 `CheckRepositoryHygiene.ps1 -Staged`；

@@ -4,7 +4,7 @@
 
 ## 摘要 (Summary)
 
-恢复 D3D12 光线追踪 ShaderTable 的可编译性，并完成缓存 Shader Binding Table（SBT）的创建、烘焙、复制和状态跟踪。完成后，`xmake build PBR` 与 `xmake build RayTracing` 必须通过；随后运行 `xmake run RayTracing` 并检查导出的 BMP 是否包含蓝色背景和居中的彩色三角形。
+恢复 D3D12 光线追踪 ShaderTable 的可编译性，并完成缓存 Shader Binding Table（SBT）的创建、烘焙、复制和状态跟踪。完成后，`xmake build RenderLab` 与 `xmake build RayTracing` 必须通过；随后运行 `xmake run RayTracing` 并检查导出的 BMP 是否包含蓝色背景和居中的彩色三角形。
 
 ## 背景 (Context)
 
@@ -16,13 +16,13 @@
 2. 在 D3D12 后端定义完整的 ShaderTable 状态、缓存缓冲区创建和 SBT 烘焙逻辑；使用现有上传分配器、描述符堆和资源状态追踪接口。
 3. 在 CommandList 中按缓存/非缓存语义取得状态、重建 SBT、复制缓存并保留资源寿命；修复加速结构字段不一致和签名失配。
 4. 实现 D3D12 DXR 状态对象创建，包含 DXIL 库、命中组、全局/局部根签名、配置和导出标识符；将 RayTracing 示例迁移到当前抽象接口。
-5. 逐轮执行 `xmake build PBR`、`xmake build RayTracing` 和 `xmake run RayTracing`；检查生成的 BMP 颜色和三角形形状。
+5. 逐轮执行 `xmake build RenderLab`、`xmake build RayTracing` 和 `xmake run RayTracing`；检查生成的 BMP 颜色和三角形形状。
 
 ## 验证 (Validation)
 
 在 `D:\Code\DSMEngine` 执行：
 
-- `xmake build PBR`：编译 D3D12 运行时和 PBR 示例。
+- `xmake build RenderLab`：编译 D3D12 运行时和 RenderLab 示例。
 - `xmake build RayTracing`：验证 ShaderTable 公共接口、DXR 状态对象和样例调用。
 - `xmake run RayTracing`：生成并检查 `RayTracingOutput.bmp`。
 - `git diff --check`：验证修改没有空白错误。
@@ -34,7 +34,7 @@
 - 已完成：对齐 `RayTracing.h`、D3D12 ShaderTable、CommandList 和加速结构接口；缓存/非缓存 SBT 均可创建、烘焙并绑定。
 - 已完成：实现 `Device::CreateRayTracingPipeline` 的 DXIL 库、命中组、根签名、状态对象和导出表创建；RayTracing 示例已迁移至当前抽象接口。
 - 已完成：`xmake build RayTracing` 通过；`xmake run RayTracing` 于 2026-07-30 22:42:57 成功生成 `bin/debug/RayTracing/RayTracingOutput.bmp`。
-- 已完成：最终 `xmake build PBR` 通过（23.954 秒）；仅保留工程既有的 C4834 `[[nodiscard]]` 警告。
+- 已完成：最终 `xmake build RenderLab` 通过（23.954 秒）；仅保留工程既有的 C4834 `[[nodiscard]]` 警告。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -52,6 +52,6 @@
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-已完成。`xmake build RayTracing`、`xmake run RayTracing` 和 `xmake build PBR` 均通过；`RayTracingOutput.bmp` 已人工检查，显示预期的蓝色背景、居中三角形和红/绿/蓝重心坐标渐变。未修改 `ThirdParty/`。
+已完成。`xmake build RayTracing`、`xmake run RayTracing` 和 `xmake build RenderLab` 均通过；`RayTracingOutput.bmp` 已人工检查，显示预期的蓝色背景、居中三角形和红/绿/蓝重心坐标渐变。未修改 `ThirdParty/`。
 
 本次未覆盖多几何体、局部根签名、缓存 SBT 或更新式 AS 构建的实际画面验证；这些路径的实现已对齐 NVRHI 的状态和缓存语义，但应在后续场景中单独覆盖。

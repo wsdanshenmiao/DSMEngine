@@ -43,7 +43,7 @@ DSMEngine 的 Y-up 坐标，同时把场景包围盒控制在对编辑器导航�
 
 ### 里程碑 4：重建与验证
 
-- 使用 `PBR.exe --scene-spec` 重建调整后的场景。
+- 使用 `RenderLab.exe --scene-spec` 重建调整后的场景。
 - 对五个场景执行 `--validate-project`。
 - 对五个场景执行至少一帧 smoke。
 - 记录最终包围盒、对象数、有效网格数和冷启动耗时。
@@ -53,9 +53,9 @@ DSMEngine 的 Y-up 坐标，同时把场景包围盒控制在对编辑器导航�
 默认工作目录：`E:\Code\DSMEngine`。
 
 ```powershell
-xmake build PBR
-Projects\PBR\Binaries\Release\PBR.exe `
-  --project Projects\PBR\PBR.dsmproj `
+xmake build RenderLab
+Projects\RenderLab\Binaries\Release\RenderLab.exe `
+  --project Projects\RenderLab\RenderLab.dsmproj `
   --scene /Game/Scenes/Stress_Bistro.dsmscene `
   --validate-project --no-profiling
 ```
@@ -63,8 +63,8 @@ Projects\PBR\Binaries\Release\PBR.exe `
 其余场景替换 `--scene` 路径。最终还需运行：
 
 ```powershell
-Projects\PBR\Binaries\Release\PBR.exe `
-  --project Projects\PBR\PBR.dsmproj `
+Projects\RenderLab\Binaries\Release\RenderLab.exe `
+  --project Projects\RenderLab\RenderLab.dsmproj `
   --smoke-frames 1 --no-profiling
 ```
 
@@ -80,7 +80,7 @@ Projects\PBR\Binaries\Release\PBR.exe `
 - [x] 读取项目规则和现有场景。
 - [x] 确认 Bistro、Emerald Square、PLATEAU 为 Z-up。
 - [x] 确认 Bistro 冷启动约 30 秒，PLATEAU 当前规模过大。
-- [x] 创建 `Projects/PBR/Config/StressSceneSpecs.json`。
+- [x] 创建 `Projects/RenderLab/Config/StressSceneSpecs.json`。
 - [x] 重建 Bistro、OSM2World、Emerald Square 和 PLATEAU。
 - [x] 使用 `Stress_KenneyCity.dsmscene` 验证轻量启动基线。
 - [x] 完成五场景加载、smoke 和包围盒验证。
@@ -137,7 +137,7 @@ PLATEAU 场景从 98,048 个对象降到 5,495 个，场景 JSON 从约 127 MiB 
   Emerald Square 7.47 秒、PLATEAU 13.06 秒、Kenney City 7.52 秒。
 - `--validate-project` 现在输出引擎实际计算的世界包围盒；Bistro 为
   `108.600 x 31.934 x 115.262`，MinY 为 0。
-- `Tools\dsm.ps1 check Projects\PBR\PBR.dsmproj` 通过。
+- `Tools\dsm.ps1 check Projects\RenderLab\RenderLab.dsmproj` 通过。
 
 剩余风险：Bistro 和 Emerald Square 仍是百万三角形级资产，首次加载时间不会像 Kenney
 场景一样低；如果需要秒级来回切换，应继续拆分这些重型场景或增加资源预热/后台加载机制。

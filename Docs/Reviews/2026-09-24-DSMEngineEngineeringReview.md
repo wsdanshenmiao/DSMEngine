@@ -10,7 +10,7 @@
 
 ## 1. 总体判断
 
-DSMEngine 当前可以成功完成默认 Debug 构建、PBR 目标构建和 RayTracing 目标构建；固定 ReSTIR DI 渲染验证和 22 帧编辑器验证也能够通过，D3D12/DXGI Debug Layer 没有报告警告或错误。
+DSMEngine 当前可以成功完成默认 Debug 构建、RenderLab 目标构建和 RayTracing 目标构建；固定 ReSTIR DI 渲染验证和 22 帧编辑器验证也能够通过，D3D12/DXGI Debug Layer 没有报告警告或错误。
 
 但当前第一方代码仍存在几类高风险问题：
 
@@ -18,7 +18,7 @@ DSMEngine 当前可以成功完成默认 Debug 构建、PBR 目标构建和 RayT
 2. **渲染正确性风险**：BVH 根节点包围盒未初始化；MeshRenderer 世界包围盒可能重复变换且不会随 Transform 自动更新；方向光数量超过上限时写越界；Tile-based lighting 的 groupshared 位掩码未初始化；16 位索引路径判断错误。
 3. **错误处理风险**：Shader 编译失败后继续解引用空 COM 对象；D3D12 原生 Buffer 包装没有保存原生资源；部分 GPU 提交和等待失败仍返回成功。
 4. **架构契约风险**：EventDispatcher 不使用 `Event::m_Handled`；Play/Stop 状态没有真正切换运行场景；NativeScript 启用状态和生命周期没有接入 Scene 更新；Scene copy/move 契约不成立。
-5. **构建部署风险**：RayTracing 目标复制 DXC DLL，但 PBR 目标没有复制；第三方 Assimp 同时存在仓库源码和 xmake 包缓存来源；已有 Visual Studio 生成工程与当前 xmake 目标图存在偏差。
+5. **构建部署风险**：RayTracing 目标复制 DXC DLL，但 RenderLab 目标没有复制；第三方 Assimp 同时存在仓库源码和 xmake 包缓存来源；已有 Visual Studio 生成工程与当前 xmake 目标图存在偏差。
 
 没有发现必须定为 P0 的系统级远程执行问题；但下列 P1 问题已经足以造成场景数据丢失、崩溃、黑屏/漏渲染或发布包无法启动。
 
@@ -27,23 +27,23 @@ DSMEngine 当前可以成功完成默认 Debug 构建、PBR 目标构建和 RayT
 - **构建与第三方**：`xmake.lua`、`rules.lua`、各 target 的 xmake 文件、ThirdParty 接入规则、DXC/Assimp/GLFW/ImGui/EnTT/JSON 使用边界。
 - **Runtime**：Core、Event、Platform、Framework、Math、Utils、Graphics、D3D12、DXR、Render、Forward/Deferred/CommonPass。
 - **Editor**：Project、Serializer、Content Browser、Scene Hierarchy、Viewport、Play/Stop、保存/加载入口。
-- **Shader 与示例**：`DSMEngine/Shaders`、PBR、RayTracing/ReSTIR DI、GPU ABI、资源寄存器和历史 Reservoir。
-- **明确未做**：ThirdParty 逐文件审查、PBR 交互运行、Release 构建、设备丢失恢复、WARP/非 RTX GPU、16 位索引压力测试。
+- **Shader 与示例**：`DSMEngine/Shaders`、RenderLab、RayTracing/ReSTIR DI、GPU ABI、资源寄存器和历史 Reservoir。
+- **明确未做**：ThirdParty 逐文件审查、RenderLab 交互运行、Release 构建、设备丢失恢复、WARP/非 RTX GPU、16 位索引压力测试。
 
 ## 3. 具体问题：构建、部署、Core、Event、Platform
 
-### [P1][已确认] PBR 运行目录没有 DXC Runtime DLL
+### [P1][已确认] RenderLab 运行目录没有 DXC Runtime DLL
 
 - **位置**：
   - `D:\Code\DSMEngine\DSMEngine\xmake.lua:8-10`
-  - `D:\Code\DSMEngine\Samples\PBR\xmake.lua:11-14`
+  - `D:\Code\DSMEngine\Samples\RenderLab\xmake.lua:11-14`
   - `D:\Code\DSMEngine\Samples\RayTracing\xmake.lua:10-14`
   - `D:\Code\DSMEngine\rules.lua:53-83`
-- **触发条件**：在没有系统级 DXC DLL 的机器上启动 PBR。
-- **证据**：`bin\debug\RayTracing` 中有 `dxcompiler.dll` 和 `dxil.dll`，`bin\debug\PBR` 中没有；`ShaderCompiler` 在 `ShaderCompiler.cpp:97` 以全局静态对象初始化。
-- **影响**：PBR 可能在进入编辑器前启动失败。
+- **触发条件**：在没有系统级 DXC DLL 的机器上启动 RenderLab。
+- **证据**：`bin\debug\RayTracing` 中有 `dxcompiler.dll` 和 `dxil.dll`，`bin\debug\RenderLab` 中没有；`ShaderCompiler` 在 `ShaderCompiler.cpp:97` 以全局静态对象初始化。
+- **影响**：RenderLab 可能在进入编辑器前启动失败。
 - **最小修复**：将 `DXCRuntimeCopy` 作为所有使用 ShaderCompiler 的目标的公共规则。
-- **验证**：删除 PBR 输出目录后重新构建，并在不依赖 PATH 的环境中启动。
+- **验证**：删除 RenderLab 输出目录后重新构建，并在不依赖 PATH 的环境中启动。
 
 ### [P2][已确认] AssetsCopy 只在目标目录不存在时复制
 
@@ -55,7 +55,7 @@ DSMEngine 当前可以成功完成默认 Debug 构建、PBR 目标构建和 RayT
 ### [P2][已确认] Assimp 来源和 IDE 工程图不统一
 
 - **位置**：`xmake.lua:26`、`DSMEngine\xmake.lua:8`、`ThirdParty\xmake.lua`、`vsxmake2022\DSMEngine.sln`
-- **证据**：当前构建使用 xmake 包缓存中的 Assimp v6.0.5，仓库同时存在 `ThirdParty\assimp`；现有 solution 还包含独立 `RestirDI` 工程，而当前 xmake 文件只声明 PBR 和 RayTracing。
+- **证据**：当前构建使用 xmake 包缓存中的 Assimp v6.0.5，仓库同时存在 `ThirdParty\assimp`；现有 solution 还包含独立 `RestirDI` 工程，而当前 xmake 文件只声明 RenderLab 和 RayTracing。
 - **影响**：离线新环境、IDE 构建和 xmake 构建可能使用不同依赖和不同目标集合。
 - **建议**：确定唯一依赖来源，固定版本/lock；构建图变化后重新生成 VS 工程。
 
@@ -336,14 +336,14 @@ DSMEngine 当前可以成功完成默认 Debug 构建、PBR 目标构建和 RayT
 |---|---|
 | `xmake --version` | 通过，xmake v3.0.9+HEAD.2b184e178 |
 | `xmake` | 通过，约 44.39 秒 |
-| `xmake build PBR` | 通过，约 32.875 秒 |
+| `xmake build RenderLab` | 通过，约 32.875 秒 |
 | `xmake build RayTracing` | 通过，约 4.5 秒 |
 | `xmake require --info assimp` | 确认使用 xmake 包缓存 Assimp v6.0.5 |
 | `xmake run RayTracing --validate-render --output .tmp/review-20260923-restir` | 通过，生成验证图像、metrics、status.raw.json |
 | `xmake run RayTracing --validate-editor --output D:\Code\DSMEngine\.tmp\review-20260923-restir-editor --frames 3` | 按验证逻辑失败，3 帧不足以触发第 20 帧的相机移动检查 |
 | `xmake run RayTracing --validate-editor --output D:\Code\DSMEngine\.tmp\review-20260923-restir-editor-22 --frames 22` | 通过，exit_code=0 |
 | `git diff --check HEAD` | 用户已有 PDF 新增内容产生大量 trailing whitespace 诊断；未修改这些文件 |
-| `xmake run PBR` | 未执行，避免编辑器退出自动保存当前用户场景 |
+| `xmake run RenderLab` | 未执行，避免编辑器退出自动保存当前用户场景 |
 | `xmake f -m release && xmake` | 未执行 |
 | `xmake project -k vsxmake2022` | 未执行 |
 
@@ -357,7 +357,7 @@ DSMEngine 当前可以成功完成默认 Debug 构建、PBR 目标构建和 RayT
 4. 修复 BVH 父节点 bounds 与 MeshRenderer local/world bounds 契约。
 5. 限制方向光数量，初始化 TileInfo。
 6. 修复 16 位索引和 DirectXMath Normalize。
-7. 为 PBR 复制 DXC DLL。
+7. 为 RenderLab 复制 DXC DLL。
 8. 修复 ShaderCompiler 空结果处理、原生 Buffer wrapper 和 tiled resource API。
 9. 禁止 Content Browser 递归删除受保护目录。
 
@@ -376,12 +376,12 @@ DSMEngine 当前可以成功完成默认 Debug 构建、PBR 目标构建和 RayT
 - 为 ThreadPool 引入绑定实例的 worker context。
 - 将 D3D12 descriptor heap、resource state、GPU lifetime 统一为可审计的资源图/帧图。
 - 为 ShaderCompiler 增加编译缓存和完整诊断。
-- 将 PBR、DXR、Editor validation 统一为可重放 fixture。
+- 将 RenderLab、DXR、Editor validation 统一为可重放 fixture。
 
 ## 9. 剩余不确定性
 
-1. PBR Forward/Deferred 实际窗口运行、当前用户场景加载和 ShaderCompiler 启动路径未在本轮运行入口中验证。
-2. 当前用户场景 `D:\Code\DSMEngine\Projects\Assets\Scene\test0.dsmscene` 的最新未提交内容没有被 PBR 入口覆盖验证。
+1. RenderLab Forward/Deferred 实际窗口运行、当前用户场景加载和 ShaderCompiler 启动路径未在本轮运行入口中验证。
+2. 当前用户场景 `D:\Code\DSMEngine\Projects\Assets\Scene\test0.dsmscene` 的最新未提交内容没有被 RenderLab 入口覆盖验证。
 3. Release 优化下的生命周期、未定义行为和异常路径未验证。
 4. 设备丢失、Resize/Minimize、WARP、其他 GPU 型号未验证。
 5. ThirdParty 本身未逐文件审查。

@@ -2,7 +2,7 @@
 当前里程碑：M3 完成
 下一步：无
 阻塞与待确认：无
-最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、PBR 验证与外部项目 SDK 验证通过
+最近一次有效验证：2026-12-24 Debug/Release 构建、SceneBoundsTests、RenderLab 验证与外部项目 SDK 验证通过
 本轮需要先读的文件：Engine/Source/Runtime/Scene/Private/SceneFacade.cpp、Engine/Source/Runtime/Scene/Private/SceneHandleAllocator.h、Engine/Source/Runtime/Scene/Private/Component/ComponentFacade.h
 
 # 本地化场景组件门面实现
@@ -39,7 +39,7 @@
 
 - 更新 `Docs/Architecture/ModuleGraph.md` 中新增组件涉及的落点说明。
 - 搜索确认 `ObjectIDAllocator`、旧组件门面实现符号和集中式 `ComponentInstanceTraits` 不再存在。
-- 构建受影响目标并运行 Scene 测试；重新执行外部项目 SDK 与 PBR 项目验证。
+- 构建受影响目标并运行 Scene 测试；重新执行外部项目 SDK 与 RenderLab 项目验证。
 
 ## 验证 (Validation)
 
@@ -52,16 +52,16 @@ rg -n "TransformComponent::|CameraComponent::|MeshRenderer::|Light::" Engine/Sou
 
 2. Debug/Release 构建 `DSMEngineRuntime`、Host、Editor 和 `SceneBoundsTests`。
 3. 运行 Debug/Release `SceneBoundsTests`。
-4. 构建 Debug PBRModule/PBRTools/DSMEditor，并执行 PBR `validate`。
+4. 构建 Debug RenderLabModule/RenderLabTools/DSMEditor，并执行 RenderLab `validate`。
 5. 执行 `VerifyExternalProject.ps1 -Configuration Debug`。
 
-实际结果：旧分配器和集中式类型特化无命中，`SceneFacade.cpp` 无具体组件方法；Debug/Release Engine 目标、Debug PBR 目标和外部项目 SDK 验证通过，Debug/Release `SceneBoundsTests` 通过。
+实际结果：旧分配器和集中式类型特化无命中，`SceneFacade.cpp` 无具体组件方法；Debug/Release Engine 目标、Debug RenderLab 目标和外部项目 SDK 验证通过，Debug/Release `SceneBoundsTests` 通过。
 
 ## 进展 (Progress)
 
 - 2026-12-24：完成 M1，删除 `ObjectIDAllocator.h`，新增共享 `SceneHandleAllocator`，场景、对象和组件实例身份统一从 1 单调分配。
 - 2026-12-24：完成 M2，新增 `ComponentFacade.h` 与四个独立组件门面实现文件；各内部组件类自行声明 `PublicTypeId`，删除 `ComponentInstanceTraits`。
-- 2026-12-24：完成 M3，更新架构文档并完成 Debug/Release、PBR 与外部项目验证。
+- 2026-12-24：完成 M3，更新架构文档并完成 Debug/Release、RenderLab 与外部项目验证。
 
 ## 意外与发现 (Surprises & Discoveries)
 

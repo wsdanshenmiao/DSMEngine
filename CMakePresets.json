@@ -32,15 +32,15 @@
       }
     },
     {
-      "name": "pbr",
+      "name": "renderlab",
       "inherits": "base",
       "cacheVariables": {
-        "DSM_PROJECT_FILE": "${sourceDir}/Projects/PBR/PBR.dsmproj"
+        "DSM_PROJECT_FILE": "${sourceDir}/Projects/RenderLab/RenderLab.dsmproj"
       }
     },
     {
-      "name": "pbr-capture",
-      "inherits": "pbr",
+      "name": "renderlab-capture",
+      "inherits": "renderlab",
       "cacheVariables": {
         "DSM_ENABLE_STREAMLINE": "OFF"
       }
@@ -62,29 +62,29 @@
       "targets": ["DSMEngineHost", "DSMEditorHost"]
     },
     {
-      "name": "pbr-debug",
-      "configurePreset": "pbr",
+      "name": "renderlab-debug",
+      "configurePreset": "renderlab",
       "configuration": "Debug",
       "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
-      "name": "pbr-release",
-      "configurePreset": "pbr",
+      "name": "renderlab-release",
+      "configurePreset": "renderlab",
       "configuration": "Release",
       "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
-      "name": "pbr-capture-debug",
-      "configurePreset": "pbr-capture",
+      "name": "renderlab-capture-debug",
+      "configurePreset": "renderlab-capture",
       "configuration": "Debug",
       "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]
     },
     {
-      "name": "pbr-capture-release",
-      "configurePreset": "pbr-capture",
+      "name": "renderlab-capture-release",
+      "configurePreset": "renderlab-capture",
       "configuration": "Release",
       "jobs": 16,
       "targets": ["DSMEngineHost", "DSMEditorHost", "DSMProjectTargets"]

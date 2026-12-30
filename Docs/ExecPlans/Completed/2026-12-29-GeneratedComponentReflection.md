@@ -2,10 +2,10 @@
 
 ```text
 状态：completed | 最后更新：2026-12-29
-当前里程碑：M1-M6 已完成，Debug/Release 与 PBR schema 3 验证通过。
+当前里程碑：M1-M6 已完成，Debug/Release 与 RenderLab schema 3 验证通过。
 下一步：如后续需要，可补充更多负向编译用例和同时多 World 的压力场景。
 阻塞与待确认：无。
-最近一次有效验证：Debug/Release 构建通过；DSMFrameworkTests、DSMEngineRuntimeSchemaTests、DSMTool self-test 和 SDK staging 通过；PBR schema 3 validate、round-trip、5 帧 smoke 与 Editor headless 验证通过。
+最近一次有效验证：Debug/Release 构建通过；DSMFrameworkTests、DSMEngineRuntimeSchemaTests、DSMTool self-test 和 SDK staging 通过；RenderLab schema 3 validate、round-trip、5 帧 smoke 与 Editor headless 验证通过。
 本轮需要先读的文件：本计划「A 部分」「B 部分」「验证」、`Engine/Source/Runtime/Framework/Public/Ecs/ComponentRegistration.h`、`Engine/Source/Runtime/Project/Private/Serializer/SceneSerializer.cpp`、`Engine/BuildSystem/DSMEngineTargets.cmake`、`Engine/BuildSystem/DSMProjects.cmake`。
 ```
 
@@ -52,7 +52,7 @@ Project 层通过 Framework 的 `ComponentSchemaAccess` 查询 World 的组件 s
 - 实现 `ValueCodec<T>`、PFR 通用字段遍历和组件自动注册。
 - 实现模块组件目录、多 World 自动安装、项目 DLL 卸载和重载。
 - 实现 Project 层结构化组件序列化，删除 `SceneSerializer` 的类型硬编码。
-- 迁移内建数据组件和 PBR 自定义组件。
+- 迁移内建数据组件和 RenderLab 自定义组件。
 - 恢复并扩充组件系统自动化测试。
 
 不在范围内：
@@ -71,7 +71,7 @@ Project 层通过 Framework 的 `ComponentSchemaAccess` 查询 World 的组件 s
 - 组件源码中没有 `save/load`、稳定类型注册函数或验收函数。
 - Boost.PFR 字段名在 MSVC/C++23 下稳定可用，字段值通过 `ValueCodec<T>` 递归保存和加载。
 - `SceneSerializer` 不包含具体业务组件字段分支。
-- 内建组件、PBR 自定义组件、多 World、DLL 卸载/重载均有自动验证。
+- 内建组件、RenderLab 自定义组件、多 World、DLL 卸载/重载均有自动验证。
 - 非聚合组件在编译期得到清晰错误，不会静默退化或跳过序列化。
 
 ---
@@ -860,7 +860,7 @@ Project 序列化描述，避免失败模块留下悬空函数指针。
       ],
       "behaviours": [
         {
-          "type": "pbr.dlss-validation.motion",
+          "type": "renderlab.dlss-validation.motion",
           "enabled": true
         }
       ]
@@ -888,7 +888,7 @@ Project 序列化描述，避免失败模块留下悬空函数指针。
 - 组件按 `(ownerModuleId, localName)` 排序；字段和容器键也产生确定顺序，无序容器由
   `ValueCodec` 排序。
 - 不接受 schema 2 兼容读取。功能稳定后尝试用 schema 3 重新生成
-  `Projects/PBR/Content/Scenes/**`；不能生成则记录原因，不阻塞交付。
+  `Projects/RenderLab/Content/Scenes/**`；不能生成则记录原因，不阻塞交付。
 
 ### A6. 依赖和目录布局
 
@@ -932,12 +932,12 @@ Engine/Source/Runtime/EngineRuntime/Private/
 - `ComponentRegistrationOptions::save/load/editor`。
 - `ComponentRegistration.h` 中手写 `SaveComponentValue`、`ValidateComponentValue`、
   `LoadComponentValue` 项目调用路径和逐组件注册接口。
-- `PBR` 的 `EncodeMotionData`、`DecodeMotionData`、`RegisterValidationComponent` 和
+- `RenderLab` 的 `EncodeMotionData`、`DecodeMotionData`、`RegisterValidationComponent` 和
   `ValidateValidationComponent` 运行时入口。
 - `SceneSerializer` 对 Camera、Light、MeshRenderer 和旧 `projectComponents` 的具体字段分支。
 - 旧 schema 2 读取路径；不保留长期兼容层。
 
-PBR 的 DLSS 场景验收移动到项目验证工具或测试代码，不留在生产模块注册路径。
+RenderLab 的 DLSS 场景验收移动到项目验证工具或测试代码，不留在生产模块注册路径。
 
 ---
 
@@ -978,7 +978,7 @@ PBR 的 DLSS 场景验收移动到项目验证工具或测试代码，不留在�
 | `SER-05` | 场景写入 schema 3 结构化组件对象；禁止继续使用不透明项目组件字符串。 |
 | `SER-06` | 场景中的每个组件条目必须同时保存 `ownerModuleId` 与 `localName`，并按该组合排序；不得只保存 `localName`，不得保存进程相关的 `ComponentTypeId`。 |
 | `SER-07` | 当前组件注册、运行期描述和场景条目不得携带组件级 `schemaVersion` 占位字段；未来引入迁移时再由显式迁移定义自动确定版本，不要求普通组件手填版本。 |
-| `OLD-01` | 迁移完成后删除手写 `save/load`、逐组件注册、PBR 编解码和 SceneSerializer 硬编码；禁止保留 fallback。 |
+| `OLD-01` | 迁移完成后删除手写 `save/load`、逐组件注册、RenderLab 编解码和 SceneSerializer 硬编码；禁止保留 fallback。 |
 | `OLD-02` | 不实现 schema 2 兼容读取或迁移工具；功能稳定后尝试重新生成仓库场景，失败不阻塞交付。 |
 | `TEST-01` | 必须恢复 Framework 组件测试，覆盖 PFR 字段名、普通方法、非平凡成员、模板具体实例、多 World、DLL 卸载/重载。 |
 | `TEST-02` | 必须包含非聚合组件编译失败测试、不可序列化字段编译失败测试、自动注册不依赖集中清单测试和 SDK staging 测试。 |
@@ -999,8 +999,8 @@ PBR 的 DLSS 场景验收移动到项目验证工具或测试代码，不留在�
 | `Engine/Source/Runtime/EngineRuntime/Private/RuntimeWorlds.*` | 多 World 安装、后创建 World 补齐、Pending/Ready 清理。 |
 | `Engine/Source/Runtime/Launch/RuntimeHostSupport.*` | 在项目模块 Load/Startup/Validate/Stop 边界激活、回滚和移除组件 owner。 |
 | `Engine/Source/Runtime/Project/Private/Serializer/SceneSerializer.cpp` | 删除具体组件分支，通过 `ComponentSchemaAccess` 读写 schema 3。 |
-| `Projects/PBR/Source/PbrDlssValidationScripts.cpp` | 使用逐组件注册；删除手写编解码和注册样板。 |
-| `Projects/PBR/Source/PBRModule.cpp` | 不丢失 owner 清理 Pending/失败结果。 |
+| `Projects/RenderLab/Source/RenderLabDlssValidationScripts.cpp` | 使用逐组件注册；删除手写编解码和注册样板。 |
+| `Projects/RenderLab/Source/RenderLabModule.cpp` | 不丢失 owner 清理 Pending/失败结果。 |
 | `Engine/Tools/DSMTools/src/Commands.cpp` | `stage-sdk` 复制 PFR 头文件和许可证，更新 SDK manifest。 |
 | `Engine/BuildSystem/DSMEngineTargets.cmake` | 新增 `EngineBoostPfr` 并传播到 `DSMEngineProjectSdk`；为模块 target 注入 canonical `DSM_MODULE_ID`。 |
 | `Engine/Source/Runtime/Framework/CMakeLists.txt` | Framework 链接 `EngineBoostPfr` 并传播其公共 include。 |
@@ -1062,17 +1062,17 @@ PBR 的 DLSS 场景验收移动到项目验证工具或测试代码，不留在�
 
 完成判据：包含 `std::string/vector/map` 的项目组件在 DLL 卸载前全部析构；模块重载后组件目录重新可用。
 
-#### M5：迁移内建组件与 PBR
+#### M5：迁移内建组件与 RenderLab
 
 工作：
 
 1. 为 `EntityInfo`、`LocalTransformData`、Camera、Light、MeshRenderer 提供 PFR 组件注册。
 2. `Hierarchy`、`WorldTransformData` 保持结构/派生状态，不进入通用持久化目录。
-3. 将 `DlssValidationMotionData` 改回普通聚合结构，删除 PBR 手写 codec 和组件注册函数。
+3. 将 `DlssValidationMotionData` 改回普通聚合结构，删除 RenderLab 手写 codec 和组件注册函数。
 4. 将 DLSS 验收逻辑迁到项目验证工具/测试。
-5. 功能稳定后尝试重新生成 `Projects/PBR/Content/Scenes/**` 为 schema 3；失败记录原因，不作为阻塞项。
+5. 功能稳定后尝试重新生成 `Projects/RenderLab/Content/Scenes/**` 为 schema 3；失败记录原因，不作为阻塞项。
 
-完成判据：PBR 自定义组件自动注册；DLSS 场景保存/清空/重载后对象、内建组件、Behaviour 和项目组件恢复，移动行为连续两帧仍有效。
+完成判据：RenderLab 自定义组件自动注册；DLSS 场景保存/清空/重载后对象、内建组件、Behaviour 和项目组件恢复，移动行为连续两帧仍有效。
 
 #### M6：删除旧实现和完整验证
 
@@ -1081,7 +1081,7 @@ PBR 的 DLSS 场景验收移动到项目验证工具或测试代码，不留在�
 1. 删除 `ComponentRegistrationOptions` 回调、手写项目注册 API、旧序列化入口和旧的 `ComponentTraits` 重复策略。
 2. 恢复 `Engine/Source/Runtime/Framework/Tests`，加入 PFR 和 DLL 测试。
 3. 更新 SDK staging，确认外部项目获得 PFR 头和许可证。
-4. 完成 Debug/Release、Engine/PBR、Host、validate、smoke、卸载重载和跨模块测试。
+4. 完成 Debug/Release、Engine/RenderLab、Host、validate、smoke、卸载重载和跨模块测试。
 
 完成判据：全验证矩阵通过；仓库中不存在逐组件 `save/load`、`RegisterValidationComponent` 或 `SceneSerializer` 类型特判。
 
@@ -1101,13 +1101,13 @@ DSMEngine 实现后执行：
 ```powershell
 cmake --preset engine
 cmake --build --preset engine-debug
-cmake --preset pbr
-cmake --build --preset pbr-debug
-cmake --build --preset pbr-release
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+cmake --build --preset renderlab-release
 cmake --build --preset engine-debug --target DSMFrameworkTests
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --validate-runtime
-.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --validate-runtime
+.\Engine\Binaries\Debug\DSMEditorHost.exe --headless --validate-project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json
 ```
 
 必须覆盖：
@@ -1146,7 +1146,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - [x] M2：逐组件自注册与模块目录。
 - [x] M3：Project 结构化序列化。
 - [x] M4：EngineRuntime 多 World 与 DLL 生命周期。
-- [x] M5：迁移内建组件与 PBR。
+- [x] M5：迁移内建组件与 RenderLab。
 - [x] M6：删除旧实现与完整验证。
 
 ## 意外与发现 (Surprises & Discoveries)
@@ -1164,7 +1164,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - `AssetId` 的数值只在当前资源映射中有效。字段 codec 保存资源种类、source/local 稳定键，
   读档时通过 `AssetRegistry::ResolveOrLoad` 重新注册模型及其 mesh/material，不能只写数字；
   这避免了在 SceneSerializer 中恢复 MeshRenderer 类型分支。
-- 仓库四份 PBR 场景均为模型引用格式，已转换为 schema 3；没有内联网格或 Camera 导致的信息损失。
+- 仓库四份 RenderLab 场景均为模型引用格式，已转换为 schema 3；没有内联网格或 Camera 导致的信息损失。
 
 ## 决策记录 (Decision Log)
 
@@ -1216,8 +1216,8 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
   `ComponentRegistry::Load`，`destroyStorage` 直接清理 EnTT storage。
 - SceneSerializer 改为 schema 3 全组件目录读写，不包含 Camera、Light、MeshRenderer 或项目组件
   字段名分支；错误文档在清空 World 前失败。
-- PBR 组件改为单行宏自注册，删除手写编解码、旧注册函数和 ComponentTraits 稳定名。
-- 四份 PBR 仓库场景已转换为 schema 3。
+- RenderLab 组件改为单行宏自注册，删除手写编解码、旧注册函数和 ComponentTraits 稳定名。
+- 四份 RenderLab 仓库场景已转换为 schema 3。
 
 ### 验证证据
 
@@ -1225,7 +1225,7 @@ python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
 - `.tmp/verification/generated-reflection-ctest.log`
 - `.tmp/verification/generated-reflection-dsmtool-selftest.log`
 - `.tmp/verification/generated-reflection-stage-sdk.log`
-- `.tmp/verification/generated-reflection-pbr-validation.log`
+- `.tmp/verification/generated-reflection-renderlab-validation.log`
 - `.tmp/verification/generated-reflection-release-validation.log`
 - `.tmp/verification/generated-reflection-smoke-frames.log`
 - `.tmp/verification/generated-reflection-editor-validate.log`

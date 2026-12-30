@@ -10,12 +10,12 @@
 ## 恢复摘要 (Resume)
 
 - 任务范围：删除不参与产品运行的 DLSS 验证驱动，移除对应 CLI、Python 验证命令和仅为其存在的运行时统计/窗口接口。
-- 明确不做：不删除 DLSS/Streamline 运行时代码，不修改 Forward/Deferred、TAA/DLAA/DLSS、历史重置、低分辨率回退和 Editor UI 修复；不删除 PBR 的场景、材质和运动脚本。
+- 明确不做：不删除 DLSS/Streamline 运行时代码，不修改 Forward/Deferred、TAA/DLAA/DLSS、历史重置、低分辨率回退和 Editor UI 修复；不删除 RenderLab 的场景、材质和运动脚本。
 - 完成结果：产品 `DSMEngineRuntime` 不再编译/导出 `DlssValidation`，`DSMEngine` 与 `dsm` CLI 不再暴露 `--dlss-validation` 或 `validate-dlss`。
 
 ## 摘要 (Summary)
 
-将仅用于自动化验证的 `DlssValidation.h/.cpp` 从 EngineRuntime 移除，同时清理入口、依赖和失效统计接口。DLSS 运行时能力保持不变，PBR 验证场景保留为项目内容。
+将仅用于自动化验证的 `DlssValidation.h/.cpp` 从 EngineRuntime 移除，同时清理入口、依赖和失效统计接口。DLSS 运行时能力保持不变，RenderLab 验证场景保留为项目内容。
 
 ## 背景 (Context)
 
@@ -42,7 +42,7 @@
 
 ### M3 验证
 
-- 构建 Debug/Release `DSMEngineHost`、`DSMEditorHost`、`PBRModule`。
+- 构建 Debug/Release `DSMEngineHost`、`DSMEditorHost`、`RenderLabModule`。
 - 运行项目检查、Runtime 验证、Editor headless 验证。
 - 搜索确认不存在 `DlssValidation`、`RunDlssValidation`、`--dlss-validation`、`validate-dlss` 和 `UpscalerRuntimeStats` 残留引用。
 - 运行 `git diff --check`。
@@ -52,13 +52,13 @@
 默认工作目录：仓库根目录。
 
 ```powershell
-cmake --preset pbr
-cmake --build build/cmake/pbr --config Debug --target DSMEngineHost DSMEditorHost PBRModule
-cmake --build build/cmake/pbr --config Release --target DSMEngineHost DSMEditorHost PBRModule
-python Engine\Tools\dsm.py check Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
-.\\Engine\\Binaries\\Debug\\DSMEngine.exe --project Projects\\PBR\\PBR.dsmproj --runtime-manifest Projects\\PBR\\Binaries\\Debug\\PBR.runtime.json --validate-runtime
-.\\Engine\\Binaries\\Debug\\DSMEditorHost.exe --headless --validate-project Projects\\PBR\\PBR.dsmproj --runtime-manifest Projects\\PBR\\Binaries\\Debug\\PBR.runtime.json
+cmake --preset renderlab
+cmake --build build/cmake/renderlab --config Debug --target DSMEngineHost DSMEditorHost RenderLabModule
+cmake --build build/cmake/renderlab --config Release --target DSMEngineHost DSMEditorHost RenderLabModule
+python Engine\Tools\dsm.py check Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
+.\\Engine\\Binaries\\Debug\\DSMEngine.exe --project Projects\\RenderLab\\RenderLab.dsmproj --runtime-manifest Projects\\RenderLab\\Binaries\\Debug\\RenderLab.runtime.json --validate-runtime
+.\\Engine\\Binaries\\Debug\\DSMEditorHost.exe --headless --validate-project Projects\\RenderLab\\RenderLab.dsmproj --runtime-manifest Projects\\RenderLab\\Binaries\\Debug\\RenderLab.runtime.json
 git diff --check
 ```
 
@@ -72,12 +72,12 @@ git diff --check
 ## 意外与发现 (Surprises & Discoveries)
 
 - 当前验证工具已从 PowerShell 迁到 `Engine/Tools/dsm/dlss.py` 与 `dsm validate-dlss`，需要同步清理，不能只删除 C++ 文件。
-- PBR 的 `startupScene` 当前指向 `DlssValidation.dsmscene`，因此保留该项目场景和运动脚本，避免破坏用户项目入口。
+- RenderLab 的 `startupScene` 当前指向 `DlssValidation.dsmscene`，因此保留该项目场景和运动脚本，避免破坏用户项目入口。
 
 ## 决策记录 (Decision Log)
 
 - 删除产品 Runtime 内的验证模块，不将其迁入项目 SDK 或其他长期公共 API。
-- 保留 DLSS 核心运行时与 PBR 示例场景；只移除自动化验证编排和专用诊断接口。
+- 保留 DLSS 核心运行时与 RenderLab 示例场景；只移除自动化验证编排和专用诊断接口。
 - `UpscalerRuntimeStats` 属于仅验证使用的公共 C++ 接口，允许随清理移除。
 
 ## 结果与复盘 (Outcomes & Retrospective)
@@ -85,5 +85,5 @@ git diff --check
 - `DSMEngineRuntime` 不再编译或导出 `DlssValidation`、`UpscalerRuntimeStats`；`slDLSSGetState` 每帧查询已移除。
 - `Launch/main.cpp` 不再解析 `--dlss-validation` 或任何 `--validation-*` 参数；`--scene`/`--deferred` 仍由项目模块从原始 argv 解析。
 - `Engine/Tools/dsm/dlss.py` 和 `dsm validate-dlss` 子命令已删除，工具 README 与知识文档同步更新。
-- PBR 的 `DlssValidation.dsmscene`、材质和运动脚本作为项目内容保留。
-- Debug/Release `DSMEngineHost`、`DSMEditorHost`、`PBRModule` 构建通过；Runtime 与 Editor 直接验证退出码均为 0；Forward/Deferred DLSS Quality 冒烟正常；`git diff --check` 通过。
+- RenderLab 的 `DlssValidation.dsmscene`、材质和运动脚本作为项目内容保留。
+- Debug/Release `DSMEngineHost`、`DSMEditorHost`、`RenderLabModule` 构建通过；Runtime 与 Editor 直接验证退出码均为 0；Forward/Deferred DLSS Quality 冒烟正常；`git diff --check` 通过。

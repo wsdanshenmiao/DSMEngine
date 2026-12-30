@@ -19,7 +19,7 @@ CLI 插件入口、插件 Schema、测试和当前架构文档。
 - `DSMEditorHost.exe` 不再扫描或加载 Editor 插件。
 - `.dsmproj` 不再声明或校验 `runtime.plugins` / `editor.plugins`。
 - 不再生成 `Engine/Plugins/**` 或 `Projects/*/Plugins/**` 产物。
-- `SamplePlugin`、`PBRTools` 及其 UI 面板、命令和 capability 全部删除。
+- `SamplePlugin`、`RenderLabTools` 及其 UI 面板、命令和 capability 全部删除。
 - 项目 Runtime 模块 `<Project>Module.dll` 与 runtime manifest 保留，不改变现有项目
   模块生命周期和 ABI 2。
 
@@ -35,19 +35,19 @@ CLI 插件入口、插件 Schema、测试和当前架构文档。
 仓库当前只有两个插件源码 manifest：
 
 - `Engine/Plugins/SamplePlugin/SamplePlugin.dsmplugin.json`
-- `Projects/PBR/Plugins/PBRTools/PBRTools.dsmplugin.json`
+- `Projects/RenderLab/Plugins/RenderLabTools/RenderLabTools.dsmplugin.json`
 
-两者都只声明 `editor` Host，没有真实 Runtime 插件。`PBRTools` 仅提供静态文本面板、
+两者都只声明 `editor` Host，没有真实 Runtime 插件。`RenderLabTools` 仅提供静态文本面板、
 计数器按钮、命令日志和一个无消费者的 capability，不具备必须独立成 DLL 的业务
 价值。为这两个内部演示/工具保留通用插件 ABI、服务发现、部署 manifest、哈希、
 回滚和多加载根目录，显著增加构建、运行和调试复杂度。
 
-项目 Runtime 模块不同：`PBRModule.dll` 负责选择渲染管线、加载项目和注册项目
+项目 Runtime 模块不同：`RenderLabModule.dll` 负责选择渲染管线、加载项目和注册项目
 脚本，是固定 Host 运行不同项目所需的核心边界，因此本轮只删除插件系统，保留
 项目模块机制。
 
 工作树中已有另一组 Framework/ECS 重构改动，且涉及 `DSMEngineTargets.cmake`、
-`EngineRuntime`、`Editor`、`Project`、`PBRModule.cpp` 等文件。实施时必须保留这些
+`EngineRuntime`、`Editor`、`Project`、`RenderLabModule.cpp` 等文件。实施时必须保留这些
 已有改动，只在插件相关位置做最小删除，不撤销、不覆盖、不整体格式化。
 
 ## 实施计划 (Implementation Plan)
@@ -55,7 +55,7 @@ CLI 插件入口、插件 Schema、测试和当前架构文档。
 ### M1：删除插件源码、ABI 与 Schema
 
 - 删除 `Engine/Plugins/SamplePlugin/`。
-- 删除 `Projects/PBR/Plugins/PBRTools/`。
+- 删除 `Projects/RenderLab/Plugins/RenderLabTools/`。
 - 删除 `Engine/Source/Runtime/EngineRuntime/Public/DSMPluginManager.h`。
 - 删除 `Engine/Source/Runtime/EngineRuntime/Private/PluginManager.cpp`。
 - 删除 `Engine/Source/Contracts/DSM/PluginApi/DSMPluginApi.h`。
@@ -95,12 +95,12 @@ CLI 插件入口、插件 Schema、测试和当前架构文档。
   - `DSMEditorHost.exe --headless --validate-project` 只保留项目模块校验和 Editor
     验证帧。
   - 删除独立的 `--validate-plugin` / `--plugin-root` 模式。
-- `Projects/PBR/PBR.dsmproj`
+- `Projects/RenderLab/RenderLab.dsmproj`
   - 删除 `editor.plugins` 与空的 `build` 段（若不再需要）。
   - 保留 `runtime.modules`、`contentRoot` 和 `startupScene`。
 - 删除构建器、读取器、Schema 中所有插件 ID/路径校验。
 
-成功标准：Host 只加载 `PBRModule.dll`；Runtime 与 Editor 项目验证继续通过。
+成功标准：Host 只加载 `RenderLabModule.dll`；Runtime 与 Editor 项目验证继续通过。
 
 ### M4：更新项目规则与当前架构文档
 
@@ -118,9 +118,9 @@ CLI 插件入口、插件 Schema、测试和当前架构文档。
 
 - 对 Engine、Projects、Tools、Docs 非历史目录做插件关键词检索，确认没有生产
   代码引用。
-- 配置并构建 PBR Debug；确认 `DSMEngineHost`、`DSMEditorHost`、
-  `DSMProjectTargets` 可构建，不再生成 `SamplePlugin`、`PBRTools`。
-- 运行 Runtime 和 Editor 项目验证，确认 `PBRModule.dll` 正常加载。
+- 配置并构建 RenderLab Debug；确认 `DSMEngineHost`、`DSMEditorHost`、
+  `DSMProjectTargets` 可构建，不再生成 `SamplePlugin`、`RenderLabTools`。
+- 运行 Runtime 和 Editor 项目验证，确认 `RenderLabModule.dll` 正常加载。
 - 运行相关 Python 单元测试与 `DSMTool self-test`。
 - 检查 Debug、Release 默认完整矩阵；如受并发 Framework/ECS 改动阻塞，保留完整
   日志并区分本任务引入的问题。
@@ -132,23 +132,23 @@ CLI 插件入口、插件 Schema、测试和当前架构文档。
 `.tmp/verification/remove-plugin-system/`。
 
 ```powershell
-rg -n -i "DSMPlugin|PluginManager|dsmplugin|stage-plugin|EditorPlugins|runtime\.plugins|editor\.plugins|SamplePlugin|PBRTools|verify-sdk-sample" Engine Projects Docs/Architecture Docs/Knowledge Docs/Verification.md README.md AGENTS.md -g '!Engine/Source/ThirdParty/**' -g '!Engine/Binaries/**' -g '!Projects/*/Binaries/**'
-cmake --preset pbr
-cmake --build --preset pbr-debug
-cmake --build --preset pbr-release
-python Engine\Tools\dsm.py validate Projects\PBR\PBR.dsmproj
-python Engine\Tools\dsm.py check Projects\PBR\PBR.dsmproj
+rg -n -i "DSMPlugin|PluginManager|dsmplugin|stage-plugin|EditorPlugins|runtime\.plugins|editor\.plugins|SamplePlugin|RenderLabTools|verify-sdk-sample" Engine Projects Docs/Architecture Docs/Knowledge Docs/Verification.md README.md AGENTS.md -g '!Engine/Source/ThirdParty/**' -g '!Engine/Binaries/**' -g '!Projects/*/Binaries/**'
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+cmake --build --preset renderlab-release
+python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
+python Engine\Tools\dsm.py check Projects\RenderLab\RenderLab.dsmproj
 python -m unittest discover -s Engine\Tools\dsm\tests -p "test_*.py"
-build\cmake\pbr\tools\Debug\DSMTool.exe self-test
+build\cmake\renderlab\tools\Debug\DSMTool.exe self-test
 git diff --check
 ```
 
 人工检查：
 
 - `Engine/Binaries/<Config>/EditorPlugins/` 不再由构建生成。
-- `Projects/PBR/Binaries/<Config>/EditorPlugins/` 不再由构建生成。
+- `Projects/RenderLab/Binaries/<Config>/EditorPlugins/` 不再由构建生成。
 - `DSMEngine.exe` 与 `DSMEditorHost.exe` 的日志中没有插件扫描/加载记录。
-- `PBRModule.dll` 仍由 runtime manifest 加载并完成项目验证。
+- `RenderLabModule.dll` 仍由 runtime manifest 加载并完成项目验证。
 
 ## 进展 (Progress)
 
@@ -174,7 +174,7 @@ git diff --check
 
 - 保留 `<Project>Module.dll` 与 runtime manifest：它们解决固定 Host 运行不同项目
   的核心问题，不属于本轮要删除的通用插件平台。
-- 不为 PBRTools 保留替代 Editor DLL：其现有功能仅为演示面板、按钮和日志，用户
+- 不为 RenderLabTools 保留替代 Editor DLL：其现有功能仅为演示面板、按钮和日志，用户
   明确表示这部分 UI 暂时不需要。
 - 删除通用插件契约而非保留空接口或兼容层：避免继续维护无消费者的 ABI。
 - 删除 `dsm.py plugin`、`DSMTool stage-plugin`、`verify-sdk-sample` 和
@@ -187,7 +187,7 @@ git diff --check
 
 已完成插件系统整体删除：
 
-- 删除 `SamplePlugin`、`PBRTools`、插件 ABI、插件加载器、插件 Schema、插件架构文档。
+- 删除 `SamplePlugin`、`RenderLabTools`、插件 ABI、插件加载器、插件 Schema、插件架构文档。
 - CMake 不再扫描或生成 Engine/项目插件 target、部署 manifest 或插件加载目录。
 - RuntimeHost 与 EditorHost 只保留项目 Runtime 模块加载；Editor 不再显示插件菜单或面板。
 - `.dsmproj` 不再包含 `runtime.plugins` / `editor.plugins`，项目保存逻辑同步删除对应字段。
@@ -195,10 +195,10 @@ git diff --check
 
 验证结果：
 
-- `pbr-debug` 与 `pbr-release` 完整构建退出码均为 `0`。
+- `renderlab-debug` 与 `renderlab-release` 完整构建退出码均为 `0`。
 - Debug/Release `DSMTool self-test` 均通过 5 组测试。
 - Python 单元测试 11 项全部通过。
-- `project-check`、Debug/Release `project-validate` 均通过，`PBRModule.dll` 正常加载，
+- `project-check`、Debug/Release `project-validate` 均通过，`RenderLabModule.dll` 正常加载，
   场景验证为 14 个对象。
 - SDK staging 只包含 `DSMEngineRuntimeApi.h`、`ModuleExport.h`、
   `DSMProjectModuleApi.h`、`dsmproj/runtime` Schema 和 `DSMEngineRuntime.lib`。

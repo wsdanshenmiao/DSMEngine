@@ -1,11 +1,11 @@
-# 导入五套压力测试资产并生成 PBR 场景
+# 导入五套压力测试资产并生成 RenderLab 场景
 
 状态：completed
 
 ## 摘要 (Summary)
 
-已将五套外部渲染压力资产导入 PBR 项目，并在
-`Projects/PBR/Content/Scenes` 生成五个可直接加载和运行的 `.dsmscene` 场景：
+已将五套外部渲染压力资产导入 RenderLab 项目，并在
+`Projects/RenderLab/Content/Scenes` 生成五个可直接加载和运行的 `.dsmscene` 场景：
 
 - `Stress_Bistro.dsmscene`
 - `Stress_OSM2World.dsmscene`
@@ -19,11 +19,11 @@ Debug Layer 验证，渲染期间错误数为 0。
 ## 背景 (Context)
 
 - DSMEngine 使用 Xmake/CMake、MSVC、C++23 和 D3D12。
-- PBR 场景为 JSON 文本 `.dsmscene`，模型使用 `/Game/...` 虚拟路径。
+- RenderLab 场景为 JSON 文本 `.dsmscene`，模型使用 `/Game/...` 虚拟路径。
 - `.dsmproj` 是项目描述，不是场景文件；场景统一位于
-  `Projects/PBR/Content/Scenes`。
-- 外部资产位于 `Projects/PBR/Content/External`，来源和授权记录在
-  `Projects/PBR/Content/External/SOURCES.md`。
+  `Projects/RenderLab/Content/Scenes`。
+- 外部资产位于 `Projects/RenderLab/Content/External`，来源和授权记录在
+  `Projects/RenderLab/Content/External/SOURCES.md`。
 - 当前 Lit shader 要求顶点输入包含 UV；glTF 内嵌图片可能是压缩 PNG/JPEG 字节流，
   不能按未压缩 RGBA texel 创建纹理。
 
@@ -38,13 +38,13 @@ Debug Layer 验证，渲染期间错误数为 0。
 
 ### 里程碑 2：下载与目录整理
 
-- 资产放入 `Projects/PBR/Content/External` 下的五个独立目录。
+- 资产放入 `Projects/RenderLab/Content/External` 下的五个独立目录。
 - 保留原始 LICENSE、README 和下载包；资产边界不与现有内容混放。
 - 成功标准：场景中的 `/Game/External/...` 路径可解析到实际文件。
 
 ### 里程碑 3：模型导入兼容性修复
 
-- 为 PBR 增加批量场景生成和场景覆盖入口。
+- 为 RenderLab 增加批量场景生成和场景覆盖入口。
 - 修复 glTF 压缩内嵌图片按原始 RGBA 创建纹理的问题。
 - 为 OSM2World LOD3 中缺少 `TEXCOORD_0` 的道路标线补充零 UV。
 - 成功标准：资产能加载网格、材质和纹理，至少一个代表瓦片可完成 smoke 渲染。
@@ -58,7 +58,7 @@ Debug Layer 验证，渲染期间错误数为 0。
 
 ### 里程碑 5：验证与记录
 
-- Release 构建 PBR。
+- Release 构建 RenderLab。
 - 对五个场景运行 `--validate-project`。
 - 对五个场景运行至少一帧 smoke。
 - 对 OSM2World 使用 `--debug-layer` 复核 D3D12 错误。
@@ -71,7 +71,7 @@ Debug Layer 验证，渲染期间错误数为 0。
 构建：
 
 ```powershell
-xmake build PBR
+xmake build RenderLab
 ```
 
 结果：通过，最终 Release 构建耗时约 68.3 秒。
@@ -79,8 +79,8 @@ xmake build PBR
 项目加载验证：
 
 ```powershell
-Projects\PBR\Binaries\Release\PBR.exe `
-  --project Projects\PBR\PBR.dsmproj `
+Projects\RenderLab\Binaries\Release\RenderLab.exe `
+  --project Projects\RenderLab\RenderLab.dsmproj `
   --scene /Game/Scenes/Stress_Bistro.dsmscene `
   --validate-project --no-profiling
 ```
@@ -98,8 +98,8 @@ Projects\PBR\Binaries\Release\PBR.exe `
 smoke 渲染：
 
 ```powershell
-Projects\PBR\Binaries\Release\PBR.exe `
-  --project Projects\PBR\PBR.dsmproj `
+Projects\RenderLab\Binaries\Release\RenderLab.exe `
+  --project Projects\RenderLab\RenderLab.dsmproj `
   --scene /Game/Scenes/Stress_OSM2World.dsmscene `
   --smoke-frames 1 --debug-layer --no-profiling
 ```
@@ -109,13 +109,13 @@ Projects\PBR\Binaries\Release\PBR.exe `
 - 五个场景均输出 `smoke 渲染完成：1 帧，GPU 已空闲`，退出码为 0。
 - OSM2World 的 Debug Layer 结果为 `渲染期间 D3D12 验证错误：0 条`。
 - PLATEAU 因场景规模较大，首次加载和首帧准备约需数分钟；smoke 本身通过。
-- 不带 `--scene` 覆盖时，`PBR.dsmproj` 从 `Stress_Bistro.dsmscene` 启动的
+- 不带 `--scene` 覆盖时，`RenderLab.dsmproj` 从 `Stress_Bistro.dsmscene` 启动的
   `--validate-project` 返回 0。
 
 ## 进展 (Progress)
 
 - [x] 读取项目规则和 ExecPlan 协议。
-- [x] 确认 PBR 场景 JSON 结构和项目/场景路径边界。
+- [x] 确认 RenderLab 场景 JSON 结构和项目/场景路径边界。
 - [x] 下载并整理五套外部资产。
 - [x] 添加可复现的场景规格和批量生成入口。
 - [x] 生成五个 `.dsmscene`。
@@ -126,7 +126,7 @@ Projects\PBR\Binaries\Release\PBR.exe `
 ## 意外与发现 (Surprises & Discoveries)
 
 - 用户明确纠正 `.dsmproj` 是项目文件，场景应位于
-  `Projects/PBR/Content/Scenes`；最终产物已按该边界放置。
+  `Projects/RenderLab/Content/Scenes`；最终产物已按该边界放置。
 - OSM2World 每块 LOD3 瓦片都有一组 `ROAD_MARKING` 图元缺少 `TEXCOORD_0`。
   Lit shader 的输入签名要求 UV，因此 `CreateGraphicsPipelineState` 返回
   `E_INVALIDARG`。
@@ -139,7 +139,7 @@ Projects\PBR\Binaries\Release\PBR.exe `
 ## 决策记录 (Decision Log)
 
 - 外部资产统一放在 `Content/External`，五个最终场景只写入 `Content/Scenes`。
-- `PBR.dsmproj` 默认启动场景改为 `Stress_Bistro.dsmscene`，避免继续引用已删除的
+- `RenderLab.dsmproj` 默认启动场景改为 `Stress_Bistro.dsmscene`，避免继续引用已删除的
   `Untitled.dsmscene`，同时保留用 `--scene` 切换其余压力场景的能力。
 - OSM2World 保留 LOD3 3x3 瓦片，而不是缩小为单瓦片，以保留材质、透明遮罩和城市
   几何压力。
@@ -151,9 +151,9 @@ Projects\PBR\Binaries\Release\PBR.exe `
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-- 五套资产已下载并保存到 `Projects/PBR/Content/External`。
-- 五个场景已生成到 `Projects/PBR/Content/Scenes`，均能加载和渲染。
-- 正式 `PBR.dsmproj` 已改为从 `Stress_Bistro.dsmscene` 启动；使用正式项目描述和
+- 五套资产已下载并保存到 `Projects/RenderLab/Content/External`。
+- 五个场景已生成到 `Projects/RenderLab/Content/Scenes`，均能加载和渲染。
+- 正式 `RenderLab.dsmproj` 已改为从 `Stress_Bistro.dsmscene` 启动；使用正式项目描述和
   `--scene Stress_KenneyCity.dsmscene` 的加载验证返回 0。
 - 资产规模和预期压力点不同：Bistro/Emerald 偏向网格与材质，OSM2World 偏向城市材质、
   道路标线和透明遮罩，PLATEAU 偏向海量对象/draw 数据，Kenney 提供较轻量的模块化基线。

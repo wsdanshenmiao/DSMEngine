@@ -30,7 +30,7 @@ CUDA 互操作或商业授权代码的直接复用。
 - `Engine/Source/Runtime/Render/RenderGraph` 已支持 Pass 声明、资源分类、culling
   和跨队列执行。
 - `RenderPipelineBase` 已统一相机、视口、输出资源和 RenderGraph 生命周期。
-- 现有项目入口为 `Projects/PBR` 和 `Projects/RayTracing`，均使用独立可执行目标，
+- 现有项目入口为 `Projects/RenderLab` 和 `Projects/RayTracing`，均使用独立可执行目标，
   通过 `.dsmproj` 指定启动目标和启动场景。
 - 当前机器 GPU 为 RTX 4060 Laptop 8 GB，驱动 581.29；适合 1080p 基础验证，
   不适合以数百万高斯、8 GB 以上显存占用作为首轮验收目标。
@@ -593,7 +593,7 @@ PLY 不提交到 `Docs/`；持久结论只写入本计划和必要的知识文�
 ### 决策 2：采用项目内自定义 Render Pass，不先改 Engine Runtime
 
 原因：现有 RHI 和 RenderGraph 能力足够。把 3DGS 数据布局、排序和光栅化限制在独立项目
-中，可以降低对现有 PBR/RayTracing 路径的回归风险。
+中，可以降低对现有 RenderLab/RayTracing 路径的回归风险。
 
 ### 决策 3：首版采用 Compute 瓦片光栅化
 

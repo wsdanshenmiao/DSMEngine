@@ -439,7 +439,7 @@ renderer.GetShaderCache().Get(desc)
 ### S0：建立基线与迁移保护
 
 - 记录当前 `ShaderCache::Get` 27 处、`GetByteCode` 2 处调用点。
-- 保存 PBR 冷/热缓存日志和 RayTracing 项目侧缓存结果。
+- 保存 RenderLab 冷/热缓存日志和 RayTracing 项目侧缓存结果。
 - 确认旧 `Shader::GetPass` / `Material::FindPass` 无业务调用。
 
 完成判据：调用点清单和基线日志写入本计划进展。
@@ -513,7 +513,7 @@ xmake build
 
 ```powershell
 $env:LOCALAPPDATA = "E:\Code\DSMEngine\build\verification\shader-cache-refactor\ddc"
-xmake run PBR --validate-project --project Projects\PBR\PBR.dsmproj
+xmake run RenderLab --validate-project --project Projects\RenderLab\RenderLab.dsmproj
 ```
 
 期望：
@@ -526,8 +526,8 @@ xmake run PBR --validate-project --project Projects\PBR\PBR.dsmproj
 运行回归：
 
 ```powershell
-xmake run PBR --smoke-frames 8 --debug-layer --project Projects\PBR\PBR.dsmproj
-xmake run PBR --smoke-frames 4 --debug-layer --deferred --project Projects\PBR\PBR.dsmproj
+xmake run RenderLab --smoke-frames 8 --debug-layer --project Projects\RenderLab\RenderLab.dsmproj
+xmake run RenderLab --smoke-frames 4 --debug-layer --deferred --project Projects\RenderLab\RenderLab.dsmproj
 xmake run TemporalAATests
 ```
 
@@ -624,8 +624,8 @@ xmake run RayTracing --validate-editor --frames 25 --project <temp>\RayTracing.d
 
 - `xmake build`：通过。
 - `ShaderCacheTests`：通过；同 key 8 线程 `compile=1, memory=7`，项目 A/B 切换后重新编译。
-- PBR 冷跑：编译 57，磁盘命中 0。
-- PBR 热跑：编译 0，磁盘命中 57。
+- RenderLab 冷跑：编译 57，磁盘命中 0。
+- RenderLab 热跑：编译 0，磁盘命中 57。
 - 故意写坏一个缓存：文件被删除，只重编译 1 个 shader。
 - Forward 8 帧 / Deferred 4 帧 debug-layer smoke：渲染期 D3D12 ERROR 0。
 - TemporalAATests、VirtualFileSystemTests、SceneBoundsTests：通过。

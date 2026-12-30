@@ -2,14 +2,14 @@
     "build": {
         "tools": []
     },
-    "displayName": "PBR",
-    "projectId": "pbr",
+    "displayName": "RenderLab",
+    "projectId": "renderlab",
     "runtime": {
         "contentRoot": "Content",
         "modules": [
             {
-                "id": "pbr.runtime",
-                "target": "PBRModule"
+                "id": "renderlab.runtime",
+                "target": "RenderLabModule"
             }
         ],
         "startupScene": "/Game/Scenes/DlssValidation.dsmscene"

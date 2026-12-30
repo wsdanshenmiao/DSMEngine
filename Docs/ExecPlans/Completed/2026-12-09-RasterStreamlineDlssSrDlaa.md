@@ -25,13 +25,13 @@
 7. 将 SceneColor 改为渲染分辨率 `RGBA16_FLOAT`；TAA/DLSS 输出输出分辨率 `RGBA16_FLOAT`；Bloom 使用 HDR 临时纹理；ToneMapping 写线性 `RGBA8_UNORM`，由 UI/交换链阶段完成显示编码。
 8. 增加 Streamline DLSS Pass，按帧设置 ResourceTag、CommonConstants、DLSSOptions 并执行 `slEvaluateFeature(kFeatureDLSS)`；执行后恢复 RHI 状态。
 9. 调整 PostEffectManager，使时间处理输出和后处理最终输出成为显式资源；Forward 和 Deferred 使用同一契约。
-10. PBR 增加运行参数和 ImGui 超分模式选择。DLSS 不可用时禁用相关选项并回退 TAA。
+10. RenderLab 增加运行参数和 ImGui 超分模式选择。DLSS 不可用时禁用相关选项并回退 TAA。
 
 ## 验证 (Validation)
 
-- `xmake build PBR`
-- `cmake --preset pbr`
-- `cmake --build build\cmake\pbr --config Debug --target PBR`
+- `xmake build RenderLab`
+- `cmake --preset renderlab`
+- `cmake --build build\cmake\renderlab --config Debug --target RenderLab`
 - `xmake build RayTracing`
 - 修改 Shader 后运行 `.\Tools\CheckShaderIncludes.ps1`
 - 在 RTX 4060 Laptop 上运行 Forward、Deferred，逐档切换 TAA、DLSS Quality、Balanced、Performance、Ultra Performance 和 DLAA。
@@ -71,11 +71,11 @@
 
 ## 结果与复盘 (Outcomes & Retrospective)
 
-- `xmake build PBR`、`xmake build RayTracing` 和 Shader include gate 通过。
+- `xmake build RenderLab`、`xmake build RayTracing` 和 Shader include gate 通过。
 - Forward 下 TAA、Quality、Balanced、Performance、Ultra Performance、DLAA 均完成 smoke；Forward/Deferred 的 DLSS Quality 和默认 TAA 均返回 0。
 - 3 帧 DLSS Quality 在 `--debug-layer` 下报告 0 条 D3D12 验证错误。
 - 自动 hooking 路径完成 75 帧 Release smoke；300 帧长期 smoke 出现一次 VRAM budget warning，但 DLSS 保持活动并正常完成。
 - 实际窗口截图确认 DLSS 与 TAA 输出构图一致，UI 在 DLSS 后显示。
 - 缺失 `sl.dlss.dll` 时成功回退 TAA；`sl.interposer.dll` 是随程序部署的硬依赖。
-- `cmake --preset pbr` 因本机 CMake 无 `Visual Studio 18 2026` 生成器失败；VS 2022 的 engine-only CMake 配置成功，但完整构建被既有 `zu` 字面量和 DXC SDK 路径问题阻塞。
+- `cmake --preset renderlab` 因本机 CMake 无 `Visual Studio 18 2026` 生成器失败；VS 2022 的 engine-only CMake 配置成功，但完整构建被既有 `zu` 字面量和 DXC SDK 路径问题阻塞。
 - 本机未安装 RenderDoc，因此未执行 GPU capture；相机运动、物体运动和透明材质仍需后续人工画质观察。

@@ -5,7 +5,7 @@
 当前里程碑：M4 已完成，计划关闭并归档。
 下一步：无。
 阻塞与待确认：无。
-最近一次有效验证：Engine/PBR Debug/Release 构建通过；Debug 与 Release 均为冷启动编译 57，第二进程编译 0、磁盘命中 57；损坏回退、include 闭包、容量淘汰、旧文件清理、项目缓存和 Shader include gate 均通过。
+最近一次有效验证：Engine/RenderLab Debug/Release 构建通过；Debug 与 Release 均为冷启动编译 57，第二进程编译 0、磁盘命中 57；损坏回退、include 闭包、容量淘汰、旧文件清理、项目缓存和 Shader include gate 均通过。
 本轮需要先读的文件：本计划「验证」「进展」「决策记录」，`ShaderCache.cpp`、`ShaderCompiler.cpp`、`ShaderDiskCache.cpp`、`ShaderDependency.cpp`。
 ```
 
@@ -404,7 +404,7 @@ ShaderCache::Impl
 ### M4：验证、文档和收口
 
 1. 每个里程碑完成后立即执行对应的真实 Runtime 与磁盘场景验证，不把全部验证留到 M4。
-2. 完成 Engine Debug/Release、PBR Debug/Release，执行 Shader include gate 和 PBR Runtime 冷启动/稳态验证。
+2. 完成 Engine Debug/Release、RenderLab Debug/Release，执行 Shader include gate 和 RenderLab Runtime 冷启动/稳态验证。
 3. 将实现期间的取舍、验证日志路径和结果写入本计划；完成后把本文件移到 `Docs/ExecPlans/Completed/`。
 4. 更新 `Docs/ExecPlans/TechDebtTracker.md` 中对应条目：已由本计划解决的事项标记关闭；保留“未来多线程 ShaderCompileWorker 需重新设计 DXC 所有权和并发编译”的后续事项；补充本次有意延期的事项。
 
@@ -436,7 +436,7 @@ ShaderCache::Impl
 - 损坏清单和损坏产物：各自只导致对应请求重编，其余 56 个磁盘命中，坏文件被句柄级删除并重建。
 - 低预算：40 个旧候选产物和超限缓存被淘汰到低水位；进程内继续写入时按估算占用再次维护。
 - 旧平铺文件与临时文件：旧 `.dxil` 和超过 24 小时的旧 `.tmp-*` 被清理；年轻临时文件和未知文件保留。
-- 项目缓存：临时项目 Shader 的 10 个产物与清单进入 `Projects/PBR/Intermediate/ShaderCache`，第二进程与原引擎缓存共同形成 57 次磁盘命中。
+- 项目缓存：临时项目 Shader 的 10 个产物与清单进入 `Projects/RenderLab/Intermediate/ShaderCache`，第二进程与原引擎缓存共同形成 57 次磁盘命中。
 - Shader include gate 与全部引擎 Shader 实际 DXC 编译均通过。
 
 ### 命令与产物
@@ -447,13 +447,13 @@ ShaderCache::Impl
 cmake --preset engine
 cmake --build --preset engine-debug
 cmake --build --preset engine-release
-cmake --preset pbr
-cmake --build --preset pbr-debug
-cmake --build --preset pbr-release
+cmake --preset renderlab
+cmake --build --preset renderlab-debug
+cmake --build --preset renderlab-release
 .\Engine\Tools\CheckShaderIncludes.ps1
 $env:LOCALAPPDATA = '<repo>\.tmp\verification\shader-cache-refactor\final-localappdata'
-.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Debug\PBR.runtime.json --no-streamline --smoke-frames 1
-.\Engine\Binaries\Release\DSMEngine.exe --project Projects\PBR\PBR.dsmproj --runtime-manifest Projects\PBR\Binaries\Release\PBR.runtime.json --no-streamline --smoke-frames 1
+.\Engine\Binaries\Debug\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Debug\RenderLab.runtime.json --no-streamline --smoke-frames 1
+.\Engine\Binaries\Release\DSMEngine.exe --project Projects\RenderLab\RenderLab.dsmproj --runtime-manifest Projects\RenderLab\Binaries\Release\RenderLab.runtime.json --no-streamline --smoke-frames 1
 ```
 
 完整日志保存在 `.tmp/verification/shader-cache-refactor/`。各次运行输入与退出码记录在「进展」。
@@ -479,7 +479,7 @@ $env:LOCALAPPDATA = '<repo>\.tmp\verification\shader-cache-refactor\final-locala
 - [x] M3：完成 `artifacts/`、`manifests/`、边界校验、句柄级删除、容量淘汰、孤儿/临时清理与旧平铺清理。
 - [x] M4：完成 Debug/Release 构建矩阵、真实 Runtime 冷/热缓存验证、损坏与维护场景、include gate 和文档收口。
 - [x] Engine Debug/Release 最终构建退出 0，日志：`.tmp/verification/shader-cache-refactor/engine-debug-final.log`、`engine-release.log`。
-- [x] PBR Debug/Release 最终构建退出 0，日志：`.tmp/verification/shader-cache-refactor/pbr-debug-final.log`、`pbr-release.log`。
+- [x] RenderLab Debug/Release 最终构建退出 0，日志：`.tmp/verification/shader-cache-refactor/renderlab-debug-final.log`、`renderlab-release.log`。
 - [x] Debug 冷启动 `57/10/0`（编译/内存命中/磁盘命中），第二进程 `0/10/57`；Release 同样为 `57/10/0` 与 `0/10/57`。
 - [x] 损坏清单与损坏产物分别恢复为 `1/10/56`；目标 include 变化为 `10/10/47`；无关 Shader 变化为 `0/10/57`。
 - [x] 低预算维护将 40 个候选和超限旧条目清理到低水位，最终稳定占用低于 75%；旧平铺 `.dxil` 与过期临时文件被删除，年轻临时文件和未知文件保留。
@@ -495,7 +495,7 @@ $env:LOCALAPPDATA = '<repo>\.tmp\verification\shader-cache-refactor\final-locala
 - `ContentPaths` 的项目根、generation 和挂载表仍是全局状态；当前编辑器真实项目切换尚未实现，缓存通过 generation 在下一次主线程请求时重建上下文。
 - 新基线已把 `EngineConfig` 整理为 Public 类型化读取接口，因此预算配置直接增加 `ShaderCacheSettings` 读取入口，不暴露 JSON 实现。
 - 旧 `kMaxPayloadSize` 允许根据损坏头部一次分配接近 1 GiB；新格式必须同时校验实际文件大小和显式上限。
-- 离线基线变化时 `Engine/Tests` 已整体删除，不能恢复旧 `ShaderCacheTests` target；本轮改用真实 PBR Runtime、隔离 DDC 和文件系统断言完成闭环。
+- 离线基线变化时 `Engine/Tests` 已整体删除，不能恢复旧 `ShaderCacheTests` target；本轮改用真实 RenderLab Runtime、隔离 DDC 和文件系统断言完成闭环。
 - 首次低预算验证发现仅靠每 64 次写入才维护会让小项目在本进程重新编译后再次超预算；现已让 `Maintain` 返回占用并在本地估算超过高水位时立即执行下一次维护。
 
 ## 决策记录 (Decision Log)
@@ -559,7 +559,7 @@ $env:LOCALAPPDATA = '<repo>\.tmp\verification\shader-cache-refactor\final-locala
 - 根请求指纹定位依赖清单，格式版本 2 编译 key 定位内容寻址产物；清单先校验依赖内容再决定内存/磁盘命中或重编。
 - 现有缓存根下使用 `artifacts/<两位 hex>/` 与 `manifests/<两位 hex>/`，保留文件头格式版本 2，不增加 `v2` 目录；旧平铺文件由维护清理。
 - 默认预算引擎 512 MiB、项目 256 MiB、单条 64 MiB，项目层可覆盖；采用高/低水位淘汰、句柄级删除、过期临时文件和孤儿清理。
-- 新增现有 PBR Runtime 验证证据，确认引擎 DDC 与项目 `Intermediate/ShaderCache` 隔离和复用均正确。
+- 新增现有 RenderLab Runtime 验证证据，确认引擎 DDC 与项目 `Intermediate/ShaderCache` 隔离和复用均正确。
 - 公开 Shader 接口只保留 `ShaderCache`、`ShaderTypes` 和资源身份 `Shader`；编译器、key、依赖、磁盘格式与 include 实现全部位于 `Private/Shader`。
 
 剩余风险：
