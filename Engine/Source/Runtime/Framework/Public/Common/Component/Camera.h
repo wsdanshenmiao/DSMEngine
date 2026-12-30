@@ -1,14 +1,12 @@
 #pragma once
 
-
-namespace DSM
+namespace DSM {
+struct CameraData
 {
-    struct CameraData
-    {
-        float fovY{};
-        float aspectRatio{};
-        float nearZ{};
-        float farZ{};
-        bool reversedZ{};
-    };
-}
+    float fovY{};
+    float aspectRatio{};
+    float nearZ{};
+    float farZ{};
+    bool reversedZ{};
+};
+} // namespace DSM

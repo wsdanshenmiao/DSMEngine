@@ -8,16 +8,19 @@
 // 4. Change the Constructor of 'Instrumentor' to private
 // ------------------------
 
-// Usage: include this header file somewhere in your code (e.g. precompiled header), and then use like:
+// Usage: include this header file somewhere in your code (e.g. precompiled header), and then use
+// like:
 //
 // Instrumentor::Get().BeginSession("Session Name");        // Begin session
 // {
-//     InstrumentationTimer timer("Profiled Scope Name");   // Place code like this in scopes you'd like to include in profiling
+//     InstrumentationTimer timer("Profiled Scope Name");   // Place code like this in scopes you'd
+//     like to include in profiling
 //     // Code
 // }
 // Instrumentor::Get().EndSession();                        // End Session
 //
-// You will probably want to macro-fy this, to switch on/off easily and use things like __FUNCSIG__ for the profile name.
+// You will probably want to macro-fy this, to switch on/off easily and use things like __FUNCSIG__
+// for the profile name.
 //
 #pragma once
 
@@ -29,13 +32,15 @@
 #include <algorithm>
 #include <atomic>
 
-struct ProfileResult {
+struct ProfileResult
+{
     std::string Name;
     long long Start, End;
     uint64_t ThreadID;
 };
 
-class Instrumentor {
+class Instrumentor
+{
 private:
     std::string m_SessionName;
     std::ofstream m_OutputStream;
@@ -44,42 +49,38 @@ private:
     std::atomic_bool m_ActiveSession;
 
 public:
+    ~Instrumentor() { EndSession(); }
 
-    ~Instrumentor() {
-        EndSession();
-    }
+    Instrumentor(const Instrumentor&) = delete;
 
-    Instrumentor(const Instrumentor &) = delete;
-
-    static void BeginSession(const std::string &name, const std::string &filepath = "Results.json") {
+    static void BeginSession(const std::string& name, const std::string& filepath = "Results.json")
+    {
         GetInstance().BeginSessionImpl(name, filepath);
     }
 
-    static void EndSession() {
-        GetInstance().EndSessionImpl();
-    }
+    static void EndSession() { GetInstance().EndSessionImpl(); }
 
-    static void WriteProfile(const ProfileResult &result) {
+    static void WriteProfile(const ProfileResult& result)
+    {
         GetInstance().WriteProfileImlp(result);
     }
 
-    static bool IsActiveSession() {
+    static bool IsActiveSession()
+    {
         return GetInstance().m_ActiveSession.load(std::memory_order_relaxed);
     }
 
 private:
+    Instrumentor() : m_SessionName("None"), m_ProfileCount(0), m_ActiveSession(false) { ; }
 
-    Instrumentor()
-            : m_SessionName("None"), m_ProfileCount(0), m_ActiveSession(false) {
-        ;
-    }
-
-    static Instrumentor &GetInstance() {
+    static Instrumentor& GetInstance()
+    {
         static Instrumentor instance;
         return instance;
     }
 
-    void BeginSessionImpl(const std::string &name, const std::string &filepath = "Results.json") {
+    void BeginSessionImpl(const std::string& name, const std::string& filepath = "Results.json")
+    {
         if (m_ActiveSession.load(std::memory_order_relaxed)) {
             EndSession();
         }
@@ -92,7 +93,8 @@ private:
         WriteHeader();
     }
 
-    void EndSessionImpl() {
+    void EndSessionImpl()
+    {
         if (!m_ActiveSession.exchange(false, std::memory_order_relaxed)) {
             return;
         }
@@ -102,17 +104,20 @@ private:
         m_OutputStream.close();
     }
 
-    void WriteHeader() {
+    void WriteHeader()
+    {
         m_OutputStream << "{\"otherData\": {},\"traceEvents\":[";
         m_OutputStream.flush();
     }
 
-    void WriteFooter() {
+    void WriteFooter()
+    {
         m_OutputStream << "]}";
         m_OutputStream.flush();
     }
 
-    void WriteProfileImlp(const ProfileResult &result) {
+    void WriteProfileImlp(const ProfileResult& result)
+    {
         if (!m_ActiveSession.load(std::memory_order_relaxed)) {
             return;
         }
@@ -139,29 +144,32 @@ private:
     }
 };
 
-class InstrumentationTimer {
+class InstrumentationTimer
+{
 private:
-    const char *m_Name;
+    const char* m_Name;
 
     std::chrono::time_point<std::chrono::high_resolution_clock> m_StartTimepoint;
     bool m_Stopped;
 
 public:
-    explicit InstrumentationTimer(const char *name)
-            : m_Name(name)
-            , m_Stopped(!Instrumentor::IsActiveSession()) {
+    explicit InstrumentationTimer(const char* name)
+        : m_Name(name), m_Stopped(!Instrumentor::IsActiveSession())
+    {
         if (!m_Stopped) {
             m_StartTimepoint = std::chrono::high_resolution_clock::now();
         }
     }
 
-    ~InstrumentationTimer() {
+    ~InstrumentationTimer()
+    {
         if (!m_Stopped) {
             Stop();
         }
     }
 
-    void Stop() {
+    void Stop()
+    {
         if (m_Stopped) {
             return;
         }
@@ -172,10 +180,12 @@ public:
 
         auto endTimepoint = std::chrono::high_resolution_clock::now();
 
-        long long start = std::chrono::time_point_cast<std::chrono::microseconds>(
-                m_StartTimepoint).time_since_epoch().count();
-        long long end = std::chrono::time_point_cast<std::chrono::microseconds>(
-                endTimepoint).time_since_epoch().count();
+        long long start = std::chrono::time_point_cast<std::chrono::microseconds>(m_StartTimepoint)
+                              .time_since_epoch()
+                              .count();
+        long long end = std::chrono::time_point_cast<std::chrono::microseconds>(endTimepoint)
+                            .time_since_epoch()
+                            .count();
 
         uint64_t threadID = std::hash<std::thread::id>{}(std::this_thread::get_id());
         Instrumentor::WriteProfile({m_Name, start, end, threadID});

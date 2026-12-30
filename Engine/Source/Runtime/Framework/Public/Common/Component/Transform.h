@@ -4,30 +4,29 @@
 #include "MathCommon.h"
 #include "Component/ComponentTraits.h"
 
-namespace DSM
+namespace DSM {
+struct LocalTransformData
 {
-    struct LocalTransformData
-    {
-        Math::Vector3 position{};
-        Math::Quaternion rotation{};
-        Math::Vector3 scale{1.0f, 1.0f, 1.0f};
-    };
+    Math::Vector3 position{};
+    Math::Quaternion rotation{};
+    Math::Vector3 scale{1.0f, 1.0f, 1.0f};
+};
 
-    struct WorldTransformData
-    {
-        Math::Matrix4 matrix{Math::Matrix4::Identity};
-        uint64_t sourceRevision{};
-    };
+struct WorldTransformData
+{
+    Math::Matrix4 matrix{Math::Matrix4::Identity};
+    uint64_t sourceRevision{};
+};
 
-    template <>
-    struct ComponentTraits<LocalTransformData>
-    {
-        static constexpr GameObjectComponentPolicy gameObject{true, true, false};
-    };
+template <>
+struct ComponentTraits<LocalTransformData>
+{
+    static constexpr GameObjectComponentPolicy gameObject{true, true, false};
+};
 
-    template <>
-    struct ComponentTraits<WorldTransformData>
-    {
-        static constexpr GameObjectComponentPolicy gameObject{true, false, false};
-    };
-}
+template <>
+struct ComponentTraits<WorldTransformData>
+{
+    static constexpr GameObjectComponentPolicy gameObject{true, false, false};
+};
+} // namespace DSM

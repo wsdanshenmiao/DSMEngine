@@ -10,20 +10,20 @@
 
 namespace DSM {
 
-    class EditorConsole : public Widget
-    {
-    public:
-        EditorConsole(EditorUI* editorUI);
-        ~EditorConsole();
+class EditorConsole : public Widget
+{
+public:
+    EditorConsole(EditorUI* editorUI);
+    ~EditorConsole();
 
-        void OnGUIEnabled() override;
+    void OnGUIEnabled() override;
 
-    private:
-        static void Log(LogSystem::LogLevel level, const char* text);
+private:
+    static void Log(LogSystem::LogLevel level, const char* text);
 
-    private:
-        TextureHandle m_Icon;
-    };
-}
+private:
+    TextureHandle m_Icon;
+};
+} // namespace DSM
 
 #endif

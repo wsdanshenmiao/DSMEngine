@@ -3,11 +3,10 @@
 #include <entt/entt.hpp>
 #include <cstdint>
 
-namespace DSM
+namespace DSM {
+class TransformSystem
 {
-    class TransformSystem
-    {
-    public:
-        void UpdateWorldTransforms(entt::registry& registry, uint64_t structureVersion);
-    };
-}
+public:
+    void UpdateWorldTransforms(entt::registry& registry, uint64_t structureVersion);
+};
+} // namespace DSM

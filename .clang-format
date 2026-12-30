@@ -4,10 +4,21 @@ Standard: Latest
 ColumnLimit: 100
 IndentWidth: 4
 ContinuationIndentWidth: 4
+AlignAfterOpenBracket: AlwaysBreak
+IndentWrappedFunctionNames: true
+BreakAfterReturnType: None
+BreakTemplateDeclarations: Yes
+BinPackParameters: OnePerLine
+BinPackArguments: false
+AllowAllParametersOfDeclarationOnNextLine: false
+AllowAllArgumentsOnNextLine: false
 TabWidth: 4
 UseTab: Never
 AccessModifierOffset: -4
 SortIncludes: Never
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Left
 BreakBeforeBraces: Custom
 BraceWrapping:
   AfterControlStatement: Never
@@ -17,8 +28,8 @@ BraceWrapping:
   AfterUnion: true
   AfterEnum: true
   AfterNamespace: false
-  BeforeElse: false
-  BeforeCatch: false
+  BeforeElse: true
+  BeforeCatch: true
   BeforeLambdaBody: false
   SplitEmptyFunction: true
   SplitEmptyRecord: true

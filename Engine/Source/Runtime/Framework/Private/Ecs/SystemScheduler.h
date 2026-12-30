@@ -5,21 +5,20 @@
 #include <vector>
 #include "System.h"
 
-namespace DSM
+namespace DSM {
+class SystemScheduler
 {
-    class SystemScheduler
-    {
-    public:
-        bool RegisterData(SystemDescriptor descriptor);
-        bool RegisterStructural(StructuralSystemDescriptor descriptor);
-        void RunDataPhase(UpdatePhase phase, SystemContext& context);
-        void RunStructuralPhase(UpdatePhase phase, StructuralSystemContext& context);
-        void Clear() noexcept;
+public:
+    bool RegisterData(SystemDescriptor descriptor);
+    bool RegisterStructural(StructuralSystemDescriptor descriptor);
+    void RunDataPhase(UpdatePhase phase, SystemContext& context);
+    void RunStructuralPhase(UpdatePhase phase, StructuralSystemContext& context);
+    void Clear() noexcept;
 
-    private:
-        std::array<std::vector<SystemDescriptor>, 3> m_DataSystems{};
-        std::array<std::vector<StructuralSystemDescriptor>, 3> m_StructuralSystems{};
-        uint64_t m_NextSequence{1};
-        bool m_Running{};
-    };
-}
+private:
+    std::array<std::vector<SystemDescriptor>, 3> m_DataSystems{};
+    std::array<std::vector<StructuralSystemDescriptor>, 3> m_StructuralSystems{};
+    uint64_t m_NextSequence{1};
+    bool m_Running{};
+};
+} // namespace DSM

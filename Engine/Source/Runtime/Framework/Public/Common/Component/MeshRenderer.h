@@ -5,17 +5,16 @@
 #include <vector>
 #include "FrameworkTypes.h"
 
-namespace DSM
+namespace DSM {
+struct MeshRendererData
 {
-    struct MeshRendererData
-    {
-        AssetId mesh{};
-        AssetId model{};
-        std::vector<AssetId> materials{};
-        std::vector<uint32_t> materialIndices{};
-        uint32_t renderLayer{};
-        bool castShadow{true};
-        bool receiveShadow{true};
-        bool enabled{true};
-    };
-}
+    AssetId mesh{};
+    AssetId model{};
+    std::vector<AssetId> materials{};
+    std::vector<uint32_t> materialIndices{};
+    uint32_t renderLayer{};
+    bool castShadow{true};
+    bool receiveShadow{true};
+    bool enabled{true};
+};
+} // namespace DSM

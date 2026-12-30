@@ -4,17 +4,16 @@
 #include "FrameworkTypes.h"
 #include "Component/ComponentTraits.h"
 
-namespace DSM
+namespace DSM {
+struct Hierarchy
 {
-    struct Hierarchy
-    {
-        EntityId parent{};
-        std::vector<EntityId> children{};
-    };
+    EntityId parent{};
+    std::vector<EntityId> children{};
+};
 
-    template <>
-    struct ComponentTraits<Hierarchy>
-    {
-        static constexpr GameObjectComponentPolicy gameObject{true, false, false};
-    };
-}
+template <>
+struct ComponentTraits<Hierarchy>
+{
+    static constexpr GameObjectComponentPolicy gameObject{true, false, false};
+};
+} // namespace DSM

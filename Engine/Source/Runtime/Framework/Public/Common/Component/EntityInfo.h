@@ -3,18 +3,17 @@
 #include <string>
 #include "Component/ComponentTraits.h"
 
-namespace DSM
+namespace DSM {
+struct EntityInfo
 {
-    struct EntityInfo
-    {
-        std::string name{"GameObject"};
-        std::string tag{"Untagged"};
-        bool enabled{true};
-    };
+    std::string name{"GameObject"};
+    std::string tag{"Untagged"};
+    bool enabled{true};
+};
 
-    template <>
-    struct ComponentTraits<EntityInfo>
-    {
-        static constexpr GameObjectComponentPolicy gameObject{true, false, false};
-    };
-}
+template <>
+struct ComponentTraits<EntityInfo>
+{
+    static constexpr GameObjectComponentPolicy gameObject{true, false, false};
+};
+} // namespace DSM

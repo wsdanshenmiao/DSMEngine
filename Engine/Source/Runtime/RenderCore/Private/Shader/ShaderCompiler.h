@@ -13,38 +13,35 @@
 #include <string>
 
 namespace DSM {
-    class ShaderCompiler
-    {
-    public:
-        ShaderCompiler();
-        ~ShaderCompiler() = default;
+class ShaderCompiler
+{
+public:
+    ShaderCompiler();
+    ~ShaderCompiler() = default;
 
-        ShaderCompiler(const ShaderCompiler&) = delete;
-        ShaderCompiler(ShaderCompiler&&) = delete;
-        ShaderCompiler& operator=(const ShaderCompiler&) = delete;
-        ShaderCompiler& operator=(ShaderCompiler&&) = delete;
+    ShaderCompiler(const ShaderCompiler&) = delete;
+    ShaderCompiler(ShaderCompiler&&) = delete;
+    ShaderCompiler& operator=(const ShaderCompiler&) = delete;
+    ShaderCompiler& operator=(ShaderCompiler&&) = delete;
 
-        std::expected<ShaderByteCode, ShaderCompileError>
-        Compile(
-            const ShaderCompileDesc& desc,
-            const ShaderCompilerOptions& options);
+    std::expected<ShaderByteCode, ShaderCompileError>
+        Compile(const ShaderCompileDesc& desc, const ShaderCompilerOptions& options);
 
-        // 仅 ShaderCache 使用：主文件由调用方提供，include 读取过程同步记录真实依赖。
-        std::expected<ShaderCacheDetail::ShaderCompilationResult, ShaderCompileError>
-        CompileTracked(
-            const ShaderCompileDesc& canonicalDesc,
-            const ShaderCompilerOptions& options,
-            std::string_view mainVirtualPath,
-            ShaderCacheDetail::ShaderSourceSet& sources);
+    // 仅 ShaderCache 使用：主文件由调用方提供，include 读取过程同步记录真实依赖。
+    std::expected<ShaderCacheDetail::ShaderCompilationResult, ShaderCompileError> CompileTracked(
+        const ShaderCompileDesc& canonicalDesc,
+        const ShaderCompilerOptions& options,
+        std::string_view mainVirtualPath,
+        ShaderCacheDetail::ShaderSourceSet& sources);
 
-        [[nodiscard]] std::string GetVersion() const;
-        [[nodiscard]] static ShaderCompilerOptions GetDefaultOptions() noexcept;
+    [[nodiscard]] std::string GetVersion() const;
+    [[nodiscard]] static ShaderCompilerOptions GetDefaultOptions() noexcept;
 
-    private:
-        RefPtr<IDxcUtils> m_DxcUtils{};
-        RefPtr<IDxcCompiler3> m_DxcCompiler{};
-        std::string m_InitializationError{};
-    };
-}
+private:
+    RefPtr<IDxcUtils> m_DxcUtils{};
+    RefPtr<IDxcCompiler3> m_DxcCompiler{};
+    std::string m_InitializationError{};
+};
+} // namespace DSM
 
 #endif // !__RENDER_SHADER_COMPILER_H__

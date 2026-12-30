@@ -2,25 +2,24 @@
 #ifndef __EDITORVIEWPORT_H__
 #define __EDITORVIEWPORT_H__
 
-
 #include "EditorUI/Widget.h"
 
 namespace DSM {
-    class EditorViewport : public Widget
-    {
-    public:
-        EditorViewport(EditorUI* editorUI);
+class EditorViewport : public Widget
+{
+public:
+    EditorViewport(EditorUI* editorUI);
 
-        void OnGUIEnabled() override;
-        void OnEvent(Event& event) override;
+    void OnGUIEnabled() override;
+    void OnEvent(Event& event) override;
 
-    private:
-        void UpdateDpiScale();
+private:
+    void UpdateDpiScale();
 
-    private:
-        int m_GizmoType = -1;
-        float m_ImguiDpiScale = 1.0f;
-    };
-}
+private:
+    int m_GizmoType = -1;
+    float m_ImguiDpiScale = 1.0f;
+};
+} // namespace DSM
 
 #endif // __EDITORVIEWPORT_H__

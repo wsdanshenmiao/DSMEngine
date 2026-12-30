@@ -21,6 +21,8 @@
 extern "C" {
 #endif
 
+// Host 与项目模块按 ABI 共享这些结构；已发布版本内只能追加字段并递增 minor，
+// 禁止重排或改变既有槽位语义。
 typedef struct DSMHostServiceTableV2
 {
     uint32_t structSize;
@@ -44,7 +46,8 @@ typedef struct DSMProjectModuleApiV2
     int32_t (*validateProject)(void* moduleState);
 } DSMProjectModuleApiV2;
 
-DSM_PROJECT_MODULE_API const DSMProjectModuleApiV2* DSM_ProjectModule_GetApi(uint32_t hostAbiVersion);
+DSM_PROJECT_MODULE_API const DSMProjectModuleApiV2*
+    DSM_ProjectModule_GetApi(uint32_t hostAbiVersion);
 
 #ifdef __cplusplus
 }

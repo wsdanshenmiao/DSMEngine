@@ -6,32 +6,34 @@
 #include "Device.h"
 
 namespace DSM::TextureManager {
-    enum DefaultTexture
-    {
-        kMagenta2D,
-        kBlackOpaque2D,
-        kWhiteOpaque2D,
-        kBlackTransparent2D,
-        kWhiteTransparent2D,
-        kDefaultNormalTex,
-        kBlackCubeTex,
+enum DefaultTexture
+{
+    kMagenta2D,
+    kBlackOpaque2D,
+    kWhiteOpaque2D,
+    kBlackTransparent2D,
+    kWhiteTransparent2D,
+    kDefaultNormalTex,
+    kBlackCubeTex,
 
-        kNumDefaultTexture
-    };
+    kNumDefaultTexture
+};
 
-	DSM_ASSETS_API void Init(IDevice* device);
-	DSM_ASSETS_API void Destroy();
+DSM_ASSETS_API void Init(IDevice* device);
+DSM_ASSETS_API void Destroy();
 
-    DSM_ASSETS_API TextureHandle GetDefaultTexture(DefaultTexture texID);
+DSM_ASSETS_API TextureHandle GetDefaultTexture(DefaultTexture texID);
 
-	DSM_ASSETS_API TextureHandle LoadTextureFromFile(const std::string& fileName, bool forceSRGB = false);
-	DSM_ASSETS_API TextureHandle LoadTextureFromMemory(
-		const std::string& name,
-		const void* data,
-		size_t dataSize,
-		bool forceSRGB = false);
-	DSM_ASSETS_API TextureHandle LoadTextureFromMemory(const std::string& name, const TextureDesc& texDesc, const void* data);
-	DSM_ASSETS_API bool DestroyTexture(const std::string& name);
-}
+DSM_ASSETS_API TextureHandle
+    LoadTextureFromFile(const std::string& fileName, bool forceSRGB = false);
+DSM_ASSETS_API TextureHandle LoadTextureFromMemory(
+    const std::string& name,
+    const void* data,
+    size_t dataSize,
+    bool forceSRGB = false);
+DSM_ASSETS_API TextureHandle
+    LoadTextureFromMemory(const std::string& name, const TextureDesc& texDesc, const void* data);
+DSM_ASSETS_API bool DestroyTexture(const std::string& name);
+} // namespace DSM::TextureManager
 
 #endif

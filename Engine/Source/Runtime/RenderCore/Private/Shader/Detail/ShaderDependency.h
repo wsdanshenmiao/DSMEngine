@@ -15,37 +15,37 @@
 #include <vector>
 
 namespace DSM::ShaderCacheDetail {
-    struct ShaderSourceFile
-    {
-        std::string virtualPath{};
-        std::filesystem::path physicalPath{};
-        std::vector<uint8_t> bytes{};
-        StableHash128 contentHash{};
-    };
+struct ShaderSourceFile
+{
+    std::string virtualPath{};
+    std::filesystem::path physicalPath{};
+    std::vector<uint8_t> bytes{};
+    StableHash128 contentHash{};
+};
 
-    class ShaderSourceSet
-    {
-    public:
-        // 同一虚拟路径在一次编译中只能对应一份内容。
-        std::expected<const ShaderSourceFile*, std::string> AddFile(ShaderSourceFile file);
-        [[nodiscard]] const ShaderSourceFile* Find(std::string_view virtualPath) const noexcept;
-        [[nodiscard]] ShaderDependencyList BuildDependencyList() const;
-        [[nodiscard]] size_t Size() const noexcept { return m_Files.size(); }
+class ShaderSourceSet
+{
+public:
+    // 同一虚拟路径在一次编译中只能对应一份内容。
+    std::expected<const ShaderSourceFile*, std::string> AddFile(ShaderSourceFile file);
+    [[nodiscard]] const ShaderSourceFile* Find(std::string_view virtualPath) const noexcept;
+    [[nodiscard]] ShaderDependencyList BuildDependencyList() const;
+    [[nodiscard]] size_t Size() const noexcept { return m_Files.size(); }
 
-    private:
-        std::map<std::string, ShaderSourceFile, std::less<>> m_Files{};
-    };
+private:
+    std::map<std::string, ShaderSourceFile, std::less<>> m_Files{};
+};
 
-    struct ShaderCompilationResult
-    {
-        ShaderByteCode byteCode;
-        ShaderDependencyList dependencies{};
-    };
+struct ShaderCompilationResult
+{
+    ShaderByteCode byteCode;
+    ShaderDependencyList dependencies{};
+};
 
-    [[nodiscard]] StableHash128 ComputeSourceContentHash(std::span<const uint8_t> bytes);
+[[nodiscard]] StableHash128 ComputeSourceContentHash(std::span<const uint8_t> bytes);
 
-    [[nodiscard]] std::expected<ShaderSourceFile, std::string>
+[[nodiscard]] std::expected<ShaderSourceFile, std::string>
     LoadShaderSourceFile(std::string_view canonicalVirtualPath);
-}
+} // namespace DSM::ShaderCacheDetail
 
 #endif // !__RENDER_SHADER_DEPENDENCY_H__

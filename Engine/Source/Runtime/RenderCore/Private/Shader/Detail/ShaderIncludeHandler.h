@@ -13,28 +13,26 @@
 #include <string_view>
 
 namespace DSM::ShaderCacheDetail {
-    class ShaderSourceSet;
+class ShaderSourceSet;
 
-    struct ShaderResolvedInclude
-    {
-        std::string virtualPath{};
-        std::filesystem::path physicalPath{};
-    };
+struct ShaderResolvedInclude
+{
+    std::string virtualPath{};
+    std::filesystem::path physicalPath{};
+};
 
-    [[nodiscard]] bool IsAllowedShaderDependency(
-        std::string_view canonicalDependencyVirtualPath,
-        std::string_view canonicalMainVirtualPath) noexcept;
+[[nodiscard]] bool IsAllowedShaderDependency(
+    std::string_view canonicalDependencyVirtualPath,
+    std::string_view canonicalMainVirtualPath) noexcept;
 
-    // 返回 canonical virtual path 及其物理路径；裸相对路径和越权虚拟根都会被拒绝。
-    [[nodiscard]] std::expected<ShaderResolvedInclude, std::string>
-    ResolveShaderInclude(
-        std::string_view requestedPath,
-        std::string_view mainVirtualPath);
+// 返回 canonical virtual path 及其物理路径；裸相对路径和越权虚拟根都会被拒绝。
+[[nodiscard]] std::expected<ShaderResolvedInclude, std::string>
+    ResolveShaderInclude(std::string_view requestedPath, std::string_view mainVirtualPath);
 
-    [[nodiscard]] RefPtr<IDxcIncludeHandler> CreateShaderIncludeHandler(
-        IDxcUtils* utils,
-        std::string_view mainVirtualPath,
-        ShaderSourceSet* sources);
-}
+[[nodiscard]] RefPtr<IDxcIncludeHandler> CreateShaderIncludeHandler(
+    IDxcUtils* utils,
+    std::string_view mainVirtualPath,
+    ShaderSourceSet* sources);
+} // namespace DSM::ShaderCacheDetail
 
 #endif // !__RENDER_SHADER_INCLUDE_HANDLER_H__

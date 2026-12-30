@@ -9,30 +9,20 @@
 #include "MeshRendererDrawer.h"
 #include "TransformDrawer.h"
 
-namespace DSM
+namespace DSM {
+namespace {
+template <typename Drawer>
+std::unique_ptr<IComponentDrawer> CreateDrawer()
 {
-    namespace
-    {
-        template <typename Drawer>
-        std::unique_ptr<IComponentDrawer> CreateDrawer()
-        {
-            return std::make_unique<Drawer>();
-        }
-    }
-
-    void RegisterBuiltInComponentEditors(ComponentEditorRegistry& registry)
-    {
-        registry.Register(
-            "LocalTransform",
-            &CreateDrawer<TransformDrawer>);
-        registry.Register(
-            "Camera",
-            &CreateDrawer<CameraDrawer>);
-        registry.Register(
-            "Light",
-            &CreateDrawer<LightDrawer>);
-        registry.Register(
-            "MeshRenderer",
-            &CreateDrawer<MeshRendererDrawer>);
-    }
+    return std::make_unique<Drawer>();
 }
+} // namespace
+
+void RegisterBuiltInComponentEditors(ComponentEditorRegistry& registry)
+{
+    registry.Register("LocalTransform", &CreateDrawer<TransformDrawer>);
+    registry.Register("Camera", &CreateDrawer<CameraDrawer>);
+    registry.Register("Light", &CreateDrawer<LightDrawer>);
+    registry.Register("MeshRenderer", &CreateDrawer<MeshRendererDrawer>);
+}
+} // namespace DSM

@@ -5,27 +5,26 @@
 #include "VirtualPath.h"
 #include "DSM/Engine/ModuleExport.h"
 
-namespace DSM
+namespace DSM {
+enum class MountOwner
 {
-    enum class MountOwner
-    {
-        Engine,
-        Project,
-        Plugin,
-        Package,
-    };
+    Engine,
+    Project,
+    Plugin,
+    Package,
+};
 
-    struct MountPoint
-    {
-        std::string virtualRoot{};
-        std::filesystem::path physicalRoot{};
-        MountOwner owner = MountOwner::Project;
-        int priority = 0;
-        bool readOnly = false;
-        bool recursive = true;
-    };
+struct MountPoint
+{
+    std::string virtualRoot{};
+    std::filesystem::path physicalRoot{};
+    MountOwner owner = MountOwner::Project;
+    int priority = 0;
+    bool readOnly = false;
+    bool recursive = true;
+};
 
-    DSM_CORE_API std::expected<std::string, PathError> NormalizeMountRoot(std::string_view value);
-}
+DSM_CORE_API std::expected<std::string, PathError> NormalizeMountRoot(std::string_view value);
+} // namespace DSM
 
 #endif

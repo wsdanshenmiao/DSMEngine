@@ -2,14 +2,13 @@
 
 #include "D3D12RHI.h"
 
-namespace DSM
+namespace DSM {
+DeviceHandle CreateGraphicsDevice(const GraphicsDeviceDesc& desc)
 {
-    DeviceHandle CreateGraphicsDevice(const GraphicsDeviceDesc& desc)
-    {
-        D3D12::DeviceDesc backendDesc{};
-        backendDesc.errorCB = desc.messageCallback;
-        backendDesc.enableDebugLayer = desc.enableDebugLayer;
-        backendDesc.logBufferLifetime = desc.logBufferLifetime;
-        return D3D12::CreateDevice(backendDesc);
-    }
+    D3D12::DeviceDesc backendDesc{};
+    backendDesc.errorCB = desc.messageCallback;
+    backendDesc.enableDebugLayer = desc.enableDebugLayer;
+    backendDesc.logBufferLifetime = desc.logBufferLifetime;
+    return D3D12::CreateDevice(backendDesc);
 }
+} // namespace DSM

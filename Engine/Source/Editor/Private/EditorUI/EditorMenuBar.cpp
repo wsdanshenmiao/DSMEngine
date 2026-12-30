@@ -18,197 +18,204 @@
 #include <exception>
 
 namespace DSM {
-    EditorMenuBar::EditorMenuBar(EditorUI* editorUI)
-        :m_EditorUI(editorUI)
-    {
-        m_PlayIcon = TextureManager::LoadTextureFromFile("/Engine/Textures/Icons/PlayButton.png");
-        m_StopIcon = TextureManager::LoadTextureFromFile("/Engine/Textures/Icons/StopButton.png");
+EditorMenuBar::EditorMenuBar(EditorUI* editorUI) : m_EditorUI(editorUI)
+{
+    m_PlayIcon = TextureManager::LoadTextureFromFile("/Engine/Textures/Icons/PlayButton.png");
+    m_StopIcon = TextureManager::LoadTextureFromFile("/Engine/Textures/Icons/StopButton.png");
+}
+
+void EditorMenuBar::OnGUI()
+{
+    auto& style = ImGui::GetStyle();
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{style.FramePadding.x, 8});
+
+    if (ImGui::BeginMainMenuBar()) {
+        FileMenuGUI();
+        WorldMenuGUI();
+        ViewMenuGUI();
+        RenderMenuGUI();
+        ButtonToolBar();
+
+        ImGui::EndMainMenuBar();
     }
 
-    void EditorMenuBar::OnGUI()
-    {
-        auto& style = ImGui::GetStyle();
+    ImGui::PopStyleVar();
+}
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{style.FramePadding.x, 8});
+void EditorMenuBar::FileMenuGUI()
+{
+    if (ImGui::BeginMenu("File")) {
+        auto& project = Project::GetInstance();
 
-        if(ImGui::BeginMainMenuBar()){
-            FileMenuGUI();
-            WorldMenuGUI();
-            ViewMenuGUI();
-            RenderMenuGUI();
-            ButtonToolBar();
+        if (ImGui::MenuItem("New Scene")) {
+            (void)Runtime::NewScene();
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Open Scene")) {
+            auto scenePath = Utility::FileDialogs::OpenFile(
+                {{"DSM Scene Files", "*" + std::string(Project::s_SceneFileExtension)}},
+                "Open Scene");
+            if (!scenePath.empty()) {
+                (void)Runtime::LoadScene(scenePath[0].c_str());
+            }
+        }
+        ImGui::Separator();
 
-            ImGui::EndMainMenuBar();
+        if (ImGui::MenuItem("New Project")) {
+            project.NewProject(Runtime::GetActiveWorld());
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Open Project")) {
+            auto projPath = Utility::FileDialogs::OpenFile(
+                {{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}},
+                "Open Project");
+            if (!projPath.empty()) {
+                (void)Runtime::LoadProject(projPath[0].c_str());
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Save Project")) {
+            auto projPath = Utility::FileDialogs::SaveFile(
+                {{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}},
+                "Save Project");
+            if (!projPath.empty()) {
+                (void)Runtime::SaveProject(projPath[0].c_str());
+            }
         }
 
-        ImGui::PopStyleVar();
-    }
-
-    void EditorMenuBar::FileMenuGUI()
-    {
-        if(ImGui::BeginMenu("File")){
-            auto& project = Project::GetInstance();
-
-            if(ImGui::MenuItem("New Scene")){
-                (void)Runtime::NewScene();
-            }
-            ImGui::Separator();
-            if(ImGui::MenuItem("Open Scene")){
-                auto scenePath = Utility::FileDialogs::OpenFile({{"DSM Scene Files", "*" + std::string(Project::s_SceneFileExtension)}}, "Open Scene");
-                if (!scenePath.empty()) {
-                    (void)Runtime::LoadScene(scenePath[0].c_str());
-                }
-            }
-            ImGui::Separator();
-
-
-            if(ImGui::MenuItem("New Project")){
-                project.NewProject(Runtime::GetActiveWorld());
-            }
-            ImGui::Separator();
-            if(ImGui::MenuItem("Open Project")){
-                auto projPath = Utility::FileDialogs::OpenFile({{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}}, "Open Project");
-                if (!projPath.empty()) {
-                    (void)Runtime::LoadProject(projPath[0].c_str());
-                }
-            }
-            ImGui::Separator();
-            if(ImGui::MenuItem("Save Project")){
-                auto projPath = Utility::FileDialogs::SaveFile({{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}}, "Save Project");
+        if (ImGui::MenuItem("Exit")) {
+            if (project.GetFilePath().empty()) {
+                auto projPath = Utility::FileDialogs::SaveFile(
+                    {{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}},
+                    "Save Project");
                 if (!projPath.empty()) {
                     (void)Runtime::SaveProject(projPath[0].c_str());
                 }
             }
-
-            if(ImGui::MenuItem("Exit")){
-                if(project.GetFilePath().empty()){
-                    auto projPath = Utility::FileDialogs::SaveFile({{"DSM Project Files", "*" + std::string(Project::s_ProjectFileExtension)}}, "Save Project");
-                    if (!projPath.empty()) {
-                        (void)Runtime::SaveProject(projPath[0].c_str());
-                    }
-                }
-                m_EditorUI->GetEditor()->GetEngine()->Close();
-            }
-
-            ImGui::EndMenu();
+            m_EditorUI->GetEditor()->GetEngine()->Close();
         }
-    }
 
-    void EditorMenuBar::WorldMenuGUI()
-    {
-    }
-
-    void EditorMenuBar::ViewMenuGUI()
-    {
-        if(ImGui::BeginMenu("View")){
-            auto guiView = [this] <typename T>(){
-                auto widget = m_EditorUI->GetWidget<T>();
-                if(widget != nullptr && ImGui::MenuItem(widget->GetTitle(), nullptr, widget->IsEnabled())){
-                    widget->SetEnabled(!widget->IsEnabled());
-                }
-            };
-
-            guiView.operator()<EditorViewport>();
-            guiView.operator()<EditorSceneHierarchy>();
-            guiView.operator()<EditorProperties>();
-            guiView.operator()<EditorConsole>();
-            guiView.operator()<EditorContentBrowser>();
-            guiView.operator()<DSM::EditorStyle>();
-            ImGui::EndMenu();
-        }
-    }
-
-   void EditorMenuBar::RenderMenuGUI()
-   {
-       if (ImGui::BeginMenu("Render")) {
-           auto& renderer = *GetEngineGlobalContext().renderer;
-
-           if (ImGui::MenuItem("Deferred", nullptr, m_IsDeferred)) {
-               if (!m_IsDeferred) {
-                   // 管线构造期间会现场编译 shader，失败会抛异常。
-                   // 旧管线此时已销毁，捕获后保持 m_IsDeferred 原值，允许再次点击重试。
-                   try {
-                       renderer.GetDevice()->WaitForIdle();
-                       renderer.ResetRenderPipeline();
-                       m_IsDeferred = Runtime::SelectBuiltInRenderPipeline(
-                           BuiltInRenderPipeline::Deferred);
-                   }
-                   catch (const std::exception& e) {
-                       DSM_CORE_ERROR("切换到 Deferred 渲染管线失败: {}", e.what());
-                   }
-               }
-           }
-           if (ImGui::MenuItem("Forward", nullptr, !m_IsDeferred)) {
-               if (m_IsDeferred) {
-                   try {
-                       renderer.GetDevice()->WaitForIdle();
-                       renderer.ResetRenderPipeline();
-                       if (Runtime::SelectBuiltInRenderPipeline(
-                               BuiltInRenderPipeline::Forward)) {
-                           m_IsDeferred = false;
-                       }
-                   }
-                   catch (const std::exception& e) {
-                       DSM_CORE_ERROR("切换到 Forward 渲染管线失败: {}", e.what());
-                   }
-               }
-           }
-
-           ImGui::EndMenu();
-       }
-   }
-
-    void EditorMenuBar::ButtonToolBar()
-    {
-        const float buttonSize = 16.0f;
-
-        auto toolbarButton = [buttonSize] (
-            ITexture* tex,
-            const char* text,
-            auto isEnabledFunc,
-            auto onPressFunc,
-            float cursorPosX = -1){
-            ImGui::SameLine();
-            auto buttonCol = isEnabledFunc() ? ImGui::GetStyle().Colors[ImGuiCol_ButtonActive] : ImGui::GetStyle().Colors[ImGuiCol_Button];
-            ImGui::PushStyleColor(ImGuiCol_Button, buttonCol);
-
-            if (cursorPosX > 0.0f) {
-                ImGui::SetCursorPosX(cursorPosX);
-            }
-
-            const ImGuiStyle& style   = ImGui::GetStyle();
-            const float size_avail_y  = 2.0f * style.FramePadding.y + buttonSize;
-            const float button_size_y = buttonSize + 2.0f * GetPaddingY();
-            const float offset_y      = (button_size_y - size_avail_y) * 0.5f;
-
-            ImGui::SetCursorPosY(offset_y);
-
-            // TODO: 后续更换为通用的资源视图
-            auto texRef = ImTextureRef{ tex->GetNativeView(ObjectTypes::D3D12_ShaderResourceViewGpuDescriptor) };
-            if (ImGui::ImageButton(text, texRef, ImVec2(buttonSize, buttonSize))) {
-                onPressFunc();
-            }
-
-            ImGui::PopStyleColor();
-        };
-
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const float size_avail_x      = viewport->Size.x;
-        const float button_size_final = buttonSize + GetPaddingX() * 2.0f;
-        float num_buttons             = 1.0f;
-        float size_toolbar            = num_buttons * button_size_final;
-        float cursor_pos_x            = (size_avail_x - size_toolbar) * 0.5f;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { 18.0f, GetPaddingY() - 5.0f });
-        static auto isPlaying     = [this]() { return m_SceneState == SceneState::Play; };
-        static auto togglePlaying = [this]() { m_SceneState = (m_SceneState == SceneState::Play) ? SceneState::Edit : SceneState::Play; };
-        toolbarButton(
-            isPlaying() ? m_StopIcon.Get() : m_PlayIcon.Get(),
-            "Play",
-            isPlaying,
-            togglePlaying,
-            cursor_pos_x
-        );
-        ImGui::PopStyleVar(1);
+        ImGui::EndMenu();
     }
 }
+
+void EditorMenuBar::WorldMenuGUI() {}
+
+void EditorMenuBar::ViewMenuGUI()
+{
+    if (ImGui::BeginMenu("View")) {
+        auto guiView = [this]<typename T>() {
+            auto widget = m_EditorUI->GetWidget<T>();
+            if (widget != nullptr &&
+                ImGui::MenuItem(widget->GetTitle(), nullptr, widget->IsEnabled())) {
+                widget->SetEnabled(!widget->IsEnabled());
+            }
+        };
+
+        guiView.operator()<EditorViewport>();
+        guiView.operator()<EditorSceneHierarchy>();
+        guiView.operator()<EditorProperties>();
+        guiView.operator()<EditorConsole>();
+        guiView.operator()<EditorContentBrowser>();
+        guiView.operator()<DSM::EditorStyle>();
+        ImGui::EndMenu();
+    }
+}
+
+void EditorMenuBar::RenderMenuGUI()
+{
+    if (ImGui::BeginMenu("Render")) {
+        auto& renderer = *GetEngineGlobalContext().renderer;
+
+        if (ImGui::MenuItem("Deferred", nullptr, m_IsDeferred)) {
+            if (!m_IsDeferred) {
+                // 管线构造期间会现场编译 shader，失败会抛异常。
+                // 旧管线此时已销毁，捕获后保持 m_IsDeferred 原值，允许再次点击重试。
+                try {
+                    renderer.GetDevice()->WaitForIdle();
+                    renderer.ResetRenderPipeline();
+                    m_IsDeferred = Runtime::SelectBuiltInRenderPipeline(
+                        BuiltInRenderPipeline::Deferred);
+                }
+                catch (const std::exception& e) {
+                    DSM_CORE_ERROR("切换到 Deferred 渲染管线失败: {}", e.what());
+                }
+            }
+        }
+        if (ImGui::MenuItem("Forward", nullptr, !m_IsDeferred)) {
+            if (m_IsDeferred) {
+                try {
+                    renderer.GetDevice()->WaitForIdle();
+                    renderer.ResetRenderPipeline();
+                    if (Runtime::SelectBuiltInRenderPipeline(BuiltInRenderPipeline::Forward)) {
+                        m_IsDeferred = false;
+                    }
+                }
+                catch (const std::exception& e) {
+                    DSM_CORE_ERROR("切换到 Forward 渲染管线失败: {}", e.what());
+                }
+            }
+        }
+
+        ImGui::EndMenu();
+    }
+}
+
+void EditorMenuBar::ButtonToolBar()
+{
+    const float buttonSize = 16.0f;
+
+    auto toolbarButton = [buttonSize](
+                             ITexture* tex,
+                             const char* text,
+                             auto isEnabledFunc,
+                             auto onPressFunc,
+                             float cursorPosX = -1) {
+        ImGui::SameLine();
+        auto buttonCol = isEnabledFunc() ? ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]
+                                         : ImGui::GetStyle().Colors[ImGuiCol_Button];
+        ImGui::PushStyleColor(ImGuiCol_Button, buttonCol);
+
+        if (cursorPosX > 0.0f) {
+            ImGui::SetCursorPosX(cursorPosX);
+        }
+
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float size_avail_y = 2.0f * style.FramePadding.y + buttonSize;
+        const float button_size_y = buttonSize + 2.0f * GetPaddingY();
+        const float offset_y = (button_size_y - size_avail_y) * 0.5f;
+
+        ImGui::SetCursorPosY(offset_y);
+
+        // TODO: 后续更换为通用的资源视图
+        auto texRef = ImTextureRef{
+            tex->GetNativeView(ObjectTypes::D3D12_ShaderResourceViewGpuDescriptor)};
+        if (ImGui::ImageButton(text, texRef, ImVec2(buttonSize, buttonSize))) {
+            onPressFunc();
+        }
+
+        ImGui::PopStyleColor();
+    };
+
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float size_avail_x = viewport->Size.x;
+    const float button_size_final = buttonSize + GetPaddingX() * 2.0f;
+    float num_buttons = 1.0f;
+    float size_toolbar = num_buttons * button_size_final;
+    float cursor_pos_x = (size_avail_x - size_toolbar) * 0.5f;
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {18.0f, GetPaddingY() - 5.0f});
+    static auto isPlaying = [this]() { return m_SceneState == SceneState::Play; };
+    static auto togglePlaying = [this]() {
+        m_SceneState = (m_SceneState == SceneState::Play) ? SceneState::Edit : SceneState::Play;
+    };
+    toolbarButton(
+        isPlaying() ? m_StopIcon.Get() : m_PlayIcon.Get(),
+        "Play",
+        isPlaying,
+        togglePlaying,
+        cursor_pos_x);
+    ImGui::PopStyleVar(1);
+}
+} // namespace DSM

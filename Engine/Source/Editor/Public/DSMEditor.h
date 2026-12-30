@@ -9,42 +9,43 @@
 #include "DSMEditorAPI.h"
 
 namespace DSM {
-    class DSMEngine;
-    class Window;
-    class GraphicsRenderer;
-    class EditorUI;
-    class Widget;
+class DSMEngine;
+class Window;
+class GraphicsRenderer;
+class EditorUI;
+class Widget;
 
-    class DSMEDITOR_API DSMEditor
+class DSMEDITOR_API DSMEditor
+{
+public:
+    DSMEditor();
+    ~DSMEditor();
+    DSMEditor(const DSMEditor&) = delete;
+    DSMEditor& operator=(const DSMEditor&) = delete;
+    void StartEditor(DSMEngine* engine);
+    bool RunFrame();
+    void Run();
+    void ShutDownEditor();
+
+    DSMEngine* GetEngine() const { return m_Engine; }
+
+    void SetShouldResizeRenderer(size_t width, size_t height)
     {
-    public:
-        DSMEditor();
-        ~DSMEditor();
-        DSMEditor(const DSMEditor&) = delete;
-        DSMEditor& operator=(const DSMEditor&) = delete;
-        void StartEditor(DSMEngine* engine);
-        bool RunFrame();
-        void Run();
-        void ShutDownEditor();
+        m_ShouldResizeRenderer = true;
+        m_ResizeWidth = std::max(width, 1zu);
+        m_ResizeHeight = std::max(height, 1zu);
+    }
 
-        DSMEngine* GetEngine() const { return m_Engine; }
+private:
+    void RebuildEditorUIForProjectChange();
 
-        void SetShouldResizeRenderer(size_t width, size_t height) {
-            m_ShouldResizeRenderer = true;
-            m_ResizeWidth = std::max(width, 1zu);
-            m_ResizeHeight = std::max(height, 1zu);
-        }
-
-    private:
-        void RebuildEditorUIForProjectChange();
-
-    private:
-        std::unique_ptr<EditorUI> m_EditorUI;
-        DSMEngine* m_Engine;
-        bool m_ShouldResizeRenderer = false;
-        size_t m_ResizeWidth = 0;
-        size_t m_ResizeHeight = 0;
-    };
+private:
+    std::unique_ptr<EditorUI> m_EditorUI;
+    DSMEngine* m_Engine;
+    bool m_ShouldResizeRenderer = false;
+    size_t m_ResizeWidth = 0;
+    size_t m_ResizeHeight = 0;
+};
 } // namespace DSM
 
 #endif

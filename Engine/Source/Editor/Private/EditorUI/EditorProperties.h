@@ -6,17 +6,16 @@
 #include "EditorUI/ComponentDrawer/CameraDrawer.h"
 
 namespace DSM {
-    class EditorProperties : public Widget
-    {
-    public:
-        EditorProperties(EditorUI* editorUI);
+class EditorProperties : public Widget
+{
+public:
+    EditorProperties(EditorUI* editorUI);
 
-        void OnGUIEnabled() override;
+    void OnGUIEnabled() override;
 
-    private:
-        std::unique_ptr<ComponentDrawerManager> m_ComponentDrawerManager;
-    };
-}
-
+private:
+    std::unique_ptr<ComponentDrawerManager> m_ComponentDrawerManager;
+};
+} // namespace DSM
 
 #endif // __EDITOR_PROPERTIES_H__

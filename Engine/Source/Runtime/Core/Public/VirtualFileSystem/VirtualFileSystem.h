@@ -8,42 +8,39 @@
 #include <vector>
 #include "DSM/Engine/ModuleExport.h"
 
-namespace DSM
+namespace DSM {
+class DSM_CORE_API VirtualFileSystem
 {
-    class DSM_CORE_API VirtualFileSystem
-    {
-    public:
-        void ClearMounts();
+public:
+    void ClearMounts();
 
-        std::expected<void, PathError> Mount(MountPoint mount);
-        std::expected<void, PathError> Unmount(
-            std::string_view virtualRoot,
-            const std::filesystem::path& physicalRoot);
+    std::expected<void, PathError> Mount(MountPoint mount);
+    std::expected<void, PathError>
+        Unmount(std::string_view virtualRoot, const std::filesystem::path& physicalRoot);
 
-        std::expected<std::filesystem::path, PathError> ResolveForRead(const VirtualPath& path) const;
+    std::expected<std::filesystem::path, PathError> ResolveForRead(const VirtualPath& path) const;
 
-        std::expected<std::filesystem::path, PathError> ResolveForWrite(const VirtualPath& path) const;
+    std::expected<std::filesystem::path, PathError> ResolveForWrite(const VirtualPath& path) const;
 
-        std::vector<VirtualPath> Enumerate(
-            std::string_view virtualRoot,
-            const std::filesystem::path& relativeDirectory) const;
+    std::vector<VirtualPath> Enumerate(
+        std::string_view virtualRoot,
+        const std::filesystem::path& relativeDirectory) const;
 
-        std::optional<MountPoint> FindProvider(const VirtualPath& path) const;
-        std::expected<VirtualPath, PathError> ToVirtualPath(const std::filesystem::path& physicalPath) const;
+    std::optional<MountPoint> FindProvider(const VirtualPath& path) const;
+    std::expected<VirtualPath, PathError>
+        ToVirtualPath(const std::filesystem::path& physicalPath) const;
 
-        [[nodiscard]] bool Exists(const VirtualPath& path) const;
-        [[nodiscard]] const std::vector<MountPoint>& GetMounts() const noexcept { return m_Mounts; }
+    [[nodiscard]] bool Exists(const VirtualPath& path) const;
+    [[nodiscard]] const std::vector<MountPoint>& GetMounts() const noexcept { return m_Mounts; }
 
-    private:
-        static bool IsWithin(
-            const std::filesystem::path& root,
-            const std::filesystem::path& candidate);
+private:
+    static bool IsWithin(const std::filesystem::path& root, const std::filesystem::path& candidate);
 
-        std::vector<const MountPoint*> FindMounts(std::string_view virtualRoot) const;
+    std::vector<const MountPoint*> FindMounts(std::string_view virtualRoot) const;
 
-    private:
-        std::vector<MountPoint> m_Mounts{};
-    };
-}
+private:
+    std::vector<MountPoint> m_Mounts{};
+};
+} // namespace DSM
 
 #endif

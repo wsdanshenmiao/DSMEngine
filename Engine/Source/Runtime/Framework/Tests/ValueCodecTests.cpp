@@ -8,66 +8,62 @@
 #include <unordered_map>
 #include <vector>
 
-namespace DSM::Tests
+namespace DSM::Tests {
+struct Item
 {
-    struct Item
-    {
-        std::string id{};
-        int count{};
-    };
+    std::string id{};
+    int count{};
+};
 
-    struct Inventory
-    {
-        std::string ownerName{};
-        std::vector<Item> items{};
-        std::unordered_map<std::string, float> cooldowns{};
-        std::optional<Item> equipment{};
+struct Inventory
+{
+    std::string ownerName{};
+    std::vector<Item> items{};
+    std::unordered_map<std::string, float> cooldowns{};
+    std::optional<Item> equipment{};
 
-        bool IsEmpty() const { return items.empty(); }
-    };
+    bool IsEmpty() const { return items.empty(); }
+};
 
-    struct WeaponId
-    {
-        int value{};
-    };
+struct WeaponId
+{
+    int value{};
+};
 
-    SerializationValue dsm_serialize_value(const WeaponId& value)
-    {
-        return SerializationValue::Integer(value.value);
-    }
-
-    bool dsm_deserialize_value(
-        const SerializationValue& input,
-        WeaponId& output)
-    {
-        if(!input.IsInteger())
-        {
-            return false;
-        }
-        output.value = static_cast<int>(input.AsInteger());
-        return true;
-    }
-
-    struct WithAdl
-    {
-        WeaponId weapon{};
-    };
-
-    struct WithMethod
-    {
-        int value{};
-        int Get() const { return value; }
-    };
-
-    struct NotAggregate
-    {
-        NotAggregate() = default;
-        int value{};
-
-    private:
-        int hidden{};
-    };
+SerializationValue dsm_serialize_value(const WeaponId& value)
+{
+    return SerializationValue::Integer(value.value);
 }
+
+bool dsm_deserialize_value(const SerializationValue& input, WeaponId& output)
+{
+    if (!input.IsInteger()) {
+        return false;
+    }
+    output.value = static_cast<int>(input.AsInteger());
+    return true;
+}
+
+struct WithAdl
+{
+    WeaponId weapon{};
+};
+
+struct WithMethod
+{
+    int value{};
+    int Get() const { return value; }
+};
+
+struct NotAggregate
+{
+    NotAggregate() = default;
+    int value{};
+
+private:
+    int hidden{};
+};
+} // namespace DSM::Tests
 
 int main()
 {
@@ -105,23 +101,17 @@ int main()
     using IntArray = std::array<int, 3>;
     IntArray sequence{1, 2, 3};
     SerializationValue sequenceEncoded{};
-    assert(ValueCodec<IntArray>::Encode(
-        sequence,
-        sequenceEncoded));
+    assert(ValueCodec<IntArray>::Encode(sequence, sequenceEncoded));
     assert(sequenceEncoded.IsArray());
     IntArray sequenceRestored{};
-    assert(ValueCodec<IntArray>::Decode(
-        sequenceEncoded,
-        sequenceRestored));
+    assert(ValueCodec<IntArray>::Decode(sequenceEncoded, sequenceRestored));
     assert(sequence == sequenceRestored);
 
     Math::Vector3 vector{1.0f, 2.0f, 3.0f};
     SerializationValue vectorEncoded{};
     assert(ValueCodec<Math::Vector3>::Encode(vector, vectorEncoded));
     Math::Vector3 vectorRestored{};
-    assert(ValueCodec<Math::Vector3>::Decode(
-        vectorEncoded,
-        vectorRestored));
+    assert(ValueCodec<Math::Vector3>::Decode(vectorEncoded, vectorRestored));
     assert((vectorRestored - vector).NearZero());
     return 0;
 }

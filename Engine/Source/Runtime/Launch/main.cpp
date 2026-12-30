@@ -11,49 +11,44 @@
 #include <iostream>
 #include <string>
 
-namespace
+namespace {
+DSM::UpscalerMode ParseUpscaler(const std::string& value)
 {
-    DSM::UpscalerMode ParseUpscaler(const std::string& value)
-    {
-        if (value == "dlss-quality") return DSM::UpscalerMode::DlssQuality;
-        if (value == "dlss-balanced") return DSM::UpscalerMode::DlssBalanced;
-        if (value == "dlss-performance") return DSM::UpscalerMode::DlssPerformance;
-        if (value == "dlss-ultra-performance") return DSM::UpscalerMode::DlssUltraPerformance;
-        if (value == "dlaa") return DSM::UpscalerMode::Dlaa;
-        return DSM::UpscalerMode::Taa;
-    }
-
-    bool ParseResolution(
-        const std::string& value,
-        uint32_t& width,
-        uint32_t& height)
-    {
-        const size_t separator = value.find_first_of("xX");
-        if (separator == std::string::npos ||
-            separator == 0 ||
-            separator + 1 >= value.size()) {
-            return false;
-        }
-        uint32_t parsedWidth = 0;
-        uint32_t parsedHeight = 0;
-        const auto widthResult = std::from_chars(
-            value.data(), value.data() + separator, parsedWidth);
-        const auto heightResult = std::from_chars(
-            value.data() + separator + 1, value.data() + value.size(), parsedHeight);
-        if (widthResult.ec != std::errc{} ||
-            heightResult.ec != std::errc{} ||
-            widthResult.ptr != value.data() + separator ||
-            heightResult.ptr != value.data() + value.size() ||
-            parsedWidth == 0 ||
-            parsedHeight == 0) {
-            return false;
-        }
-        width = parsedWidth;
-        height = parsedHeight;
-        return true;
-    }
-
+    if (value == "dlss-quality")
+        return DSM::UpscalerMode::DlssQuality;
+    if (value == "dlss-balanced")
+        return DSM::UpscalerMode::DlssBalanced;
+    if (value == "dlss-performance")
+        return DSM::UpscalerMode::DlssPerformance;
+    if (value == "dlss-ultra-performance")
+        return DSM::UpscalerMode::DlssUltraPerformance;
+    if (value == "dlaa")
+        return DSM::UpscalerMode::Dlaa;
+    return DSM::UpscalerMode::Taa;
 }
+
+bool ParseResolution(const std::string& value, uint32_t& width, uint32_t& height)
+{
+    const size_t separator = value.find_first_of("xX");
+    if (separator == std::string::npos || separator == 0 || separator + 1 >= value.size()) {
+        return false;
+    }
+    uint32_t parsedWidth = 0;
+    uint32_t parsedHeight = 0;
+    const auto widthResult = std::from_chars(value.data(), value.data() + separator, parsedWidth);
+    const auto heightResult =
+        std::from_chars(value.data() + separator + 1, value.data() + value.size(), parsedHeight);
+    if (widthResult.ec != std::errc{} || heightResult.ec != std::errc{} ||
+        widthResult.ptr != value.data() + separator ||
+        heightResult.ptr != value.data() + value.size() || parsedWidth == 0 || parsedHeight == 0) {
+        return false;
+    }
+    width = parsedWidth;
+    height = parsedHeight;
+    return true;
+}
+
+} // namespace
 
 int main(int argc, char** argv)
 {
@@ -69,43 +64,33 @@ int main(int argc, char** argv)
     uint32_t windowWidth = 0;
     uint32_t windowHeight = 0;
 
-    for (int index = 1; index < argc; ++index)
-    {
+    for (int index = 1; index < argc; ++index) {
         const std::string argument = argv[index];
-        if (argument == "--project" && index + 1 < argc)
-        {
+        if (argument == "--project" && index + 1 < argc) {
             projectFile = argv[++index];
         }
-        else if (argument == "--runtime-manifest" && index + 1 < argc)
-        {
+        else if (argument == "--runtime-manifest" && index + 1 < argc) {
             runtimeManifest = argv[++index];
         }
-        else if (argument == "--validate-runtime")
-        {
+        else if (argument == "--validate-runtime") {
             validateRuntime = true;
         }
-        else if (argument == "--validate-project")
-        {
+        else if (argument == "--validate-project") {
             validateProject = true;
         }
-        else if (argument == "--no-streamline")
-        {
+        else if (argument == "--no-streamline") {
             enableStreamline = false;
         }
-        else if (argument == "--debug-layer")
-        {
+        else if (argument == "--debug-layer") {
             enableDebugLayer = true;
         }
-        else if (argument == "--no-vsync")
-        {
+        else if (argument == "--no-vsync") {
             disableVSync = true;
         }
-        else if (argument == "--smoke-frames" && index + 1 < argc)
-        {
+        else if (argument == "--smoke-frames" && index + 1 < argc) {
             smokeFrames = std::atoi(argv[++index]);
         }
-        else if (argument.starts_with("--resolution="))
-        {
+        else if (argument.starts_with("--resolution=")) {
             if (!ParseResolution(
                     argument.substr(std::string{"--resolution="}.size()),
                     windowWidth,
@@ -114,15 +99,14 @@ int main(int argc, char** argv)
                 return 2;
             }
         }
-        else if (argument.starts_with("--upscaler="))
-        {
+        else if (argument.starts_with("--upscaler=")) {
             upscalerMode = ParseUpscaler(argument.substr(std::string{"--upscaler="}.size()));
         }
     }
 
-    if (projectFile.empty() || runtimeManifest.empty())
-    {
-        std::cerr << "用法: DSMEngine.exe --project <file.dsmproj> --runtime-manifest <file.runtime.json>\n";
+    if (projectFile.empty() || runtimeManifest.empty()) {
+        std::cerr << "用法: DSMEngine.exe --project <file.dsmproj> --runtime-manifest "
+                     "<file.runtime.json>\n";
         return 2;
     }
 
@@ -130,8 +114,7 @@ int main(int argc, char** argv)
     std::vector<DSM::HostSupport::RuntimeManifestModule> modules{};
     std::string error{};
     if (!DSM::HostSupport::ReadProjectDescriptor(projectFile, project, error) ||
-        !DSM::HostSupport::ReadRuntimeManifest(runtimeManifest, project, modules, error))
-    {
+        !DSM::HostSupport::ReadRuntimeManifest(runtimeManifest, project, modules, error)) {
         std::cerr << error << '\n';
         return 3;
     }
@@ -147,8 +130,7 @@ int main(int argc, char** argv)
     parameters.upscalerMode = upscalerMode;
     parameters.windowWidth = windowWidth;
     parameters.windowHeight = windowHeight;
-    if (!engine.StartEngine(parameters))
-    {
+    if (!engine.StartEngine(parameters)) {
         std::cerr << "Engine Runtime 启动失败\n";
         return 5;
     }
@@ -163,45 +145,36 @@ int main(int argc, char** argv)
     services.argv = argv;
 
     DSM::HostSupport::ProjectModuleSession session{};
-    if (!session.Load(modules, error) || !session.Start(services, error))
-    {
+    if (!session.Load(modules, error) || !session.Start(services, error)) {
         std::cerr << error << '\n';
         engine.ShutDownEngine();
         return 6;
     }
 
     const std::vector<std::string> loadedIds = session.GetIds();
-    for (const auto& id : loadedIds)
-    {
+    for (const auto& id : loadedIds) {
         std::cout << "DSMEngine 已加载项目模块: " << id << '\n';
     }
 
     int exitCode = 0;
-    if (validateRuntime || validateProject)
-    {
-        if (!session.ValidateProject(error))
-        {
+    if (validateRuntime || validateProject) {
+        if (!session.ValidateProject(error)) {
             std::cerr << error << '\n';
             exitCode = 7;
         }
     }
-    else
-    {
-        if (smokeFrames > 0)
-        {
-            for (int frame = 0; frame < smokeFrames && engine.IsRunning(); ++frame)
-            {
+    else {
+        if (smokeFrames > 0) {
+            for (int frame = 0; frame < smokeFrames && engine.IsRunning(); ++frame) {
                 engine.Update();
             }
         }
-        else
-        {
+        else {
             engine.Run();
         }
     }
 
-    if (!session.Stop(error))
-    {
+    if (!session.Stop(error)) {
         std::cerr << error << '\n';
         exitCode = exitCode == 0 ? 8 : exitCode;
     }

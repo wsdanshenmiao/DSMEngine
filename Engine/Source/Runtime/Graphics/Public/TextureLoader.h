@@ -7,13 +7,12 @@
 
 #include <string>
 
-namespace DSM::Graphics
-{
-    DSM_GRAPHICS_API TextureHandle LoadDdsTextureFromFile(
-        IDevice* device,
-        const std::string& filename,
-        const std::string& debugName,
-        bool forceSRGB);
+namespace DSM::Graphics {
+DSM_GRAPHICS_API TextureHandle LoadDdsTextureFromFile(
+    IDevice* device,
+    const std::string& filename,
+    const std::string& debugName,
+    bool forceSRGB);
 }
 
 #endif

@@ -2,26 +2,24 @@
 #ifndef __SINGLETON_H__
 #define __SINGLETON_H__
 
-
 namespace DSM {
-    template<typename T>
-    class Singleton
+template <typename T>
+class Singleton
+{
+public:
+    Singleton(const Singleton&) = delete;
+    Singleton& operator=(const Singleton&) = delete;
+
+    static T& GetInstance()
     {
-    public:
-        Singleton(const Singleton&) = delete;
-        Singleton& operator=(const Singleton&) = delete;
+        static T instance;
+        return instance;
+    }
 
-        static T& GetInstance()
-        {
-            static T instance;
-            return instance;
-        }
-
-    protected:
-        Singleton() = default;
-        virtual ~Singleton() = default;
-    };
-}
-
+protected:
+    Singleton() = default;
+    virtual ~Singleton() = default;
+};
+} // namespace DSM
 
 #endif

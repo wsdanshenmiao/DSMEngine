@@ -5,17 +5,15 @@
 #include "DSM/Engine/ModuleExport.h"
 #include "Device.h"
 
-namespace DSM
+namespace DSM {
+struct GraphicsDeviceDesc
 {
-    struct GraphicsDeviceDesc
-    {
-        IMessageCallback* messageCallback = nullptr;
-        bool enableDebugLayer = true;
-        bool logBufferLifetime = false;
-    };
+    IMessageCallback* messageCallback = nullptr;
+    bool enableDebugLayer = true;
+    bool logBufferLifetime = false;
+};
 
-    DSM_GRAPHICS_API DeviceHandle CreateGraphicsDevice(
-        const GraphicsDeviceDesc& desc);
-}
+DSM_GRAPHICS_API DeviceHandle CreateGraphicsDevice(const GraphicsDeviceDesc& desc);
+} // namespace DSM
 
 #endif

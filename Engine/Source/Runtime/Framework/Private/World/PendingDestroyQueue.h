@@ -4,32 +4,19 @@
 #include <vector>
 #include "FrameworkTypes.h"
 
-namespace DSM
+namespace DSM {
+class PendingDestroyQueue
 {
-    class PendingDestroyQueue
-    {
-    public:
-        void Append(EntityId entity)
-        {
-            m_Pending.push_back(entity);
-        }
+public:
+    void Append(EntityId entity) { m_Pending.push_back(entity); }
 
-        std::span<const EntityId> Pending() const noexcept
-        {
-            return m_Pending;
-        }
+    std::span<const EntityId> Pending() const noexcept { return m_Pending; }
 
-        bool Empty() const noexcept
-        {
-            return m_Pending.empty();
-        }
+    bool Empty() const noexcept { return m_Pending.empty(); }
 
-        void Clear() noexcept
-        {
-            m_Pending.clear();
-        }
+    void Clear() noexcept { m_Pending.clear(); }
 
-    private:
-        std::vector<EntityId> m_Pending{};
-    };
-}
+private:
+    std::vector<EntityId> m_Pending{};
+};
+} // namespace DSM
