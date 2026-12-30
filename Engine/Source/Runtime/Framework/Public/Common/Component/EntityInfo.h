@@ -15,7 +15,6 @@ namespace DSM
     template <>
     struct ComponentTraits<EntityInfo>
     {
-        static constexpr std::string_view stableName{"DSM.EntityInfo"};
         static constexpr GameObjectComponentPolicy gameObject{true, false, false};
     };
 }

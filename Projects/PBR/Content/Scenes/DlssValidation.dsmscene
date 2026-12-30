@@ -1,96 +1,142 @@
 {
     "objects": [
         {
-            "components": {
-                "DSM.Light": {
-                    "color": [
-                        4.199999809265137,
-                        3.5999999046325684,
-                        2.799999952316284,
-                        1.0
-                    ],
-                    "direction": [
-                        0.0,
-                        -0.9999999403953552,
-                        5.960464477539063e-08
-                    ],
-                    "innerAngle": 0.0,
-                    "outerAngle": 0.0,
-                    "position": [
-                        1.7999999523162842,
-                        1.600000023841858,
-                        1.399999976158142
-                    ],
-                    "range": 7.0,
-                    "type": 1
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationPointLightWarm",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        1.7999999523162842,
-                        1.600000023841858,
-                        1.399999976158142
-                    ],
-                    "rotation": [
-                        0.7071067690849304,
-                        0.0,
-                        -0.0,
-                        0.7071067690849304
-                    ],
-                    "scale": [
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
+                {
+                    "fields": {
+                        "color": [
+                            4.199999809265137,
+                            3.5999999046325684,
+                            2.799999952316284,
+                            1.0
+                        ],
+                        "direction": [
+                            0.0,
+                            -0.9999999403953552,
+                            5.960464477539063e-08
+                        ],
+                        "innerAngle": 0.0,
+                        "kind": 1,
+                        "outerAngle": 0.0,
+                        "position": [
+                            1.7999999523162842,
+                            1.600000023841858,
+                            1.399999976158142
+                        ],
+                        "range": 7.0
+                    },
+                    "type": {
+                        "localName": "Light",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "position": [
+                            1.7999999523162842,
+                            1.600000023841858,
+                            1.399999976158142
+                        ],
+                        "rotation": [
+                            0.7071067690849304,
+                            0.0,
+                            -0.0,
+                            0.7071067690849304
+                        ],
+                        "scale": [
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationPointLightWarm",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.Light": {
-                    "color": [
-                        1.5,
-                        2.4000000953674316,
-                        4.199999809265137,
-                        1.0
-                    ],
-                    "direction": [
-                        0.0,
-                        -0.9999999403953552,
-                        5.960464477539063e-08
-                    ],
-                    "innerAngle": 0.0,
-                    "outerAngle": 0.0,
-                    "position": [
-                        -1.899999976158142,
-                        1.100000023841858,
-                        2.4000000953674316
-                    ],
-                    "range": 6.0,
-                    "type": 1
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationPointLightCool",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        -1.899999976158142,
-                        1.100000023841858,
-                        2.4000000953674316
-                    ],
-                    "rotation": [
-                        0.7071067690849304,
-                        0.0,
-                        -0.0,
-                        0.7071067690849304
-                    ],
-                    "scale": [
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
+                {
+                    "fields": {
+                        "color": [
+                            1.5,
+                            2.4000000953674316,
+                            4.199999809265137,
+                            1.0
+                        ],
+                        "direction": [
+                            0.0,
+                            -0.9999999403953552,
+                            5.960464477539063e-08
+                        ],
+                        "innerAngle": 0.0,
+                        "kind": 1,
+                        "outerAngle": 0.0,
+                        "position": [
+                            -1.899999976158142,
+                            1.100000023841858,
+                            2.4000000953674316
+                        ],
+                        "range": 6.0
+                    },
+                    "type": {
+                        "localName": "Light",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "position": [
+                            -1.899999976158142,
+                            1.100000023841858,
+                            2.4000000953674316
+                        ],
+                        "rotation": [
+                            0.7071067690849304,
+                            0.0,
+                            -0.0,
+                            0.7071067690849304
+                        ],
+                        "scale": [
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationPointLightCool",
             "parent": -1,
@@ -103,395 +149,681 @@
                     "type": "pbr.dlss-validation.motion"
                 }
             ],
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/MoverCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/MoverCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "DlssValidation_Moving",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        4.181814193725586,
-                        0.28468775749206543,
-                        3.549999952316284
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.550000011920929,
-                        0.550000011920929,
-                        0.550000011920929
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            5.633193016052246,
+                            0.1822764277458191,
+                            3.549999952316284
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.550000011920929,
+                            0.550000011920929,
+                            0.550000011920929
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/MoverCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/MoverCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/MoverCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "fixtureId": 1,
+                        "motionSpeed": 1.399999976158142
+                    },
+                    "type": {
+                        "localName": "DlssValidation.Motion",
+                        "ownerModuleId": "pbr.runtime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "DlssValidation_Moving",
             "parent": -1,
-            "projectComponents": {
-                "PBR.DlssValidation.Motion": "1.4,1"
-            },
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/BlueCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBar_5",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        1.2000000476837158,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            1.2000000476837158,
+                            0.550000011920929,
+                            4.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.2800000011920929,
+                            2.0999999046325684,
+                            0.25
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBar_5",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/BlueCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBar_3",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        0.0,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            0.0,
+                            0.550000011920929,
+                            4.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.2800000011920929,
+                            2.0999999046325684,
+                            0.25
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBar_3",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/RedCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBar_0",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        -1.7999999523162842,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            -1.7999999523162842,
+                            0.550000011920929,
+                            4.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.2800000011920929,
+                            2.0999999046325684,
+                            0.25
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/RedCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBar_0",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.Light": {
-                    "color": [
-                        1.149999976158142,
-                        1.100000023841858,
-                        1.0,
-                        1.0
-                    ],
-                    "direction": [
-                        -0.3995009660720825,
-                        -0.7990017533302307,
-                        0.44943875074386597
-                    ],
-                    "innerAngle": 0.0,
-                    "outerAngle": 0.0,
-                    "position": [
-                        0.0,
-                        0.0,
-                        0.0
-                    ],
-                    "range": 0.0,
-                    "type": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationDirectionalLight",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        0.0,
-                        0.0,
-                        0.0
-                    ],
-                    "rotation": [
-                        0.4173254072666168,
-                        -0.3179939389228821,
-                        0.15866680443286896,
-                        0.836387574672699
-                    ],
-                    "scale": [
-                        1.0,
-                        1.0,
-                        1.0
-                    ]
+                {
+                    "fields": {
+                        "color": [
+                            1.149999976158142,
+                            1.100000023841858,
+                            1.0,
+                            1.0
+                        ],
+                        "direction": [
+                            -0.3995009660720825,
+                            -0.7990017533302307,
+                            0.44943875074386597
+                        ],
+                        "innerAngle": 0.0,
+                        "kind": 0,
+                        "outerAngle": 0.0,
+                        "position": [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
+                        "range": 0.0
+                    },
+                    "type": {
+                        "localName": "Light",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "position": [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
+                        "rotation": [
+                            0.4173254072666168,
+                            -0.3179939389228821,
+                            0.15866680443286896,
+                            0.836387574672699
+                        ],
+                        "scale": [
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationDirectionalLight",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/BaseCube.obj",
-                    "castShadow": false,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/BaseCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBackdrop",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        0.0,
-                        0.6000000238418579,
-                        6.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        7.0,
-                        4.0,
-                        0.20000000298023224
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            0.0,
+                            0.6000000238418579,
+                            6.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            7.0,
+                            4.0,
+                            0.20000000298023224
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": false,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/BaseCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/BaseCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/BaseCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBackdrop",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/BlueCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBar_1",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        -1.2000000476837158,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            -1.2000000476837158,
+                            0.550000011920929,
+                            4.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.2800000011920929,
+                            2.0999999046325684,
+                            0.25
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/BlueCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBar_1",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/RedCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBar_2",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        -0.6000000238418579,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            -0.6000000238418579,
+                            0.550000011920929,
+                            4.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.2800000011920929,
+                            2.0999999046325684,
+                            0.25
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/RedCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBar_2",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/BaseCube.obj",
-                    "castShadow": false,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/BaseCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationFloor",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        0.0,
-                        -1.350000023841858,
-                        3.0
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        8.0,
-                        0.20000000298023224,
-                        7.0
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            0.0,
+                            -1.350000023841858,
+                            3.0
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            8.0,
+                            0.20000000298023224,
+                            7.0
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": false,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/BaseCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/BaseCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/BaseCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationFloor",
             "parent": -1,
@@ -504,132 +836,235 @@
                     "type": "pbr.dlss-validation.transparent-motion"
                 }
             ],
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/GlassPanel.obj",
-                    "castShadow": false,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/GlassPanel.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": false,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "DlssValidation_Transparent",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        1.3020374774932861,
-                        0.550000011920929,
-                        3.0
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        2.5,
-                        2.200000047683716,
-                        0.10000000149011612
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            0.26614588499069214,
+                            0.550000011920929,
+                            3.0
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            2.5,
+                            2.200000047683716,
+                            0.10000000149011612
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": false,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/GlassPanel.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/GlassPanel.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/GlassPanel.obj"
+                        },
+                        "receiveShadow": false,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "fixtureId": 2,
+                        "motionSpeed": 0.8999999761581421
+                    },
+                    "type": {
+                        "localName": "DlssValidation.Motion",
+                        "ownerModuleId": "pbr.runtime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "DlssValidation_Transparent",
             "parent": -1,
-            "projectComponents": {
-                "PBR.DlssValidation.Motion": "0.9,2"
-            },
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/RedCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBar_6",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        1.7999999523162842,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            1.7999999523162842,
+                            0.550000011920929,
+                            4.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.2800000011920929,
+                            2.0999999046325684,
+                            0.25
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/RedCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBar_6",
             "parent": -1,
             "tag": "Validation"
         },
         {
-            "components": {
-                "DSM.MeshRenderer": {
-                    "assetPath": "/Game/Models/DlssValidation/RedCube.obj",
-                    "castShadow": true,
-                    "enabled": true,
-                    "materialIndices": [
-                        0
-                    ],
-                    "materials": [
-                        {
-                            "local": "material:1",
-                            "source": "/Game/Models/DlssValidation/RedCube.obj"
-                        }
-                    ],
-                    "meshKey": "/0",
-                    "receiveShadow": true,
-                    "renderLayer": 0
+            "components": [
+                {
+                    "fields": {
+                        "enabled": true,
+                        "name": "ValidationBar_4",
+                        "tag": "Validation"
+                    },
+                    "type": {
+                        "localName": "EntityInfo",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 },
-                "DSM.Transform.Local": {
-                    "position": [
-                        0.6000000238418579,
-                        0.550000011920929,
-                        4.199999809265137
-                    ],
-                    "rotation": [
-                        0.0,
-                        0.0,
-                        0.0,
-                        1.0
-                    ],
-                    "scale": [
-                        0.2800000011920929,
-                        2.0999999046325684,
-                        0.25
-                    ]
+                {
+                    "fields": {
+                        "position": [
+                            0.6000000238418579,
+                            0.550000011920929,
+                            4.199999809265137
+                        ],
+                        "rotation": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "scale": [
+                            0.2800000011920929,
+                            2.0999999046325684,
+                            0.25
+                        ]
+                    },
+                    "type": {
+                        "localName": "LocalTransform",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
+                },
+                {
+                    "fields": {
+                        "castShadow": true,
+                        "enabled": true,
+                        "materialIndices": [
+                            0
+                        ],
+                        "materials": [
+                            {
+                                "kind": 1,
+                                "local": "material:1",
+                                "source": "/Game/Models/DlssValidation/RedCube.obj"
+                            }
+                        ],
+                        "mesh": {
+                            "kind": 0,
+                            "local": "mesh:/0",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "model": {
+                            "kind": 2,
+                            "local": "model",
+                            "source": "/Game/Models/DlssValidation/RedCube.obj"
+                        },
+                        "receiveShadow": true,
+                        "renderLayer": 0
+                    },
+                    "type": {
+                        "localName": "MeshRenderer",
+                        "ownerModuleId": "DSMEngineRuntime"
+                    }
                 }
-            },
+            ],
             "enabled": true,
             "name": "ValidationBar_4",
             "parent": -1,
@@ -637,5 +1072,5 @@
         }
     ],
     "scenePath": "/Game/Scenes/DlssValidation.dsmscene",
-    "schemaVersion": 2
+    "schemaVersion": 3
 }

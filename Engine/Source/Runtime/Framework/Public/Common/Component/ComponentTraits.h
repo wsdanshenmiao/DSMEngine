@@ -15,13 +15,12 @@ namespace DSM
     template <typename T>
     struct ComponentTraits
     {
-        static constexpr std::string_view stableName{};
         static constexpr GameObjectComponentPolicy gameObject{};
     };
 
     inline uint64_t HashComponentTypeName(
         std::string_view ownerModuleId,
-        std::string_view stableName) noexcept
+        std::string_view localName) noexcept
     {
         uint64_t hash = 14695981039346656037ull;
         const auto append = [&](std::string_view text)
@@ -35,14 +34,14 @@ namespace DSM
             hash *= 1099511628211ull;
         };
         append(ownerModuleId);
-        append(stableName);
+        append(localName);
         return hash != 0 ? hash : 1;
     }
 
     inline ComponentTypeId MakeComponentTypeId(
         std::string_view ownerModuleId,
-        std::string_view stableName) noexcept
+        std::string_view localName) noexcept
     {
-        return ComponentTypeId{HashComponentTypeName(ownerModuleId, stableName)};
+        return ComponentTypeId{HashComponentTypeName(ownerModuleId, localName)};
     }
 }

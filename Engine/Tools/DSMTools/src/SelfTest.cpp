@@ -408,6 +408,14 @@ namespace dsm::tools
                     "single_include" / "entt" / "entt.hpp",
                 "thirdparty:entt");
             write_text_file(
+                root / "Engine" / "Source" / "ThirdParty" / "boost" /
+                    "pfr" / "include" / "boost" / "pfr" / "core.hpp",
+                "thirdparty:boost-pfr");
+            write_text_file(
+                root / "Engine" / "Source" / "ThirdParty" / "boost" /
+                    "pfr" / "LICENSE_1_0.txt",
+                "Boost Software License 1.0");
+            write_text_file(
                 root / "Engine" / "Source" / "Contracts" / "DSM" / "Schema" /
                     "sample.schema.json",
                 "{}");
@@ -432,7 +440,7 @@ namespace dsm::tools
             const auto manifest = read_json_file(sdkRoot / "sdk.json", "sdk");
             expect(manifest["schemaVersion"] == 1, "SDK schemaVersion");
             expect(manifest["configuration"] == "Debug", "SDK configuration");
-            expect(manifest["include"].size() == 17, "SDK include 数量");
+            expect(manifest["include"].size() == 19, "SDK include 数量");
             expect(manifest["importLibs"].size() == 1, "SDK importLibs 数量");
             expect(
                 manifest["include"][0]["path"] ==

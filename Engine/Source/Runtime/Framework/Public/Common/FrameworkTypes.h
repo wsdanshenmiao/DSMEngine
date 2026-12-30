@@ -4,6 +4,8 @@
 
 namespace DSM
 {
+    class SerializationValue;
+
     // 稳定身份只保存编号，不拥有 World；有效编号之外的实例对象不可访问。
     struct WorldHandle
     {
@@ -33,6 +35,11 @@ namespace DSM
         constexpr bool IsValid() const noexcept { return value != 0; }
         constexpr bool operator==(const AssetId&) const noexcept = default;
     };
+
+    SerializationValue dsm_serialize_value(const AssetId& value);
+    bool dsm_deserialize_value(
+        const SerializationValue& input,
+        AssetId& output);
 
     enum class UpdatePhase : uint8_t
     {

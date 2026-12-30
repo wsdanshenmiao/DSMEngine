@@ -1,5 +1,6 @@
 #include "RuntimeHostSupport.h"
 #include "DSM/Engine/DSMEngineRuntimeApi.h"
+#include "ComponentRuntimeLifecycle.h"
 
 #include <nlohmann/json.hpp>
 
@@ -306,6 +307,7 @@ namespace DSM::HostSupport
                 loaded.api->shutdown == nullptr)
             {
                 error = "项目模块 ABI、ID 或构建版本不匹配: " + record.id;
+                (void)DSM::Runtime::RemoveComponentOwner(record.id);
                 m_Modules.push_back(std::move(loaded));
                 FreeLoaded();
                 return false;
@@ -319,6 +321,7 @@ namespace DSM::HostSupport
     {
         if (failed != nullptr)
         {
+            (void)DSM::Runtime::RemoveComponentOwner(failed->id);
             if (failed->api != nullptr && failed->api->shutdown != nullptr)
             {
                 (void)failed->api->shutdown(failed->state);
@@ -330,6 +333,7 @@ namespace DSM::HostSupport
         {
             if (it->registered)
             {
+                (void)DSM::Runtime::RemoveComponentOwner(it->id);
                 (void)it->api->shutdown(it->state);
                 it->registered = false;
                 it->started = false;
@@ -343,12 +347,30 @@ namespace DSM::HostSupport
     {
         for (auto& module : m_Modules)
         {
+            const auto activation =
+                DSM::Runtime::ActivateComponentOwner(module.id);
+            if (activation.result !=
+                DSM::ComponentRegistration::ComponentOwnerActivationResult::Ok)
+            {
+                error = "项目模块组件目录激活失败: " + module.id +
+                    " (result=" +
+                    std::to_string(static_cast<unsigned>(activation.result)) +
+                    ", registration=" +
+                    std::to_string(
+                        static_cast<unsigned>(activation.registrationError)) +
+                    ")";
+                (void)DSM::Runtime::RemoveComponentOwner(module.id);
+                RollbackRegistered();
+                FreeLoaded();
+                return false;
+            }
             void* state = nullptr;
             const int32_t result = module.api->registerModule(&services, &state);
             module.state = state;
             if (result != 0)
             {
                 error = "项目模块 Register 失败: " + module.id;
+                (void)DSM::Runtime::RemoveComponentOwner(module.id);
                 RollbackRegistered(&module);
                 FreeLoaded();
                 return false;
@@ -377,6 +399,18 @@ namespace DSM::HostSupport
         {
             if (it->registered)
             {
+                const auto removal =
+                    DSM::Runtime::RemoveComponentOwner(it->id);
+                if (removal != DSM::ModuleUnloadResult::Ready)
+                {
+                    if (ok)
+                    {
+                        error = "项目模块组件仍在清理，拒绝卸载: " + it->id;
+                    }
+                    ok = false;
+                    m_KeepLoaded = true;
+                    continue;
+                }
                 const int32_t result = it->api->shutdown(it->state);
                 if (result != 0)
                 {

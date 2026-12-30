@@ -1,6 +1,6 @@
 set(DSM_THIRD_PARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
-foreach(required IN ITEMS assimp glfw dxc entt imgui ImGuizmo json spdlog stb_image DDSTextureLoader)
+foreach(required IN ITEMS assimp glfw dxc entt imgui ImGuizmo json spdlog stb_image DDSTextureLoader boost/pfr)
     if(NOT EXISTS "${DSM_THIRD_PARTY_DIR}/${required}")
         message(FATAL_ERROR "缺少本地第三方依赖: ${DSM_THIRD_PARTY_DIR}/${required}")
     endif()
@@ -43,6 +43,8 @@ add_subdirectory(glfw EXCLUDE_FROM_ALL)
 
 add_library(EngineEnTT INTERFACE)
 target_include_directories(EngineEnTT INTERFACE "${DSM_THIRD_PARTY_DIR}/entt/single_include")
+add_library(EngineBoostPfr INTERFACE)
+target_include_directories(EngineBoostPfr INTERFACE "${DSM_THIRD_PARTY_DIR}/boost/pfr/include")
 add_library(EngineJson INTERFACE)
 target_include_directories(EngineJson INTERFACE "${DSM_THIRD_PARTY_DIR}/json/include")
 add_library(EngineSpdlog INTERFACE)

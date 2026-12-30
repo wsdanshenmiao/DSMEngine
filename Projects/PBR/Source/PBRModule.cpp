@@ -89,8 +89,7 @@ namespace
 
     int32_t ShutdownModule(void*)
     {
-        DSM::PbrValidation::UnregisterDlssValidationScripts();
-        return 0;
+        return DSM::Runtime::UnloadProjectModule("pbr.runtime") ? 0 : 5;
     }
 
     int32_t ValidateProject(void*)

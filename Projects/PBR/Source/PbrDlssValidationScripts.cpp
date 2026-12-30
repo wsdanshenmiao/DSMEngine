@@ -10,7 +10,6 @@
 #include "ProjectRuntime.h"
 #include "World.h"
 
-#include <charconv>
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
@@ -27,48 +26,6 @@ namespace DSM::PbrValidation
             "pbr.dlss-validation.motion";
         constexpr std::string_view kTransparentScriptType =
             "pbr.dlss-validation.transparent-motion";
-
-        std::string EncodeMotionData(const DlssValidationMotionData& data)
-        {
-            char speedBuffer[32]{};
-            const auto speed = std::to_chars(
-                std::begin(speedBuffer),
-                std::end(speedBuffer),
-                data.motionSpeed,
-                std::chars_format::general);
-            if(speed.ec != std::errc{})
-            {
-                throw std::runtime_error("无法编码项目组件浮点数据");
-            }
-            return std::string{speedBuffer, speed.ptr} + "," +
-                std::to_string(data.fixtureId);
-        }
-
-        DlssValidationMotionData DecodeMotionData(std::string_view payload)
-        {
-            const size_t separator = payload.find(',');
-            if(separator == std::string_view::npos)
-            {
-                throw std::runtime_error("项目组件数据缺少分隔符");
-            }
-            DlssValidationMotionData data{};
-            const auto speed = std::from_chars(
-                payload.data(),
-                payload.data() + separator,
-                data.motionSpeed);
-            const auto fixture = std::from_chars(
-                payload.data() + separator + 1,
-                payload.data() + payload.size(),
-                data.fixtureId);
-            if(speed.ec != std::errc{} ||
-                fixture.ec != std::errc{} ||
-                speed.ptr != payload.data() + separator ||
-                fixture.ptr != payload.data() + payload.size())
-            {
-                throw std::runtime_error("项目组件数据格式无效");
-            }
-            return data;
-        }
 
         class DlssValidationMotionBehaviour : public Behaviour
         {
@@ -156,30 +113,6 @@ namespace DSM::PbrValidation
         };
     }
 
-    bool RegisterValidationComponent(World world)
-    {
-        if(!world.IsValid())
-        {
-            return false;
-        }
-        ComponentRegistrationOptions options{};
-        options.ownerModuleId = kOwnerModuleId;
-        options.save = [](const void* raw, std::string& output)
-        {
-            const auto* data =
-                static_cast<const DlssValidationMotionData*>(raw);
-            output = EncodeMotionData(*data);
-        };
-        options.load = [](void* raw, std::string_view input)
-        {
-            *static_cast<DlssValidationMotionData*>(raw) =
-                DecodeMotionData(input);
-        };
-        return RegisterComponent<DlssValidationMotionData>(
-            world.GetHandle(),
-            std::move(options)) == ComponentRegistrationResult::Ok;
-    }
-
     bool ValidateValidationComponent(World world)
     {
         if(!world.IsValid())
@@ -241,7 +174,7 @@ namespace DSM::PbrValidation
         if(!moving.IsValid() && !transparent.IsValid())
         {
             // 其他场景仍需能通过项目验证；DLSS 验证逻辑只在对应场景对象存在时启用。
-            return true;
+            return Runtime::VerifySceneRoundTrip();
         }
         bool valid = hasEngineComponents(moving, transparent) &&
             hasMotionData(moving, transparent);
@@ -306,16 +239,6 @@ namespace DSM::PbrValidation
                 options);
         if(transparent != BehaviourRegistrationResult::Ok)
         {
-            (void)world.UnregisterBehaviour(
-                kMovingScriptType,
-                kOwnerModuleId);
-            return false;
-        }
-        if(!RegisterValidationComponent(world))
-        {
-            (void)world.UnregisterBehaviour(
-                kTransparentScriptType,
-                kOwnerModuleId);
             (void)world.UnregisterBehaviour(
                 kMovingScriptType,
                 kOwnerModuleId);

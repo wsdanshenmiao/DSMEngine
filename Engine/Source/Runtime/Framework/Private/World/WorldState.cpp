@@ -300,7 +300,6 @@ namespace DSM
         {
             return ModuleUnloadResult::Ready;
         }
-        m_Ecs.Components().RequestOwnerUnload(ownerModuleId);
         auto view = GetEcsView();
         m_Gameplay.RequestModuleUnload(view, ownerModuleId);
         if(m_Running || m_InCleanup)
@@ -308,6 +307,9 @@ namespace DSM
             return ModuleUnloadResult::Pending;
         }
         ProcessPendingCleanup();
+        (void)m_Ecs.Components().DestroyOwnerStorage(
+            m_Ecs.Registry(),
+            ownerModuleId);
         return ModuleUnloadResult::Ready;
     }
 
@@ -365,7 +367,6 @@ namespace DSM
             }
             changed |= m_Gameplay.ProcessPendingRemovals(world);
             changed |= m_Gameplay.CompletePendingModuleUnloads(world);
-            changed |= m_Ecs.Components().CompletePendingOwnerUnloads(m_Ecs.Registry());
             m_Gameplay.SettlePendingEnableStates(world);
         }
         // 正常情况下用户回调最终会收敛；超限说明项目代码持续制造待清理项，调试期立即暴露。

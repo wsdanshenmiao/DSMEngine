@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <string_view>
 #include "MathCommon.h"
-#include "Component/ComponentTraits.h"
 
 namespace DSM
 {
@@ -23,12 +22,5 @@ namespace DSM
         float range{};
         float innerAngle{};
         float outerAngle{};
-    };
-
-    template <>
-    struct ComponentTraits<LightData>
-    {
-        static constexpr std::string_view stableName{"DSM.Light"};
-        static constexpr GameObjectComponentPolicy gameObject{};
     };
 }

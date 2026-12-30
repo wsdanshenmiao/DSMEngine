@@ -3,6 +3,7 @@
 #include "Material.h"
 #include "Mesh.h"
 #include "Model.h"
+#include "SerializationValue.h"
 
 #include <utility>
 
@@ -162,6 +163,47 @@ namespace DSM
         return found != m_StableIds.end() ? AssetId{found->second} : AssetId{};
     }
 
+    bool AssetRegistry::TryGetRecord(
+        AssetId id,
+        AssetRecord& output) const
+    {
+        std::lock_guard lock{m_Mutex};
+        const auto found = m_Entries.find(id.value);
+        if(found == m_Entries.end())
+        {
+            return false;
+        }
+        output = AssetRecord{
+            found->second.kind,
+            found->second.sourceKey,
+            found->second.localKey};
+        return true;
+    }
+
+    AssetId AssetRegistry::ResolveOrLoad(
+        AssetKind kind,
+        std::string_view sourceKey,
+        std::string_view localKey)
+    {
+        if(sourceKey.empty() || localKey.empty())
+        {
+            return {};
+        }
+        if(const AssetId existing = Find(kind, sourceKey, localKey);
+            existing.IsValid())
+        {
+            return existing;
+        }
+
+        const auto model = Model::LoadModel(std::string{sourceKey});
+        if(model == nullptr)
+        {
+            return {};
+        }
+        (void)RegisterModelAssets(model, sourceKey);
+        return Find(kind, sourceKey, localKey);
+    }
+
     std::shared_ptr<Mesh> AssetRegistry::ResolveMesh(AssetId id) const
     {
         std::lock_guard lock{m_Mutex};
@@ -239,5 +281,63 @@ namespace DSM
         std::lock_guard lock{m_Mutex};
         m_Entries.clear();
         m_StableIds.clear();
+    }
+
+    SerializationValue dsm_serialize_value(const AssetId& value)
+    {
+        AssetRecord record{};
+        if(!AssetRegistry::Get().TryGetRecord(value, record))
+        {
+            return SerializationValue::Unsigned(value.value);
+        }
+        SerializationValue::Object fields{};
+        fields.emplace_back(
+            "kind",
+            SerializationValue::Unsigned(
+                static_cast<std::uint64_t>(record.kind)));
+        fields.emplace_back(
+            "source",
+            SerializationValue::String(std::move(record.sourceKey)));
+        fields.emplace_back(
+            "local",
+            SerializationValue::String(std::move(record.localKey)));
+        return SerializationValue::ObjectValue(std::move(fields));
+    }
+
+    bool dsm_deserialize_value(
+        const SerializationValue& input,
+        AssetId& output)
+    {
+        if(input.IsInteger())
+        {
+            output = AssetId{input.AsUnsigned()};
+            return output.IsValid();
+        }
+        if(!input.IsObject())
+        {
+            return false;
+        }
+        const auto* kindValue = input.Find("kind");
+        const auto* sourceValue = input.Find("source");
+        const auto* localValue = input.Find("local");
+        if(kindValue == nullptr ||
+            sourceValue == nullptr ||
+            localValue == nullptr ||
+            !kindValue->IsInteger() ||
+            !sourceValue->IsString() ||
+            !localValue->IsString())
+        {
+            return false;
+        }
+        const std::uint64_t rawKind = kindValue->AsUnsigned();
+        if(rawKind > static_cast<std::uint64_t>(AssetKind::Model))
+        {
+            return false;
+        }
+        output = AssetRegistry::Get().ResolveOrLoad(
+            static_cast<AssetKind>(rawKind),
+            sourceValue->AsString(),
+            localValue->AsString());
+        return output.IsValid();
     }
 }

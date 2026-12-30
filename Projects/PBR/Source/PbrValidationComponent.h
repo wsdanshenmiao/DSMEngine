@@ -1,8 +1,5 @@
 #pragma once
 
-#include "ComponentAccess.h"
-#include "World.h"
-
 #include <cstdint>
 #include <string_view>
 
@@ -15,16 +12,4 @@ namespace DSM::PbrValidation
         uint32_t fixtureId{};
     };
 
-    bool RegisterValidationComponent(World world);
-    bool ValidateValidationComponent(World world);
-}
-
-namespace DSM
-{
-    template <>
-    struct ComponentTraits<PbrValidation::DlssValidationMotionData>
-    {
-        static constexpr std::string_view stableName{"PBR.DlssValidation.Motion"};
-        static constexpr GameObjectComponentPolicy gameObject{ true, true, true };
-    };
 }

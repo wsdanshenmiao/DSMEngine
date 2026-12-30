@@ -150,6 +150,7 @@ function(dsm_add_runtime_facade target)
         PUBLIC
             "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
             "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public"
+            "${CMAKE_SOURCE_DIR}/Engine/Source/ThirdParty/boost/pfr/include"
         PRIVATE
             "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Private")
     target_link_libraries(${target}
@@ -198,7 +199,8 @@ function(dsm_add_runtime_facade target)
             ${project_public_includes})
         target_link_libraries(DSMEngineProjectSdk INTERFACE
             ${target}
-            EngineEnTT)
+            EngineEnTT
+            EngineBoostPfr)
     endif()
 
 endfunction()

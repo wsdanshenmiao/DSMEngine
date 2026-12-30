@@ -681,7 +681,7 @@ namespace dsm::tools
             std::string source;
             std::string destination;
         };
-        const std::array<HeaderGroup, 13> headerGroups{{
+        const std::array<HeaderGroup, 14> headerGroups{{
             {"Engine/Source/Runtime/Math/Public", "Runtime/Math"},
             {"Engine/Source/Runtime/Core/Public", "Runtime/Core"},
             {"Engine/Source/Runtime/Platform/Public", "Runtime/Platform"},
@@ -694,7 +694,8 @@ namespace dsm::tools
             {"Engine/Source/Runtime/Project/Public", "Runtime/Project"},
             {"Engine/Source/Runtime/Render/Public", "Runtime/Render"},
             {"Engine/Source/Runtime/EngineRuntime/Public", "Runtime/EngineRuntime"},
-            {"Engine/Source/ThirdParty/entt/single_include", "ThirdParty/entt"}}};
+            {"Engine/Source/ThirdParty/entt/single_include", "ThirdParty/entt"},
+            {"Engine/Source/ThirdParty/boost/pfr/include", "ThirdParty/boost/pfr"}}};
         for (const auto& group : headerGroups)
         {
             const auto sourceRoot = root / path_from_utf8(group.source);
@@ -717,6 +718,13 @@ namespace dsm::tools
                     false);
             }
         }
+
+        copy_file(
+            root / "Engine" / "Source" / "ThirdParty" / "boost" / "pfr" /
+                "LICENSE_1_0.txt",
+            includeRoot / "ThirdParty" / "boost" / "pfr" / "LICENSE_1_0.txt",
+            "SDK 许可证",
+            false);
 
         const auto schemaSourceRoot =
             root / "Engine" / "Source" / "Contracts" / "DSM" / "Schema";

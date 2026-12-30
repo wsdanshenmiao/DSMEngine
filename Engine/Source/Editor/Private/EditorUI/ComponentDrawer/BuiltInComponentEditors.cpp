@@ -23,16 +23,16 @@ namespace DSM
     void RegisterBuiltInComponentEditors(ComponentEditorRegistry& registry)
     {
         registry.Register(
-            ComponentTraits<LocalTransformData>::stableName,
+            "LocalTransform",
             &CreateDrawer<TransformDrawer>);
         registry.Register(
-            ComponentTraits<CameraData>::stableName,
+            "Camera",
             &CreateDrawer<CameraDrawer>);
         registry.Register(
-            ComponentTraits<LightData>::stableName,
+            "Light",
             &CreateDrawer<LightDrawer>);
         registry.Register(
-            ComponentTraits<MeshRendererData>::stableName,
+            "MeshRenderer",
             &CreateDrawer<MeshRendererDrawer>);
     }
 }

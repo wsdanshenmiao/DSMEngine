@@ -3,6 +3,7 @@
 #include "Diagnostics.h"
 #include "Macro.h"
 #include "WorldFactory.h"
+#include "ComponentSchemaInstaller.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,7 +49,7 @@ namespace DSM::Runtime::Detail
 
         World CreateManagedWorld()
         {
-            return CreateWorld(
+            World world = CreateWorld(
                 [](const BehaviourFailure& failure)
                 {
                     DSM_CORE_ERROR(
@@ -59,6 +60,12 @@ namespace DSM::Runtime::Detail
                         failure.entity.value,
                         failure.message);
                 });
+            if(!ComponentSchemaInstaller::Get().InstallIntoWorld(world))
+            {
+                world.Shutdown();
+                return {};
+            }
+            return world;
         }
 
         World EnsureActiveWorld()
@@ -78,6 +85,8 @@ namespace DSM::Runtime::Detail
     void ResetRuntimeWorlds()
     {
         ShutdownRuntimeWorlds();
+        ComponentSchemaInstaller::Get().ResetActiveOwners();
+        (void)ComponentSchemaInstaller::Get().ActivateOwner("DSMEngineRuntime");
         auto& collection = Worlds();
         collection.worlds.push_back(CreateManagedWorld());
         collection.activeIndex = 0;
@@ -123,6 +132,11 @@ namespace DSM::Runtime::Detail
     World GetActiveRuntimeWorld()
     {
         return EnsureActiveWorld();
+    }
+
+    std::vector<World> GetRuntimeWorlds()
+    {
+        return Worlds().worlds;
     }
 
     bool UnloadRuntimeModule(std::string_view ownerModuleId)

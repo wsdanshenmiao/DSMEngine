@@ -8,6 +8,9 @@ target_include_directories(DSMEditorHost PRIVATE
     "${CMAKE_SOURCE_DIR}/Engine"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Launch"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Core/Public"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Common"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Ecs"
+    "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Framework/Public/Gameplay"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/Render/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/RenderCore/Public"
     "${CMAKE_SOURCE_DIR}/Engine/Source/Runtime/EngineRuntime/Public")

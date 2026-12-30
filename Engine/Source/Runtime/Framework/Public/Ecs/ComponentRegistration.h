@@ -1,210 +1,241 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
-#include <concepts>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <typeindex>
 #include <typeinfo>
 #include <utility>
-#include <vector>
-#include <entt/entt.hpp>
+
 #include "DSM/Engine/ModuleExport.h"
 #include "Component/ComponentTraits.h"
-#include "ComponentAccess.h"
+#include "ComponentSchemaTypes.h"
+#include "ComponentReflection.h"
+#include "SerializationValue.h"
 
 namespace DSM
 {
-    enum class ComponentRegistrationResult : uint8_t
-    {
-        Ok,
-        InvalidName,
-        DuplicateStableName,
-        DuplicateRuntimeType,
-        InvalidOwner,
-        WorldRunning,
-        ModuleUnloading,
-        HasLiveInstances
-    };
+    class ComponentRegistry;
+}
 
-    using ComponentSaveFunction = std::function<void(const void*, std::string&)>;
-    using ComponentLoadFunction = std::function<void(void*, std::string_view)>;
-    using ComponentEditorFunction = std::function<void(void*)>;
+namespace DSM::ComponentRegistration
+{
+    class ComponentSchemaDescriptor;
 
-    struct ComponentRegistrationOptions
+    struct ComponentRuntimeOps
     {
-        std::string_view ownerModuleId{};
-        ComponentSaveFunction save{};
-        ComponentLoadFunction load{};
-        ComponentEditorFunction editor{};
-    };
-
-    // 操作由知道具体 T 的组件作者模块实例化；Framework 只持有函数指针。
-    struct ComponentOperations
-    {
-        size_t size{};
-        size_t alignment{};
         void* (*emplace)(
             void* registry,
-            uint32_t entity,
+            std::uint32_t entity,
             void* value,
             bool replace){};
         void* (*tryGet)(
             void* registry,
-            uint32_t entity) noexcept {};
+            std::uint32_t entity) noexcept{};
         bool (*remove)(
             void* registry,
-            uint32_t entity){};
-        uint32_t (*removeAll)(void* registry){};
-        void* (*createDefault)(){};
-        void (*destroyDefault)(void* value){};
-        bool (*resetStorage)(void* registry){};
+            std::uint32_t entity){};
+        std::uint32_t (*destroyStorage)(void* registry){};
     };
 
-    struct SerializableComponentType
+    struct ComponentPersistenceOps
     {
-        ComponentTypeId id{};
-        std::string stableName{};
+        bool (*encode)(
+            const void* component,
+            SerializationValue& output){};
+        bool (*validate)(
+            const SerializationValue& input){};
+        bool (*decodeAndEmplace)(
+            void* registry,
+            std::uint32_t entity,
+            const SerializationValue& input,
+            bool replace){};
     };
 
-    struct ComponentRegistrationDescriptor
+    namespace Detail
     {
-        ComponentTypeId id{};
-        std::string stableName{};
-        std::string ownerModuleId{};
-        std::type_index runtimeType{typeid(void)};
-        GameObjectComponentPolicy policy{};
-        ComponentOperations operations{};
-        ComponentSaveFunction save{};
-        ComponentLoadFunction load{};
-        ComponentEditorFunction editor{};
-    };
-
-    DSM_RUNTIME_API ComponentRegistrationResult RegisterComponentRaw(
-        WorldHandle world,
-        ComponentRegistrationDescriptor descriptor);
-    DSM_RUNTIME_API ComponentRegistrationResult UnregisterComponent(
-        WorldHandle world,
-        ComponentTypeId type,
-        std::string_view ownerModuleId);
-    DSM_RUNTIME_API std::vector<SerializableComponentType>
-    GetSerializableComponentTypes(WorldHandle world);
-    DSM_RUNTIME_API bool SaveComponentValue(
-        WorldHandle world,
-        EntityId entity,
-        ComponentTypeId type,
-        std::string& output);
-    DSM_RUNTIME_API bool ValidateComponentValue(
-        WorldHandle world,
-        ComponentTypeId type,
-        std::string_view input) noexcept;
-    DSM_RUNTIME_API bool LoadComponentValue(
-        WorldHandle world,
-        EntityId entity,
-        ComponentTypeId type,
-        std::string_view input);
-
-    template <FrameworkComponent T>
-    ComponentRegistrationDescriptor MakeComponentRegistrationDescriptor(
-        ComponentRegistrationOptions options)
-    {
-        using Value = std::remove_cvref_t<T>;
-        ComponentOperations operations{
-            sizeof(Value),
-            alignof(Value),
-            [](void* rawRegistry, uint32_t rawEntity, void* rawValue, bool)
-                -> void*
+        template <typename T>
+        void* EmplaceComponent(
+            void* rawRegistry,
+            std::uint32_t rawEntity,
+            void* rawValue,
+            bool replace)
+        {
+            if(rawRegistry == nullptr || rawValue == nullptr)
             {
-                auto& registry = *static_cast<entt::registry*>(rawRegistry);
-                auto& value = *static_cast<Value*>(rawValue);
+                return nullptr;
+            }
+            auto& registry = *static_cast<entt::registry*>(rawRegistry);
+            const auto entity = static_cast<entt::entity>(rawEntity);
+            if(!registry.valid(entity) ||
+                (!replace && registry.all_of<T>(entity)))
+            {
+                return nullptr;
+            }
+            auto& value = *static_cast<T*>(rawValue);
+            if(replace)
+            {
                 return static_cast<void*>(
-                    &registry.emplace_or_replace<Value>(
-                        static_cast<entt::entity>(rawEntity),
-                        std::move(value)));
-            },
-            [](void* rawRegistry, uint32_t rawEntity) noexcept -> void*
-            {
-                auto& registry = *static_cast<entt::registry*>(rawRegistry);
-                return registry.try_get<Value>(
-                    static_cast<entt::entity>(rawEntity));
-            },
-            [](void* rawRegistry, uint32_t rawEntity) -> bool
-            {
-                auto& registry = *static_cast<entt::registry*>(rawRegistry);
-                const auto entity = static_cast<entt::entity>(rawEntity);
-                if(!registry.all_of<Value>(entity))
-                {
-                    return false;
-                }
-                registry.remove<Value>(entity);
-                return true;
-            },
-            [](void* rawRegistry) -> uint32_t
-            {
-                auto& registry = *static_cast<entt::registry*>(rawRegistry);
-                std::vector<entt::entity> entities;
-                for(const entt::entity entity : registry.view<Value>())
-                {
-                    entities.push_back(entity);
-                }
-                for(const entt::entity entity : entities)
-                {
-                    registry.remove<Value>(entity);
-                }
-                return static_cast<uint32_t>(entities.size());
-            },
-            []() -> void*
-            {
-                if constexpr(std::default_initializable<Value>)
-                {
-                    return new Value{};
-                }
-                else
-                {
-                    return nullptr;
-                }
-            },
-            [](void* value)
-            {
-                delete static_cast<Value*>(value);
-            },
-            [](void* rawRegistry) -> bool
-            {
-                auto& registry = *static_cast<entt::registry*>(rawRegistry);
-                return registry.reset(entt::type_hash<Value>::value());
-            }};
+                    &registry.emplace_or_replace<T>(entity, std::move(value)));
+            }
+            return static_cast<void*>(
+                &registry.emplace<T>(entity, std::move(value)));
+        }
 
-        constexpr std::string_view stableName =
-            ComponentTraits<Value>::stableName;
-        return ComponentRegistrationDescriptor{
-            MakeComponentTypeId(options.ownerModuleId, stableName),
-            std::string{stableName},
-            std::string{options.ownerModuleId},
-            std::type_index(typeid(Value)),
-            ComponentTraits<Value>::gameObject,
-            operations,
-            std::move(options.save),
-            std::move(options.load),
-            std::move(options.editor)};
+        template <typename T>
+        void* TryGetComponent(
+            void* rawRegistry,
+            std::uint32_t rawEntity) noexcept
+        {
+            if(rawRegistry == nullptr)
+            {
+                return nullptr;
+            }
+            auto& registry = *static_cast<entt::registry*>(rawRegistry);
+            const auto entity = static_cast<entt::entity>(rawEntity);
+            return registry.valid(entity)
+                ? static_cast<void*>(registry.try_get<T>(entity))
+                : nullptr;
+        }
+
+        template <typename T>
+        bool RemoveComponent(
+            void* rawRegistry,
+            std::uint32_t rawEntity)
+        {
+            if(rawRegistry == nullptr)
+            {
+                return false;
+            }
+            auto& registry = *static_cast<entt::registry*>(rawRegistry);
+            const auto entity = static_cast<entt::entity>(rawEntity);
+            if(!registry.valid(entity) || !registry.all_of<T>(entity))
+            {
+                return false;
+            }
+            registry.remove<T>(entity);
+            return true;
+        }
+
+        template <typename T>
+        std::uint32_t DestroyStorage(void* rawRegistry)
+        {
+            if(rawRegistry == nullptr)
+            {
+                return 0;
+            }
+            auto& registry = *static_cast<entt::registry*>(rawRegistry);
+            const std::uint32_t count =
+                static_cast<std::uint32_t>(registry.view<T>().size());
+            (void)registry.reset(entt::type_hash<T>::value());
+            return count;
+        }
+
+        DSM_RUNTIME_API ComponentSchemaRegistrationResult
+        RegisterComponentSchema(ComponentSchemaDescriptor descriptor);
     }
 
-    template <FrameworkComponent T>
-    ComponentRegistrationResult RegisterComponent(
-        WorldHandle world,
-        ComponentRegistrationOptions options = {})
+    class ComponentSchemaDescriptor final
     {
-        if(options.ownerModuleId.empty())
+    public:
+        ComponentTypeId id{};
+        std::type_index runtimeType{typeid(void)};
+        std::string ownerModuleId{};
+        std::string localName{};
+        bool persistent{true};
+
+        ComponentSchemaDescriptor(
+            ComponentTypeId componentType,
+            std::type_index type,
+            std::string owner,
+            std::string local,
+            bool isPersistent,
+            ComponentRuntimeOps runtime,
+            ComponentPersistenceOps persistence)
+            : id(componentType)
+            , runtimeType(type)
+            , ownerModuleId(std::move(owner))
+            , localName(std::move(local))
+            , persistent(isPersistent)
+            , m_RuntimeOps(runtime)
+            , m_PersistenceOps(persistence)
         {
-            return ComponentRegistrationResult::InvalidOwner;
         }
-        if(ComponentTraits<std::remove_cvref_t<T>>::stableName.empty())
+
+    private:
+        friend class ::DSM::ComponentRegistry;
+
+        ComponentRuntimeOps m_RuntimeOps{};
+        ComponentPersistenceOps m_PersistenceOps{};
+    };
+
+    namespace Detail
+    {
+        template <typename T>
+        ComponentSchemaDescriptor MakeComponentSchema(
+            std::string_view ownerModuleId,
+            std::string_view localName,
+            bool persistent = true)
         {
-            return ComponentRegistrationResult::InvalidName;
+            using Value = std::remove_cvref_t<T>;
+            static_assert(
+                ReflectedComponent<Value>,
+                "DSM_REGISTER_COMPONENT 只支持公开字段、默认构造、无继承的聚合组件");
+
+            ComponentRuntimeOps runtimeOps{
+                &EmplaceComponent<Value>,
+                &TryGetComponent<Value>,
+                &RemoveComponent<Value>,
+                &DestroyStorage<Value>};
+            ComponentPersistenceOps persistenceOps{
+                &EncodeComponent<Value>,
+                &ValidateComponent<Value>,
+                &DecodeAndEmplaceComponent<Value>};
+
+            return ComponentSchemaDescriptor{
+                MakeComponentTypeId(ownerModuleId, localName),
+                std::type_index(typeid(Value)),
+                std::string{ownerModuleId},
+                std::string{localName},
+                persistent,
+                runtimeOps,
+                persistenceOps};
         }
-        return RegisterComponentRaw(
-            world,
-            MakeComponentRegistrationDescriptor<T>(std::move(options)));
+
+        template <typename T>
+        void RegisterRuntimeOnlySchema(
+            std::string_view ownerModuleId,
+            std::string_view localName)
+        {
+            (void)RegisterComponentSchema(
+                MakeComponentSchema<T>(ownerModuleId, localName, false));
+        }
+
+        template <typename T>
+        class AutoComponentRegistrar final
+        {
+        public:
+            AutoComponentRegistrar(
+                std::string_view ownerModuleId,
+                std::string_view localName)
+            {
+                (void)RegisterComponentSchema(
+                    MakeComponentSchema<T>(
+                        ownerModuleId,
+                        localName));
+            }
+        };
     }
 }
+
+#define DSM_DETAIL_CONCAT_IMPL(left, right) left##right
+#define DSM_DETAIL_CONCAT(left, right) DSM_DETAIL_CONCAT_IMPL(left, right)
+
+#define DSM_REGISTER_COMPONENT(Type, LocalName)                                     \
+    namespace                                                                       \
+    {                                                                               \
+        [[maybe_unused]] const ::DSM::ComponentRegistration::Detail::               \
+            AutoComponentRegistrar<Type>                                            \
+                DSM_DETAIL_CONCAT(g_DSMComponentRegistrar_, __LINE__){              \
+                    DSM_MODULE_ID, LocalName};                                      \
+    }

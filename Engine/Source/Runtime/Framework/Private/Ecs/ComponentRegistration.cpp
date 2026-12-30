@@ -1,59 +1,24 @@
-#include "ComponentRegistration.h"
+#include "ComponentSchemaAccess.h"
+
 #include "World/WorldState.h"
 #include "World/WorldTable.h"
 
 namespace DSM
 {
-    ComponentRegistrationResult RegisterComponentRaw(
-        WorldHandle world,
-        ComponentRegistrationDescriptor descriptor)
-    {
-        WorldState* state = GetWorldTable().Resolve(world);
-        if(state == nullptr)
-        {
-            return ComponentRegistrationResult::InvalidOwner;
-        }
-        if(!state->CanRegisterTypes())
-        {
-            return ComponentRegistrationResult::WorldRunning;
-        }
-        return state->GetEcsState().Components().Register(std::move(descriptor));
-    }
-
-    ComponentRegistrationResult UnregisterComponent(
-        WorldHandle world,
-        ComponentTypeId type,
-        std::string_view ownerModuleId)
-    {
-        WorldState* state = GetWorldTable().Resolve(world);
-        if(state == nullptr)
-        {
-            return ComponentRegistrationResult::InvalidOwner;
-        }
-        if(!state->CanRegisterTypes())
-        {
-            return ComponentRegistrationResult::WorldRunning;
-        }
-        return state->GetEcsState().Components().Unregister(
-            state->GetEcsState().Registry(),
-            type,
-            ownerModuleId);
-    }
-
-    std::vector<SerializableComponentType>
-    GetSerializableComponentTypes(WorldHandle world)
+    std::span<const ComponentRegistration::ComponentSchemaDescriptor>
+    GetComponentSchemas(WorldHandle world)
     {
         WorldState* state = GetWorldTable().Resolve(world);
         return state != nullptr
-            ? state->GetEcsState().Components().GetSerializableTypes()
-            : std::vector<SerializableComponentType>{};
+            ? state->GetEcsState().Components().GetSchemas()
+            : std::span<const ComponentRegistration::ComponentSchemaDescriptor>{};
     }
 
     bool SaveComponentValue(
         WorldHandle world,
         EntityId entity,
         ComponentTypeId type,
-        std::string& output)
+        SerializationValue& output)
     {
         WorldState* state = GetWorldTable().Resolve(world);
         return state != nullptr &&
@@ -68,7 +33,7 @@ namespace DSM
     bool ValidateComponentValue(
         WorldHandle world,
         ComponentTypeId type,
-        std::string_view input) noexcept
+        const SerializationValue& input) noexcept
     {
         WorldState* state = GetWorldTable().Resolve(world);
         return state != nullptr &&
@@ -79,7 +44,8 @@ namespace DSM
         WorldHandle world,
         EntityId entity,
         ComponentTypeId type,
-        std::string_view input)
+        const SerializationValue& input,
+        bool replace)
     {
         WorldState* state = GetWorldTable().Resolve(world);
         return state != nullptr &&
@@ -88,6 +54,39 @@ namespace DSM
                 state->GetEcsState().Registry(),
                 entity,
                 type,
-                input);
+                input,
+                replace);
+    }
+
+    namespace Detail
+    {
+        bool InstallComponentSchema(
+            WorldHandle world,
+            ComponentRegistration::ComponentSchemaDescriptor descriptor)
+        {
+            WorldState* state = GetWorldTable().Resolve(world);
+            return state != nullptr &&
+                state->CanRegisterTypes() &&
+                state->GetEcsState().Components().InstallSchema(
+                    std::move(descriptor));
+        }
+
+        bool CanInstallComponentSchemas(WorldHandle world) noexcept
+        {
+            const WorldState* state = GetWorldTable().Resolve(world);
+            return state != nullptr && state->CanRegisterTypes();
+        }
+
+        std::uint32_t RemoveComponentOwnerSchemas(
+            WorldHandle world,
+            std::string_view ownerModuleId)
+        {
+            WorldState* state = GetWorldTable().Resolve(world);
+            return state != nullptr && state->CanRegisterTypes()
+                ? state->GetEcsState().Components().DestroyOwnerStorage(
+                      state->GetEcsState().Registry(),
+                      ownerModuleId)
+                : 0;
+        }
     }
 }

@@ -30,6 +30,13 @@ namespace DSM
         std::vector<AssetId> materials{};
     };
 
+    struct AssetRecord
+    {
+        AssetKind kind{AssetKind::Mesh};
+        std::string sourceKey{};
+        std::string localKey{};
+    };
+
     // 热组件只保存稳定 AssetId；资源所有权和从磁盘加载的结果集中在这里。
     class DSM_ASSETS_API AssetRegistry final
     {
@@ -57,6 +64,11 @@ namespace DSM
             AssetKind kind,
             std::string_view sourceKey,
             std::string_view localKey) const;
+        bool TryGetRecord(AssetId id, AssetRecord& output) const;
+        AssetId ResolveOrLoad(
+            AssetKind kind,
+            std::string_view sourceKey,
+            std::string_view localKey);
 
         std::shared_ptr<Mesh> ResolveMesh(AssetId id) const;
         std::shared_ptr<Material> ResolveMaterial(AssetId id) const;

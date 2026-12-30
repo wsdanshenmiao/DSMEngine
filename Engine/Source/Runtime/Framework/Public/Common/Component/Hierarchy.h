@@ -15,7 +15,6 @@ namespace DSM
     template <>
     struct ComponentTraits<Hierarchy>
     {
-        static constexpr std::string_view stableName{"DSM.Hierarchy"};
         static constexpr GameObjectComponentPolicy gameObject{true, false, false};
     };
 }

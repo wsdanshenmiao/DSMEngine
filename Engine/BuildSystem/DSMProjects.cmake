@@ -70,7 +70,9 @@ function(dsm_add_project_from_file project_file)
         add_library(${module_target} SHARED ${module_sources})
         target_compile_features(${module_target} PRIVATE cxx_std_23)
         target_compile_options(${module_target} PRIVATE /utf-8)
-        target_compile_definitions(${module_target} PRIVATE DSM_PROJECT_MODULE_BUILD)
+        target_compile_definitions(${module_target} PRIVATE
+            DSM_PROJECT_MODULE_BUILD
+            DSM_MODULE_ID="${module_id}")
         target_include_directories(${module_target} PRIVATE
             "${CMAKE_SOURCE_DIR}/Engine/Source/Contracts"
             "${module_source_dir}")

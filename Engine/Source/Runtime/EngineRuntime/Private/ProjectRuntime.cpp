@@ -1,8 +1,10 @@
 #include "ProjectRuntime.h"
+#include "ComponentRuntimeLifecycle.h"
 
 #include "DSMEngine.h"
 #include "Project.h"
 #include "RuntimeWorlds.h"
+#include "ComponentSchemaInstaller.h"
 #include "Renderer/CommonPass/RenderResource.h"
 #include "Renderer/ForwardRenderer/ForwardRenderPipeline.h"
 #include "Renderer/DeferredRenderer/DeferredRenderPipeline.h"
@@ -273,5 +275,18 @@ namespace DSM::Runtime
         return project.RoundTripScene(
             Detail::GetActiveRuntimeWorld(),
             project.GetSceneFilePath());
+    }
+
+    ComponentRegistration::ComponentOwnerActivationOutcome
+    ActivateComponentOwner(std::string_view ownerModuleId)
+    {
+        return Detail::ComponentSchemaInstaller::Get().ActivateOwner(
+            ownerModuleId);
+    }
+
+    ModuleUnloadResult RemoveComponentOwner(std::string_view ownerModuleId)
+    {
+        return Detail::ComponentSchemaInstaller::Get().RemoveOwner(
+            ownerModuleId);
     }
 }

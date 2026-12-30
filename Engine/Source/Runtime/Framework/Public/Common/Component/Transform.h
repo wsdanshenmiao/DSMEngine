@@ -22,14 +22,12 @@ namespace DSM
     template <>
     struct ComponentTraits<LocalTransformData>
     {
-        static constexpr std::string_view stableName{"DSM.Transform.Local"};
         static constexpr GameObjectComponentPolicy gameObject{true, true, false};
     };
 
     template <>
     struct ComponentTraits<WorldTransformData>
     {
-        static constexpr std::string_view stableName{"DSM.Transform.World"};
         static constexpr GameObjectComponentPolicy gameObject{true, false, false};
     };
 }
