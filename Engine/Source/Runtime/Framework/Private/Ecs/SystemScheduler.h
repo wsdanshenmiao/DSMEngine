@@ -16,8 +16,8 @@ public:
     void Clear() noexcept;
 
 private:
-    std::array<std::vector<SystemDescriptor>, 3> m_DataSystems{};
-    std::array<std::vector<StructuralSystemDescriptor>, 3> m_StructuralSystems{};
+    std::array<std::vector<SystemDescriptor>, static_cast<size_t>(UpdatePhase::Count)> m_DataSystems{};
+    std::array<std::vector<StructuralSystemDescriptor>, static_cast<size_t>(UpdatePhase::Count)> m_StructuralSystems{};
     uint64_t m_NextSequence{1};
     bool m_Running{};
 };

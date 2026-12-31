@@ -9,8 +9,7 @@
 #include <unordered_set>
 #include "BehaviourInvocation.h"
 #include "BehaviourRegistry.h"
-#include "BehaviourSystem.h"
-#include "Diagnostics.h"
+#include "BehaviourDiagnostics.h"
 #include "EcsView.h"
 
 namespace DSM {
@@ -43,23 +42,22 @@ public:
     bool SetBehaviourEnabled(EcsView& world, Behaviour* instance, bool enabled);
     bool QueryBehaviourActiveAndEnabled(EcsView& world, const Behaviour* instance) const noexcept;
     void* TryGetBehaviourComponent(
+        EcsState& ecs,
         EcsView& world,
         Behaviour* instance,
         std::type_index type) noexcept;
 
     void RequestModuleUnload(EcsView& world, std::string_view ownerModuleId);
     bool CompletePendingModuleUnloads(EcsView& world);
-    void SettlePendingEnableStates(EcsView& world);
+    void SettlePendingEnableStates(EcsState& ecs, EcsView& world);
     bool ProcessPendingRemovals(EcsView& world);
     void RunPhase(EcsView& world, UpdatePhase phase, float deltaTime);
-    void PreparePhase(EcsView& world);
-    void FinalizePendingTransitions(EcsView& world);
+    void PreparePhase(EcsState& ecs, EcsView& world);
+    void FinalizePendingTransitions(EcsState& ecs, EcsView& world);
     void OnEntityDestroying(EcsView& world, EntityId entity);
     void Shutdown(EcsView& world);
 
 private:
-    friend class BehaviourSystem;
-
     BehaviourSet::Entry* ResolveEntry(
         EcsView& world,
         EntityId entity,
@@ -100,7 +98,6 @@ private:
         float deltaTime) noexcept;
 
     BehaviourRegistry m_Types{};
-    BehaviourSystem m_System;
     std::unordered_map<std::string, uint32_t> m_LiveByOwner{};
     std::unordered_map<uint64_t, uint32_t> m_LiveByType{};
     std::unordered_set<std::string> m_UnloadingOwners{};

@@ -1,5 +1,4 @@
 #include "WorldState.h"
-#include "Component/Hierarchy.h"
 #include "Ecs/EntityLifecycle.h"
 #include "World/WorldTable.h"
 #include <algorithm>
@@ -37,25 +36,11 @@ void WorldState::QueueDestroy(EntityId entity)
     }
 
     // 运行期间只登记并标记删除，统一在清理边界销毁，避免迭代中的组件视图和回调上下文失效。
-    std::vector<EntityId> order;
-    auto collect = [&](auto&& self, EntityId id) -> void {
-        const auto raw = ToEntt(id);
-        if (!registry.valid(raw) || m_Ecs.IsPendingDestroy(id)) {
-            return;
-        }
-        if (const auto* hierarchy = registry.try_get<Hierarchy>(raw)) {
-            const auto children = hierarchy->children;
-            for (const EntityId child : children) {
-                self(self, child);
-            }
-        }
-        if (m_Ecs.MarkPendingDestroy(id)) {
-            order.push_back(id);
-        }
-    };
-    collect(collect, entity);
+    const std::vector<EntityId> order = m_Ecs.CollectDestroyOrder(entity);
     for (const EntityId id : order) {
-        m_PendingDestroy.Append(id);
+        if (m_Ecs.MarkPendingDestroy(id)) {
+            m_PendingDestroy.Append(id);
+        }
     }
 
     if (!m_Running && !m_InCleanup) {
@@ -227,7 +212,7 @@ bool WorldState::QueryBehaviourActiveAndEnabled(const Behaviour* instance) const
 void* WorldState::TryGetBehaviourComponent(Behaviour* instance, std::type_index type) noexcept
 {
     auto view = GetEcsView();
-    return m_Gameplay.TryGetBehaviourComponent(view, instance, type);
+    return m_Gameplay.TryGetBehaviourComponent(m_Ecs, view, instance, type);
 }
 
 bool WorldState::RegisterDataSystem(SystemDescriptor descriptor)
@@ -266,12 +251,12 @@ void WorldState::RunPhase(UpdatePhase phase, float deltaTime)
     FlagScope runningScope{m_Running};
     ProcessPendingCleanup();
     auto world = GetEcsView();
-    m_Gameplay.PreparePhase(world);
+    m_Gameplay.PreparePhase(m_Ecs, world);
     ProcessPendingCleanup();
     m_Ecs.RunDataSystems(phase, m_Handle, deltaTime);
     m_Ecs.RunStructuralSystems(phase, m_Handle, deltaTime);
     m_Gameplay.RunPhase(world, phase, deltaTime);
-    m_Gameplay.FinalizePendingTransitions(world);
+    m_Gameplay.FinalizePendingTransitions(m_Ecs, world);
     ProcessPendingCleanup();
     m_Ecs.RunMaintenance();
 }
@@ -288,7 +273,7 @@ void WorldState::ProcessPendingCleanup()
     size_t guard = 0;
     while (changed && guard++ < 1024) {
         changed = false;
-        m_Gameplay.SettlePendingEnableStates(world);
+        m_Gameplay.SettlePendingEnableStates(m_Ecs, world);
         if (!m_PendingDestroy.Empty()) {
             const std::vector<EntityId> pending(
                 m_PendingDestroy.Pending().begin(),
@@ -305,7 +290,7 @@ void WorldState::ProcessPendingCleanup()
         }
         changed |= m_Gameplay.ProcessPendingRemovals(world);
         changed |= m_Gameplay.CompletePendingModuleUnloads(world);
-        m_Gameplay.SettlePendingEnableStates(world);
+        m_Gameplay.SettlePendingEnableStates(m_Ecs, world);
     }
     // 正常情况下用户回调最终会收敛；超限说明项目代码持续制造待清理项，调试期立即暴露。
     assert(!changed && "pending cleanup did not converge");

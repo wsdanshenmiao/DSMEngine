@@ -4,6 +4,8 @@
 #include "FrameworkTypes.h"
 
 namespace DSM {
+
+// 组件的访问策略
 struct GameObjectComponentPolicy
 {
     bool readable{true};
@@ -17,8 +19,7 @@ struct ComponentTraits
     static constexpr GameObjectComponentPolicy gameObject{};
 };
 
-inline uint64_t
-    HashComponentTypeName(std::string_view ownerModuleId, std::string_view localName) noexcept
+inline uint64_t HashComponentTypeName(std::string_view ownerModuleId, std::string_view localName) noexcept
 {
     uint64_t hash = 14695981039346656037ull;
     const auto append = [&](std::string_view text) {
@@ -34,8 +35,7 @@ inline uint64_t
     return hash != 0 ? hash : 1;
 }
 
-inline ComponentTypeId
-    MakeComponentTypeId(std::string_view ownerModuleId, std::string_view localName) noexcept
+inline ComponentTypeId MakeComponentTypeId(std::string_view ownerModuleId, std::string_view localName) noexcept
 {
     return ComponentTypeId{HashComponentTypeName(ownerModuleId, localName)};
 }

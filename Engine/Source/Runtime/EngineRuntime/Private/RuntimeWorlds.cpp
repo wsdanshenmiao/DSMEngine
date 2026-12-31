@@ -1,6 +1,6 @@
 #include "RuntimeWorlds.h"
 
-#include "Diagnostics.h"
+#include "BehaviourDiagnostics.h"
 #include "Macro.h"
 #include "WorldFactory.h"
 #include "ComponentSchemaInstaller.h"

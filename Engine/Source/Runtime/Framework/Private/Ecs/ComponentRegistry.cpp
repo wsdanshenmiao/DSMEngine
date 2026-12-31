@@ -57,8 +57,9 @@ bool ComponentRegistry::Has(entt::registry& registry, EntityId entity, std::type
 {
     const auto* descriptor = Find(runtimeType);
     return descriptor != nullptr &&
-           descriptor->m_RuntimeOps.tryGet(&registry, static_cast<std::uint32_t>(ToEntt(entity))) !=
-               nullptr;
+           descriptor->m_RuntimeOps.tryGet(
+                &registry, 
+                static_cast<std::uint32_t>(ToEntt(entity))) != nullptr;
 }
 
 void* ComponentRegistry::TryGet(
@@ -67,10 +68,10 @@ void* ComponentRegistry::TryGet(
     std::type_index runtimeType) noexcept
 {
     const auto* descriptor = Find(runtimeType);
-    return descriptor != nullptr ? descriptor->m_RuntimeOps.tryGet(
-                                       &registry,
-                                       static_cast<std::uint32_t>(ToEntt(entity)))
-                                 : nullptr;
+    return descriptor != nullptr ? 
+        descriptor->m_RuntimeOps.tryGet(
+            &registry,
+            static_cast<std::uint32_t>(ToEntt(entity))) : nullptr;
 }
 
 void* ComponentRegistry::Emplace(
@@ -82,9 +83,11 @@ void* ComponentRegistry::Emplace(
 {
     auto* descriptor = FindMutable(runtimeType);
     return descriptor != nullptr
-               ? descriptor->m_RuntimeOps
-                     .emplace(&registry, static_cast<std::uint32_t>(ToEntt(entity)), value, replace)
-               : nullptr;
+               ? descriptor->m_RuntimeOps.emplace(
+                    &registry, 
+                    static_cast<std::uint32_t>(ToEntt(entity)), 
+                    value, 
+                    replace) : nullptr;
 }
 
 bool ComponentRegistry::Remove(

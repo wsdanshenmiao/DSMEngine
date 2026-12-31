@@ -25,6 +25,7 @@ struct EntityIdHash
     size_t operator()(EntityId entity) const noexcept { return static_cast<size_t>(entity.value); }
 };
 
+
 struct AssetId
 {
     uint64_t value{};
@@ -39,7 +40,8 @@ enum class UpdatePhase : uint8_t
 {
     FixedUpdate,
     Update,
-    LateUpdate
+    LateUpdate,
+    Count
 };
 
 struct ComponentTypeId

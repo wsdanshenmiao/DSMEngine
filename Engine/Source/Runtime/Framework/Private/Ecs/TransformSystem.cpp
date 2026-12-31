@@ -10,8 +10,7 @@ void UpdateEntity(
     entt::registry& registry,
     entt::entity entity,
     const Math::Matrix4& parentWorld,
-    bool hasParent,
-    uint64_t revision)
+    bool hasParent)
 {
     const auto* local = registry.try_get<LocalTransformData>(entity);
     auto* world = registry.try_get<WorldTransformData>(entity);
@@ -21,7 +20,6 @@ void UpdateEntity(
     const Math::Matrix4 localMatrix =
         Math::GetLocalMatrix(local->position, local->scale, local->rotation);
     world->matrix = hasParent ? localMatrix * parentWorld : localMatrix;
-    world->sourceRevision = revision;
 
     if (const auto* hierarchy = registry.try_get<Hierarchy>(entity)) {
         for (const EntityId childId : hierarchy->children) {
@@ -29,14 +27,14 @@ void UpdateEntity(
             if (registry.valid(child) &&
                 (!registry.all_of<EntityLifecycleState>(child) ||
                  !registry.get<EntityLifecycleState>(child).pendingDestroy)) {
-                UpdateEntity(registry, child, world->matrix, true, revision);
+                UpdateEntity(registry, child, world->matrix, true);
             }
         }
     }
 }
 } // namespace
 
-void TransformSystem::UpdateWorldTransforms(entt::registry& registry, uint64_t structureVersion)
+void TransformSystem::UpdateWorldTransforms(entt::registry& registry)
 {
     // 从根向叶写入，子节点直接复用父节点本次已更新的矩阵。
     std::vector<entt::entity> roots;
@@ -46,7 +44,7 @@ void TransformSystem::UpdateWorldTransforms(entt::registry& registry, uint64_t s
         }
     }
     for (const auto root : roots) {
-        UpdateEntity(registry, root, Math::Matrix4::Identity, false, structureVersion);
+        UpdateEntity(registry, root, Math::Matrix4::Identity, false);
     }
 }
 } // namespace DSM

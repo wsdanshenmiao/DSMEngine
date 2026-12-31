@@ -5,7 +5,7 @@
 #include <memory>
 #include <string_view>
 #include <typeindex>
-#include "Diagnostics.h"
+#include "BehaviourDiagnostics.h"
 #include "EcsView.h"
 #include "Gameplay/GameplayState.h"
 #include "Ecs/EcsState.h"

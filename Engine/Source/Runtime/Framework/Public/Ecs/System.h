@@ -65,6 +65,6 @@ struct StructuralSystemDescriptor
 };
 
 DSM_RUNTIME_API bool RegisterDataSystem(WorldHandle world, SystemDescriptor descriptor);
-DSM_RUNTIME_API bool
-    RegisterStructuralSystem(WorldHandle world, StructuralSystemDescriptor descriptor);
+DSM_RUNTIME_API bool RegisterStructuralSystem(WorldHandle world, StructuralSystemDescriptor descriptor);
+
 } // namespace DSM

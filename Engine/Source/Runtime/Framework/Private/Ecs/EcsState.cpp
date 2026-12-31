@@ -23,7 +23,6 @@ EntityId EcsState::CreateEntity(std::string_view name)
     (void)m_Components.Emplace(m_Registry, id, typeid(Hierarchy), &hierarchy, false);
     (void)m_Components.Emplace(m_Registry, id, typeid(LocalTransformData), &local, false);
     (void)m_Components.Emplace(m_Registry, id, typeid(WorldTransformData), &world, false);
-    ++m_StructureVersion;
     return id;
 }
 
@@ -59,14 +58,13 @@ void EcsState::DestroyEntityNow(EntityId id)
         RemoveRoot(id);
     }
     m_Registry.destroy(entity);
-    ++m_StructureVersion;
 }
 
 bool EcsState::IsPendingDestroy(EntityId id) const noexcept
 {
     const auto entity = ToEntt(id);
-    const auto* state = m_Registry.valid(entity) ? m_Registry.try_get<EntityLifecycleState>(entity)
-                                                 : nullptr;
+    const auto* state = m_Registry.valid(entity) ? 
+        m_Registry.try_get<EntityLifecycleState>(entity) : nullptr;
     return state != nullptr && state->pendingDestroy;
 }
 
@@ -141,7 +139,6 @@ bool EcsState::SetParent(EntityId childId, EntityId parentId)
         AddRoot(childId);
     }
     RecomputeSubtree(child);
-    ++m_StructureVersion;
     return true;
 }
 
@@ -177,6 +174,17 @@ int EcsState::GetDepth(EntityId id) const noexcept
     return depth;
 }
 
+std::vector<EntityId> EcsState::CollectDestroyOrder(EntityId entity) const
+{
+    const std::vector<entt::entity> rawOrder = m_HierarchySystem.CollectDestroyOrder(m_Registry, ToEntt(entity));
+    std::vector<EntityId> order{};
+    order.reserve(rawOrder.size());
+    for (const entt::entity raw : rawOrder) {
+        order.push_back(FromEntt(raw));
+    }
+    return order;
+}
+
 bool EcsState::RegisterDataSystem(SystemDescriptor descriptor)
 {
     return m_Scheduler.RegisterData(std::move(descriptor));
@@ -201,7 +209,7 @@ void EcsState::RunStructuralSystems(UpdatePhase phase, WorldHandle world, float 
 
 void EcsState::RunMaintenance()
 {
-    m_TransformSystem.UpdateWorldTransforms(m_Registry, m_StructureVersion);
+    m_TransformSystem.UpdateWorldTransforms(m_Registry);
 }
 
 void EcsState::Clear() noexcept

@@ -2,7 +2,6 @@
 
 #include <entt/entt.hpp>
 #include <cstddef>
-#include <cstdint>
 #include <string_view>
 #include <vector>
 #include "Component/EntityInfo.h"
@@ -22,14 +21,17 @@ public:
 
     EntityId CreateEntity(std::string_view name);
     void DestroyEntityNow(EntityId entity);
+
     bool IsPendingDestroy(EntityId entity) const noexcept;
     bool MarkPendingDestroy(EntityId entity) noexcept;
+
     bool IsEntityValid(EntityId entity) const noexcept;
     bool SetEntityEnabled(EntityId entity, bool enabled);
     bool SetParent(EntityId child, EntityId parent);
     bool IsEnabled(EntityId entity) const noexcept;
     bool IsActiveInHierarchy(EntityId entity) const noexcept;
     int GetDepth(EntityId entity) const noexcept;
+    std::vector<EntityId> CollectDestroyOrder(EntityId entity) const;
 
     bool RegisterDataSystem(SystemDescriptor descriptor);
     bool RegisterStructuralSystem(StructuralSystemDescriptor descriptor);
@@ -60,6 +62,5 @@ private:
     SystemScheduler m_Scheduler{};
     HierarchySystem m_HierarchySystem{};
     TransformSystem m_TransformSystem{};
-    uint64_t m_StructureVersion{1};
 };
 } // namespace DSM

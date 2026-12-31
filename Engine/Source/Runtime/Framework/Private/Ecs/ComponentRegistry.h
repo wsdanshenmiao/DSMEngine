@@ -47,8 +47,7 @@ public:
     void Clear() noexcept;
 
 private:
-    ComponentRegistration::ComponentSchemaDescriptor*
-        FindMutable(std::type_index runtimeType) noexcept;
+    ComponentRegistration::ComponentSchemaDescriptor* FindMutable(std::type_index runtimeType) noexcept;
     ComponentRegistration::ComponentSchemaDescriptor* FindMutable(ComponentTypeId type) noexcept;
 
     std::vector<ComponentRegistration::ComponentSchemaDescriptor> m_Schemas{};

@@ -56,8 +56,8 @@ void HierarchySystem::Detach(entt::registry& registry, entt::entity child)
     SetParent(registry, child, entt::null);
 }
 
-std::vector<entt::entity>
-    HierarchySystem::CollectDestroyOrder(const entt::registry& registry, entt::entity root) const
+std::vector<entt::entity> HierarchySystem::CollectDestroyOrder(
+    const entt::registry& registry, entt::entity root) const
 {
     std::vector<entt::entity> result;
     if (!registry.valid(root)) {
@@ -69,7 +69,6 @@ std::vector<entt::entity>
         for (const EntityId childId : hierarchy->children) {
             const auto child = ToEntt(childId);
             if (registry.valid(child)) {
-                result.push_back(child);
                 auto descendants = CollectDestroyOrder(registry, child);
                 result.insert(result.end(), descendants.begin(), descendants.end());
             }

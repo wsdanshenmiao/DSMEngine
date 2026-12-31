@@ -4,6 +4,8 @@
 #include "Component/ComponentTraits.h"
 
 namespace DSM {
+
+// 用于表示 GameObject 的基本信息
 struct EntityInfo
 {
     std::string name{"GameObject"};

@@ -1,5 +1,4 @@
 #include "GameplayState.h"
-#include "BehaviourSystem.h"
 #include "Component/Camera.h"
 #include "Component/Light.h"
 #include "Component/MeshRenderer.h"
@@ -7,8 +6,7 @@
 #include "Component/Hierarchy.h"
 #include "Component/Transform.h"
 #include "Ecs/EntityLifecycle.h"
-#include "World/WorldState.h"
-#include "World/WorldTable.h"
+#include "Ecs/EcsState.h"
 #include <algorithm>
 #include <stdexcept>
 #include <vector>
@@ -28,7 +26,7 @@ struct Transition
 } // namespace
 
 GameplayState::GameplayState(BehaviourFailureSink failureSink)
-    : m_System{m_Types, this}, m_FailureSink{std::move(failureSink)}
+    : m_FailureSink{std::move(failureSink)}
 {
 }
 
@@ -332,6 +330,7 @@ bool GameplayState::QueryBehaviourActiveAndEnabled(EcsView& world, const Behavio
 }
 
 void* GameplayState::TryGetBehaviourComponent(
+    EcsState& ecs,
     EcsView& world,
     Behaviour* instance,
     std::type_index type) noexcept
@@ -346,11 +345,7 @@ void* GameplayState::TryGetBehaviourComponent(
     if (!entity.IsValid()) {
         return nullptr;
     }
-    WorldState* state = GetWorldTable().Resolve(world.GetWorldHandle());
-    if (state == nullptr) {
-        return nullptr;
-    }
-    return state->GetEcsState().Components().TryGet(state->GetEcsState().Registry(), entity, type);
+    return ecs.Components().TryGet(ecs.Registry(), entity, type);
 }
 
 void GameplayState::RequestModuleUnload(EcsView& world, std::string_view ownerModuleId)
@@ -388,7 +383,7 @@ bool GameplayState::CompletePendingModuleUnloads(EcsView& world)
     return changed;
 }
 
-void GameplayState::SettlePendingEnableStates(EcsView& world)
+void GameplayState::SettlePendingEnableStates(EcsState& ecs, EcsView& world)
 {
     // 先快照目标状态，再关闭“子先父后”、开启“父先子后”，避免回调改容器时迭代失效。
     auto& registry = const_cast<entt::registry&>(world.Registry());
@@ -424,16 +419,10 @@ void GameplayState::SettlePendingEnableStates(EcsView& world)
     }
 
     for (auto& t : disable) {
-        t.depth =
-            GetWorldTable().Resolve(world.GetWorldHandle())
-                ? GetWorldTable().Resolve(world.GetWorldHandle())->GetEcsState().GetDepth(t.entity)
-                : 0;
+        t.depth = ecs.GetDepth(t.entity);
     }
     for (auto& t : enable) {
-        t.depth =
-            GetWorldTable().Resolve(world.GetWorldHandle())
-                ? GetWorldTable().Resolve(world.GetWorldHandle())->GetEcsState().GetDepth(t.entity)
-                : 0;
+        t.depth = ecs.GetDepth(t.entity);
     }
     std::sort(disable.begin(), disable.end(), [](const Transition& lhs, const Transition& rhs) {
         if (lhs.depth != rhs.depth)
@@ -563,7 +552,13 @@ bool GameplayState::ProcessPendingRemovals(EcsView& world)
 
 void GameplayState::RunPhase(EcsView& world, UpdatePhase phase, float deltaTime)
 {
-    m_System.RunPhase(world, phase, deltaTime, m_Invocations);
+    for (const auto& invocation : m_Invocations.Current()) {
+        InvokePhase(
+            world,
+            {invocation.entity, invocation.instance, invocation.generation},
+            phase,
+            deltaTime);
+    }
     m_PhaseActive = false;
     m_Invocations.Compact([&](const BehaviourInvocation& invocation) {
         const auto* entry =
@@ -572,13 +567,13 @@ void GameplayState::RunPhase(EcsView& world, UpdatePhase phase, float deltaTime)
     });
 }
 
-void GameplayState::PreparePhase(EcsView& world)
+void GameplayState::PreparePhase(EcsState& ecs, EcsView& world)
 {
     // 先固定本阶段调用列表；随后回调中新增的 Behaviour 只能进入下一阶段。
     ++m_PhaseIndex;
     m_PhaseActive = true;
     m_Invocations.CommitNextPhase();
-    SettlePendingEnableStates(world);
+    SettlePendingEnableStates(ecs, world);
 
     auto& registry = const_cast<entt::registry&>(world.Registry());
     struct PendingAttach
@@ -616,12 +611,12 @@ void GameplayState::PreparePhase(EcsView& world)
         Behaviour* instance = entry->instance.get();
         InvokeNoexcept(key, BehaviourCallback::Attach, [instance] { instance->OnAttach(); });
     }
-    SettlePendingEnableStates(world);
+    SettlePendingEnableStates(ecs, world);
 }
 
-void GameplayState::FinalizePendingTransitions(EcsView& world)
+void GameplayState::FinalizePendingTransitions(EcsState& ecs, EcsView& world)
 {
-    SettlePendingEnableStates(world);
+    SettlePendingEnableStates(ecs, world);
     ProcessPendingRemovals(world);
     m_Invocations.Compact([&](const BehaviourInvocation& invocation) {
         const auto* entry =
@@ -669,11 +664,10 @@ void GameplayState::MarkBehaviourFailed(
         if (key.instance == nullptr) {
             return;
         }
-        WorldState* state = GetWorldTable().Resolve(key.instance->m_World);
-        if (state == nullptr) {
+        EcsView world{key.instance->m_World};
+        if (!world.IsValid()) {
             return;
         }
-        EcsView world{key.instance->m_World};
         auto* entry = ResolveEntry(world, key.entity, key.instance, key.generation);
         if (entry == nullptr) {
             return;
@@ -788,11 +782,11 @@ EntityId GameplayState::FindEntityFor(const Behaviour* instance) const noexcept
     if (instance == nullptr || !instance->m_World.IsValid()) {
         return {};
     }
-    WorldState* state = GetWorldTable().Resolve(instance->m_World);
-    if (state == nullptr) {
+    EcsView world{instance->m_World};
+    if (!world.IsValid()) {
         return {};
     }
-    auto& registry = state->GetEcsState().Registry();
+    auto& registry = const_cast<entt::registry&>(world.Registry());
     for (const auto [raw, set] : registry.view<BehaviourSet>().each()) {
         for (const auto& entry : set.entries) {
             if (entry.instance.get() == instance) {
@@ -802,59 +796,4 @@ EntityId GameplayState::FindEntityFor(const Behaviour* instance) const noexcept
     }
     return {};
 }
-
-void BehaviourSystem::RunPhase(
-    EcsView& world,
-    UpdatePhase phase,
-    float deltaTime,
-    const BehaviourInvocationList& invocations)
-{
-    if (m_Owner == nullptr) {
-        return;
-    }
-    for (const auto& invocation : invocations.Current()) {
-        m_Owner->InvokePhase(
-            world,
-            {invocation.entity, invocation.instance, invocation.generation},
-            phase,
-            deltaTime);
-    }
-}
-
-void BehaviourSystem::FinalizePendingTransitions(EcsView& world)
-{
-    if (m_Owner != nullptr) {
-        m_Owner->FinalizePendingTransitions(world);
-    }
-}
-
-namespace Detail {
-bool AddBehaviourByName(WorldHandle world, EntityId entity, std::string_view stableTypeName)
-{
-    WorldState* state = GetWorldTable().Resolve(world);
-    return state != nullptr && state->AddBehaviourByName(entity, stableTypeName);
-}
-
-bool IsBehaviourRegistered(WorldHandle world, std::string_view stableTypeName) noexcept
-{
-    WorldState* state = GetWorldTable().Resolve(world);
-    return state != nullptr && state->IsBehaviourRegistered(stableTypeName);
-}
-
-std::vector<BehaviourInfo> GetBehaviours(WorldHandle world, EntityId entity)
-{
-    WorldState* state = GetWorldTable().Resolve(world);
-    return state != nullptr ? state->GetBehaviours(entity) : std::vector<BehaviourInfo>{};
-}
-
-bool SetBehaviourEnabled(
-    WorldHandle world,
-    EntityId entity,
-    std::string_view stableTypeName,
-    bool enabled)
-{
-    WorldState* state = GetWorldTable().Resolve(world);
-    return state != nullptr && state->SetBehaviourEnabled(entity, stableTypeName, enabled);
-}
-} // namespace Detail
 } // namespace DSM

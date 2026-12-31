@@ -92,5 +92,36 @@ void RemoveBehaviour(WorldHandle world, EntityId entity, std::type_index runtime
         state->RemoveBehaviour(entity, runtimeType);
     }
 }
+
+bool AddBehaviourByName(
+    WorldHandle world,
+    EntityId entity,
+    std::string_view stableTypeName)
+{
+    WorldState* state = GetWorldTable().Resolve(world);
+    return state != nullptr && state->AddBehaviourByName(entity, stableTypeName);
+}
+
+bool IsBehaviourRegistered(WorldHandle world, std::string_view stableTypeName) noexcept
+{
+    WorldState* state = GetWorldTable().Resolve(world);
+    return state != nullptr && state->IsBehaviourRegistered(stableTypeName);
+}
+
+std::vector<BehaviourInfo> GetBehaviours(WorldHandle world, EntityId entity)
+{
+    WorldState* state = GetWorldTable().Resolve(world);
+    return state != nullptr ? state->GetBehaviours(entity) : std::vector<BehaviourInfo>{};
+}
+
+bool SetBehaviourEnabled(
+    WorldHandle world,
+    EntityId entity,
+    std::string_view stableTypeName,
+    bool enabled)
+{
+    WorldState* state = GetWorldTable().Resolve(world);
+    return state != nullptr && state->SetBehaviourEnabled(entity, stableTypeName, enabled);
+}
 } // namespace Detail
 } // namespace DSM

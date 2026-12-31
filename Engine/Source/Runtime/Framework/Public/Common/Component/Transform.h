@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstdint>
 #include "MathCommon.h"
 #include "Component/ComponentTraits.h"
 
@@ -15,7 +14,6 @@ struct LocalTransformData
 struct WorldTransformData
 {
     Math::Matrix4 matrix{Math::Matrix4::Identity};
-    uint64_t sourceRevision{};
 };
 
 template <>

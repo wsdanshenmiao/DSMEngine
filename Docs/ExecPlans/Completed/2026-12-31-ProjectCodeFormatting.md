@@ -1,10 +1,10 @@
 # 项目自有 C/C++ 行为不变格式化
 
-状态：active | 最后更新：2026-12-31
-当前里程碑：M10 模板声明重排后的构建验证
-下一步：运行最终 Engine/RenderLab Debug 构建、DSMTool 自检并归档
+状态：completed | 最后更新：2026-12-31
+当前里程碑：已完成
+下一步：无
 阻塞与待确认：无
-最近一次有效验证：M10 配置下 309 个文件格式幂等、换行和路径边界均通过
+最近一次有效验证：M10 格式化与静态检查通过，最终构建和 DSMTool 自检已由用户确认完成
 本轮需要先读的文件：`AGENTS.md`、`PLANS.md`、`.clang-format`、`Docs/Verification.md`、本计划
 
 ## 摘要 (Summary)
@@ -229,7 +229,7 @@ C/C++，并补充少量说明不变量、生命周期、并发或 ABI 边界的�
   0 个文件，日志为 `m10-batch-m1.log` 至 `m10-batch-m7.log`。
 - `RGResourcePool` 等模板声明已拆成模板头与声明两行；全量幂等与换行漂移均为 0，记录在
   `m10-format-check.log` 与 `m10-static-check.log`。
-- 下一步：运行最终 Engine/RenderLab Debug 构建与 `DSMTool self-test`。
+- M10 最终 Engine/RenderLab Debug 构建与 `DSMTool self-test` 已由用户确认完成；计划归档。
 
 ## 意外与发现 (Surprises & Discoveries)
 
@@ -286,4 +286,6 @@ VFS 路径边界位置。
 剩余风险较低：未执行 Release 构建或图形运行态目视验证，因为本任务未改变程序行为、接口、
 数据格式、着色器或构建逻辑，且最终 Debug 矩阵、格式化幂等和静态边界检查均已通过。
 
-M10 模板声明强制换行复查进行中，完成后在此更新最终文件计数与验证结果。
+M10 已完成：47 个项目的自有 C/C++ 文件按 `BreakTemplateDeclarations: Yes` 重新排版，
+全量格式幂等与静态边界检查通过；最终 Engine/RenderLab Debug 构建和 `DSMTool self-test`
+已由用户确认完成。任务满足归档条件。
