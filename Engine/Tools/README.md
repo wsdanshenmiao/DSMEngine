@@ -48,7 +48,7 @@ cmake --build build/cmake/renderlab --config Debug --target DSMTool
 子命令职责：
 
 - `stage-runtime`：遍历 `dsm_modules.json` 的公开/私有依赖，复制共享 DLL/可选 PDB、DXC、Streamline，并生成兼容的 `dsm.<Target>.closure.json`。
-- `stage-sdk`：生成 `Sdk/` 与 `ImportLibs/`，包含项目模块公共头、Schema、Runtime 导入库和 `sdk.json` 哈希清单。
+- `stage-sdk`：在 `Engine/Binaries/<Config>[-Capture]/` 生成 `Sdk/` 与 `ImportLibs/`：`Sdk/Include/` 含 Contracts、全部 Runtime 模块的 `Public/`、EnTT 与 Boost.PFR 头文件，`Sdk/Schema/` 含两份 JSON Schema，`ImportLibs/` 含 `DSMEngineRuntime.lib`，`Sdk/sdk.json` 记录 include 与 importLibs 的 SHA-256 清单。
 - `generate-runtime-manifest`：按项目声明合并模块条目，保持 runtime manifest schema、projectId、相对路径和 ABI 字段。
 - `validate-module-graph`：校验模块图、项目 schema 和 runtime manifest，支持 `--json`。
 - `self-test`：在不依赖外部测试框架的临时目录内覆盖依赖遍历、错误输入、可选 PDB、DXC/Streamline 开关、runtime/SDK 产物。

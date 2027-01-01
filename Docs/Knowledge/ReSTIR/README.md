@@ -42,5 +42,11 @@
 - [ReSTIR 原始论文](ReSTIRPaper.pdf)
 - [ReSTIR 原始论文中文精读](Bitterli2020ReSTIRChineseGuide.md)
 - [ReSTIR 原始论文中文精读（PDF）](Bitterli2020ReSTIRChineseGuide.pdf)
+- [ReSTIR GI：路径重采样原始论文（2021）](Ouyang2021ReSTIRGI.pdf)
+- [Generalized Resampled Importance Sampling（2022）](Lin2022GeneralizedResamplingImportanceSampling.pdf)
+- [面向生产环境重构时空重采样（2021）](WymanPanteleev2021RearchitectingSpatiotemporalResampling.pdf)
 - [SIGGRAPH 2023 课程英文原文](AGentleIntroductionToReSTIRSIGGRAPH2023CourseNotesEN.pdf)
 - [SIGGRAPH 2023 课程中文学习指南](AGentleIntroductionToReSTIRSIGGRAPH2023CourseNotesZH精翻版.pdf)
+
+新增 3 份原始论文的出处、本地优化方式和许可边界见
+[实时渲染技术资料集来源清单](../RenderingTechniques/Sources.md)。

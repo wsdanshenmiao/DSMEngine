@@ -5,9 +5,9 @@
 
 ## 范围与结论
 
-- 当前只接入 Streamline `2.14.16` 的 `sl.dlss`，用于 Forward 与 Deferred 的 DLSS Super Resolution 和 DLAA；不包含 Frame Generation、Ray Reconstruction、DLSS 5 或其他 NGX 直接调用路径。
+- 当前只接入 Streamline `2.14.16` 的 `sl.dlss`，用于 Forward 与 Deferred 的 DLSS Super Resolution 和 DLAA；不包含 Frame Generation、Ray Reconstruction、DLSS 5 或其他 NGX 直接调用路径。`slInit` 的 `featuresToLoad` 同时声明了 `kFeatureDLSS` 与 `kFeaturePCL`（部署 `sl.pcl.dll`、`NvLowLatencyVk.dll`），但引擎没有调用任何 PCL 标记接口。
 - 默认模式保持 TAA。模式不支持、初始化失败、过小输出或首帧评估失败时回退 TAA。
-- DLSS 输入是渲染分辨率的线性 HDR 颜色、渲染深度和无 jitter UV MotionVector；DLSS 输出显示分辨率 HDR 颜色。Bloom 等后处理继续使用 HDR 临时纹理，ToneMapping 在 DLSS 后写入最终 `SRGBA8`，UI 只在最终颜色之后叠加。
+- DLSS 输入是渲染分辨率的线性 HDR 颜色、渲染深度和无 jitter UV MotionVector；DLSS 输出显示分辨率 HDR 颜色。Bloom 等后处理继续使用 HDR 临时纹理，ToneMapping 在 DLSS 后写入最终 `Frame.Color`（`RGBA8_UNORM`），UI 只在最终颜色之后叠加。
 - 正确性修复优先于参数调优。修复 MotionVector/jitter 契约、历史重置、Options 重复设置、失败状态清理、LUID、析构顺序和最小尺寸保护后，验证矩阵稳定满足每帧一次 Evaluate、Options 稳态每帧 0 次、VRAM 告警 0 次。
 - 性能结论依赖工作负载。在当前简化验证场景和 4K 压力下，TAA 的光栅化成本低于 DLSS 固定 ML 开销，因此 TAA 更快；在复杂 PBR 的 Sponza 中，部分 DLSS 档能够摊薄开销。不能把“DLSS 必然更快”或“当前场景 TAA 更快”外推到所有项目内容。
 - RTX 4060 Laptop 8 GB 上未观察到显存不足。1600×1024 的 `slDLSSGetState()` 特性估算显存约 72–92 MB，4K 约 323–456 MB；DXGI Local 峰值分别约 0.98 GB 和 2.60 GB，均低于约 7.02 GB 预算。
@@ -17,17 +17,17 @@
 | 层 | 职责 | 主要文件 |
 | --- | --- | --- |
 | Graphics | D3D12 设备、队列、资源、命令列表 | `Engine/Source/Runtime/Graphics/` |
-| Render | RenderGraph、Renderer、TAA/DLAA/DLSS、Streamline 接入 | `Engine/Source/Runtime/Render/` |
-| RenderCore | 帧上下文与图调度公共契约 | `Engine/Source/Runtime/RenderCore/` |
-| RenderLab 项目 | 验证场景、透明材质、物体运动脚本 | `Projects/RenderLab/Source/RenderLabDlssValidationScripts.cpp` |
+| Render | Renderer、Forward/Deferred 管线、TAA/DLAA/DLSS 与后处理 Pass、Streamline 接入 | `Engine/Source/Runtime/Render/` |
+| RenderCore | Shader/DXC、RenderGraph、FrameContext 等渲染基础契约 | `Engine/Source/Runtime/RenderCore/` |
+| RenderLab 项目 | 验证场景、透明材质、运动 Behaviour 与项目组件 | `Projects/RenderLab/Source/RenderLabDlssValidationScripts.cpp`、`RenderLabValidationComponent.cpp` |
 
-依赖方向保持 `Render -> Graphics`，Graphics 不反向依赖 Streamline 或 Upscaler。`UpscalerContext` 位于 Render，集中管理 Streamline 生命周期、DLSS Options、资源标签与 Geometry/Constants。RenderLab 侧通过公开 `NativeScript`/`NativeScriptComponent` 挂载验证运动脚本；曾用于自动运行的 EngineRuntime 验证驱动和专用统计接口已经删除。
+依赖方向保持 `Render -> Graphics`，Graphics 不反向依赖 Streamline 或 Upscaler。`UpscalerContext` 位于 Render，集中管理 Streamline 生命周期、DLSS Options、资源标签与 Geometry/Constants。RenderLab 侧通过公开的 `Behaviour` 基类与 `World::RegisterBehaviour<T>` 挂载验证运动行为（`MovingBehaviour`、`TransparentMovingBehaviour`）；曾用于自动运行的 EngineRuntime 验证驱动和专用统计接口已经删除。
 
 ## 初始化和帧时序
 
 1. 创建 D3D12 设备前执行 `slInit`，启用 `eUseFrameBasedResourceTagging` 与 `eUseDXGIFactoryProxy`。
 2. DXGI Factory、Device、SwapChain 经 interposer/proxy 接口创建；设备创建后调用 `slSetD3DDevice`，适配器 LUID 直接取 `ID3D12Device::GetAdapterLuid()`。
-3. 每帧 `GraphicsRenderer::BeginFrame()` 调用 `UpscalerContext::BeginFrame(frameIndex)` 获取 Streamline FrameToken。
+3. 每帧 `GraphicsRenderer::Render()` 在 `BeginFrame()` 成功后、渲染管线之前调用 `UpscalerContext::BeginFrame(frameIndex)` 获取 Streamline FrameToken；失败时回退 TAA。
 4. 场景几何、Depth、MotionVector 后，`TaaPass` 根据模式执行：
    - TAA：全分辨率时间滤波；
    - DLSS Quality/Balanced/Performance/Ultra：渲染分辨率输入，显示分辨率输出；
@@ -43,12 +43,12 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 
 | 输入/输出 | 格式与分辨率 | 关键约定 |
 | --- | --- | --- |
-| `SceneColor` | `RGBA16_FLOAT`，渲染分辨率 | 线性 HDR，未 ToneMapping、未 sRGB 编码 |
+| `Frame.SceneColor` | `RGBA16_FLOAT`，渲染分辨率 | 线性 HDR，未 ToneMapping、未 sRGB 编码 |
 | `Geometry.Depth` | 渲染深度，渲染分辨率 | 与光栅化使用同一深度；正确传递 reversed-Z |
 | `MotionVector` | `RG16_FLOAT`，渲染分辨率 | 无 jitter 的当前帧到上一帧 UV 位移；`mvecScale={1,1}` |
-| `TemporalColor` | `RGBA16_FLOAT`，显示分辨率 | TAA 或 DLSS/DLAA 输出 |
-| `PostEffect.Temp*` | HDR 临时纹理 | 后处理读取 `TemporalColor` |
-| `FinalColor` | `SRGBA8`，显示分辨率 | ToneMapping 后写入，UI 不进入 DLSS |
+| `Frame.TemporalColor` | `RGBA16_FLOAT`，显示分辨率 | TAA 或 DLSS/DLAA 输出 |
+| `PostEffect.Temp0/1` | `RGBA16_FLOAT` HDR 临时纹理 | 后处理读取 `Frame.TemporalColor` |
+| `Frame.Color` | `RGBA8_UNORM`，显示分辨率 | ToneMapping 后写入，UI 不进入 DLSS；交换链目标格式为 `SRGBA8_UNORM` |
 
 ### Jitter 与 MotionVector
 
@@ -102,11 +102,11 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 - `alphaUpscalingEnabled=false`。当前颜色链路不承诺超分辨率 Alpha/HUD 通道；UI 在 DLSS 之后叠加。
 - `motionVectorsDilated=false`。MotionVector 本身按未膨胀的精确 UV 位移生成；随意设为 `true` 会让 Streamline 按不同语义解释同一纹理。
 
-### DLSS Options 与状态查询
+### DLSS Options 与最优尺寸查询
 
 - 所有字段由单一 `BuildDlssOptions()` 构造，避免 optimal 查询、Options 设置和 Evaluate 使用不同配置。
 - Options 缓存键为“模式 + 输出宽 + 输出高”；稳态每帧不再重复 `slDLSSSetOptions`。
-- `slDLSSGetOptimalSettings()` 只决定渲染尺寸与边界；`slDLSSGetState()` 用于运行时诊断和估算特性显存。
+- `slDLSSGetOptimalSettings()` 决定渲染尺寸与 optimal/min/max 边界；当前实现不再调用 `slDLSSGetState()`，上文和基线表中的特性显存估算来自已移除的验证驱动。
 - `eWarnOutOfVRAM` 被视为可继续但需要记录的告警；其他 Evaluate 失败会回退 TAA 并清理状态。
 
 ### `applicationId` 与 `projectId`
@@ -137,13 +137,14 @@ UI 中的模式切换发生在 ImGui 绘制帧内，不能立即清空当前帧 
 | 极小输出只在首帧 Evaluate 失败 | 闪现错误并回退 | engine 层前置 64×36 门槛 |
 | UI 帧内切档清空当前 `FrameGraphOutput` | `RenderWindowUI` 提前返回，ImGui 缺少 `Render()`，下一帧触发 FrameCount 断言 | 帧内保留当前输出；overlay 每帧 Begin/Render 严格配对 |
 
-## 验证场景和脚本
+## 验证场景与行为
 
 - 场景：`Projects/RenderLab/Content/Scenes/DlssValidation.dsmscene`，包含地面、背景、彩色条、移动立方体、透明面板、方向光和冷暖点光。
 - 资源：`Projects/RenderLab/Content/Models/DlssValidation/`，全部为最小可分发 OBJ/MTL fixture。
-- 运动脚本：`renderlab.dlss-validation.motion` 与 `renderlab.dlss-validation.transparent-motion`，由 RenderLab 模块注册，固定 60 Hz 步进按正弦函数更新 Transform。
-- `NativeScriptComponent` 保存并序列化 `scriptType`；场景加载、复制和重载时通过脚本工厂重新绑定脚本实例。模块卸载前必须解绑并反注册，避免留下指向已卸载 DLL 的虚表。
-- 原验证 harness 负责相机正弦平移/旋转、事件序列、截屏、逐帧 CSV 和统计 JSON；该 harness 已移除，RenderLab 场景和运动脚本作为项目内容保留。
+- 运动行为：稳定类型名 `renderlab.dlss-validation.motion` 与 `renderlab.dlss-validation.transparent-motion`（owner `renderlab.runtime`），由 RenderLab 模块在 `registerModule` 中调用 `World::RegisterBehaviour<T>` 注册；`OnUpdate` 按帧计数以固定 60 Hz 步进，用正弦函数更新 `LocalTransformData.position`。
+- 场景以 `behaviours` 数组保存 `{"type": "<稳定类型名>", "enabled": bool}`；加载、复制和重载时由 `World::AddBehaviour(entity, stableTypeName)` 通过注册工厂创建实例。`RenderLabModule` 在 `shutdown` 调用 `DSM::Runtime::UnloadProjectModule("renderlab.runtime")`，清理该 owner 在各 World 中的 Behaviour 实例、类型注册与组件存储，避免留下指向已卸载 DLL 的虚表；组件 schema 目录由 Host 在调用 `shutdown` 之前通过 `RemoveComponentOwner` 撤销。
+- 场景中的 `DlssValidationMotionData`（localName `DlssValidation.Motion`）是定义在 RenderLab 模块内的项目组件，通过 `DSM_REGISTER_COMPONENT` 登记，`ValidateDlssValidationComponent()` 会读取它的字段并驱动行为验证场景往返序列化。
+- 原验证 harness 负责相机正弦平移/旋转、事件序列、截屏、逐帧 CSV 和统计 JSON；该 harness 已移除，RenderLab 场景、项目组件和运动行为作为项目内容保留。
 
 ## 历史验证方法
 

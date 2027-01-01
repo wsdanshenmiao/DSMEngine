@@ -30,9 +30,9 @@
 
 ## 图形与渲染研究
 
+- [实时渲染技术资料集](RenderingTechniques/README.md)：DDGI、OIT、RayTracing、ReflectionProbes、SSAO、SSR 的论文原文、阅读路线、[DXR Functional Spec](RenderingTechniques/RayTracing/Microsoft_DirectXRaytracingFunctionalSpec.md)（v1.52）、来源清单与校验值。
 - [ReSTIR 资料与实现分析](ReSTIR/README.md)：ReSTIR DI/PT 论文、中文解读、课程资料、UE 对比和 DSMEngine 历史实现分析。
 
 ## Unreal Engine 源码分析
 
 - [UE 5.7.4 Shader 系统源码分析](UE/UE57ShaderSystemAnalysis.md)：ShaderType、permutation、ShaderMap、DDC、Worker、参数绑定和 PSO cache。
-- [UE 5.7.4 RenderGraph 实现分析入口](UE/UE57RenderGraphImplementationAnalysis.md)：指向本机完整 RDG 分析文档的仓库内入口。

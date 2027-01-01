@@ -485,6 +485,8 @@ enhanced ≈ 2 × 64 B × 1920 × 1080 ≈ 265 MiB。
 
 ## 14. DSMEngine 的边界对齐
 
+> 注：本节及后续 DSMEngine 建议引用的现状来自 2026-08-16 审阅基线；当前实现已引入 RenderGraph 与 `DSMFramework`，落地前请以 `Docs/Architecture/` 和源码为准。
+
 已有 DSMEngine 审阅显示：当前是 deferred renderer，有 GBuffer、motion vector、tiled local-light list、DXR 底层抽象和 TAA，但 local light 上限约 128，renderer 级 BLAS/TLAS 生命周期、稳定 light identity 与 ReSTIR history 契约仍需补齐。因此不建议第一步直接移植完整 PT Enhanced，而应把论文思想拆成可证伪的层次。
 
 ### 14.1 第一版外部契约

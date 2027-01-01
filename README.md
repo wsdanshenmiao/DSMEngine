@@ -7,17 +7,17 @@ DSMEngine 是一个基于 C++23 和 Direct3D 12 的实时渲染引擎实验项�
 ## 项目特点
 
 - **Runtime / Editor 分离**：Runtime 位于 `Engine/Source/Runtime/`，Editor 位于 `Engine/Source/Editor/`。
-- **Direct3D 12 渲染**：包含 D3D12 RHI、RenderGraph、Forward Renderer、Deferred Renderer、阴影、后处理和 RayTracing 支持。
+- **Direct3D 12 渲染**：包含 D3D12 RHI（含 RayTracing 抽象）、RenderGraph、Forward Renderer、Deferred Renderer、阴影和后处理。
 - **时间超分**：Forward 和 Deferred 支持 TAA、Streamline DLSS SR 和 DLAA；DLSS 不可用时回退 TAA。
 - **Engine / Project 分离**：Engine 资源位于 `Engine/Content/`，项目资源和场景由 `Projects/<Name>/` 管理。
 - **虚拟资源路径**：项目使用 `/Game/`、`/Engine/`、`/GameShaders/` 和 `/EngineShaders/`，避免在资源文件中保存本机绝对路径。
-- **本地第三方依赖**：Assimp、GLFW、DXC、ImGui、ImGuizmo、EnTT、JSON、spdlog 和 Streamline 等位于 `Engine/Source/ThirdParty/`。
+- **本地第三方依赖**：Assimp、GLFW、DXC、ImGui、ImGuizmo、EnTT、Boost.PFR、JSON、spdlog、stb_image、DDSTextureLoader 和 Streamline 等位于 `Engine/Source/ThirdParty/`。
 
 ## 当前状态
 
-Runtime 由十个内部静态逻辑模块组成，只由 `DSMEngineRuntime.dll` 私有吸收。各模块通过自己的 `Public/` 暴露稳定接口、通过 `Private/` 保存实现和第三方细节；项目模块使用的白名单接口由 `DSMEngineProjectSdk` 汇总。`DSMImGui.dll` 单独承载共享 ImGui context/allocator，并使用显式导出清单；`DSMEditor.dll` 只暴露显式 Editor API。引擎提供唯一的 `DSMEngine.exe`（目标 `DSMEngineHost`）和 `DSMEditorHost.exe`；项目不提供 `main()`，只交付 `*Module.dll` 和 `.dsmproj`。
+Runtime 由十个内部静态逻辑模块组成（`DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMFramework`、`DSMAssets`、`DSMRender`、`DSMProject`、`DSMRuntime`），只由 `DSMEngineRuntime.dll` 私有吸收。各模块通过自己的 `Public/` 暴露接口、通过 `Private/` 保存实现和第三方细节；`DSMEngineProjectSdk` 是供项目模块使用的聚合 target，汇总 Contracts 与全部 Runtime 模块的公共头目录并链接 `DSMEngineRuntime.dll`。`DSMImGui.dll` 单独承载共享 ImGui context/allocator，并使用显式导出清单；`DSMEditor.dll` 只暴露显式 Editor API。引擎提供唯一的 `DSMEngine.exe`（目标 `DSMEngineHost`）和 `DSMEditorHost.exe`；项目不提供 `main()`，只交付 `*Module.dll` 和 `.dsmproj`。
 
-模块目录不机械重复模块名：公共头直接放在 `Public/` 或真实领域子目录中，私有实现保留有语义的边界，例如 `Graphics/Private/D3D12/`、`Scene/Private/Component/` 和 `Scene/Private/Object/`。
+模块目录不机械重复模块名：公共头放在 `Public/` 根或真实领域子目录中，私有实现保留有语义的边界，例如 `Graphics/Private/D3D12/`、`Framework/Private/Ecs/` 和 `Framework/Private/World/`。`DSMFramework` 提供 World/GameObject/Behaviour、ECS 与内建组件；组件是普通聚合结构体，由所属模块的 `.cpp` 通过 `DSM_REGISTER_COMPONENT` 登记，字段反射使用 Boost.PFR。
 
 每个 Engine 模块在自己的源码目录提供 `CMakeLists.txt`；CMake 直接读取这些文件和 `.dsmproj` 生成目标，并在构建目录生成供 staging 使用的模块图。
 
@@ -30,12 +30,14 @@ DSMEngine/
 ├─ Engine/
 │  ├─ Binaries/              # 生成的 Host、DLL、PDB、SDK 与运行库闭包
 │  ├─ BuildSystem/           # CMake 公共构建规则与目标辅助函数
+│  ├─ Config/                # BaseEngine.json：窗口、Streamline 与 Shader 缓存默认配置
 │  ├─ Source/
 │  │  ├─ Contracts/DSM/      # 项目模块契约、C ABI、schema
 │  │  ├─ Runtime/
 │  │  │  └─ <Module>/Public|Private/
 │  │  ├─ Editor/
 │  │  └─ ThirdParty/
+│  ├─ Engine.dsmengine.json  # 引擎资源根描述（Content/Shaders）
 │  ├─ Shaders/
 │  ├─ Content/
 │  └─ Tools/
@@ -50,7 +52,7 @@ DSMEngine/
 
 ## 资源组织
 
-场景和资源文件使用虚拟路径。默认挂载关系如下：
+场景和资源文件使用虚拟路径。引擎资源根由 `Engine/Engine.dsmengine.json` 声明（默认 `contentRoot=Content`、`shaderRoot=Shaders`），默认挂载关系如下：
 
 | 虚拟根 | 物理目录 | 权限 |
 | --- | --- | --- |
@@ -59,7 +61,7 @@ DSMEngine/
 | `/GameShaders/` | `Projects/<Name>/Shaders/` | 可写 |
 | `/EngineShaders/` | `Engine/Shaders/` | 只读 |
 
-项目使用 `<Project>/<Project>.dsmproj` 描述公共身份、Runtime 模块和可选项目 Tools；二进制目标和 DLL 路径由构建系统生成到项目自己的 `Binaries/<Config>/`。仓库内默认项目为 `Projects/RenderLab/`，仓库外项目不需要复制或注册到 `Projects/`。
+项目使用 `<Project>/<Project>.dsmproj` 描述公共身份、Runtime 模块和可选项目 Tools，`runtime.startupScene` 可指定 `/Game/` 下的启动场景；二进制目标和 DLL 路径由构建系统生成到项目自己的 `Binaries/<Config>/`。仓库内默认项目为 `Projects/RenderLab/`，仓库外项目不需要复制或注册到 `Projects/`。
 
 ## 大型外部资产
 
@@ -175,7 +177,7 @@ python Engine\Tools\dsm.py build Projects\RenderLab\RenderLab.dsmproj
 python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj
 ```
 
-`Engine/Tools/dsm.py` 提供 `configure`、`check`、`build`、`run`、`editor`、`validate`、`stage-sdk`、`install-dxc`、`verify` 等命令；从 `Engine/Tools/` 也可运行 `python -m dsm`。CMake 构建后置动作调用原生 C++ `DSMTool`，不依赖 PowerShell。
+`Engine/Tools/dsm.py` 提供 `configure`、`check`、`build`、`run`、`editor`、`validate`、`stage-sdk`、`verify-module-graph`、`install-dxc`、`verify`、`check-shader-includes`、`check-repository`、`install-git-hooks` 等命令；从 `Engine/Tools/` 也可运行 `python -m dsm`。CMake 构建后置动作调用原生 C++ `DSMTool`，不依赖 PowerShell。
 
 ## 更多文档
 

@@ -5,6 +5,9 @@
 **DSMEngine 基线**：`D:\Code\DSMEngine`，2026-08-16 只读审阅  
 **交付边界**：只做分析与设计，不修改引擎实现
 
+> 说明：第 6 节对 DSMEngine 的描述基于 2026-08-16 的基线，当时尚无 RenderGraph，场景模块名为 `DSMScene`。
+> 当前架构以 `Docs/Architecture/` 和源码为准；本文其余部分作为历史分析保留。
+
 ---
 
 ## 执行摘要

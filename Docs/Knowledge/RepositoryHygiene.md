@@ -48,8 +48,8 @@ python Engine\Tools\dsm.py check-repository --range origin/main..HEAD
 python Engine\Tools\dsm.py install-git-hooks
 ```
 
-`.github/workflows/repository-hygiene.yml` 会在 PR 和 push 时执行相同门禁及对应
-Python 标准库测试。
+`.github/workflows/repository-hygiene.yml` 会在 PR 和 push 时对变更范围执行同一个
+`check-repository --range` 门禁（以 PR base 或 push 前的提交为起点）。
 
 ## Streamline 运行库例外
 

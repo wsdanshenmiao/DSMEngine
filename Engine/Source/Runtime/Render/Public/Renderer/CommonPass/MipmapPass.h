@@ -80,7 +80,7 @@ public:
             const TextureSubresourceSet srcSubresources(srcMip, 1, 0, 1);
             const TextureSubresourceSet dstSubresources(dstMip, 1, 0, 1);
 
-            cmdList->SetTextureState(texture, srcSubresources, ResourceStates::ShaderResource);
+            cmdList->SetTextureState(texture, srcSubresources, ResourceStates::NonPixelShaderResource);
             cmdList->SetTextureState(texture, dstSubresources, ResourceStates::UnorderedAccess);
 
             cmdList->SetComputeState(

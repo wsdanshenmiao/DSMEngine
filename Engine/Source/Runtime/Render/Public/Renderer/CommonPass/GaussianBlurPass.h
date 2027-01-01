@@ -104,7 +104,7 @@ public:
             blurConstants.isHorizontal = 1;
             cmdList->WriteBuffer(m_BlurConstants, &blurConstants, sizeof(blurConstants));
 
-            cmdList->SetTextureState(targetTex, AllSubresources, ResourceStates::ShaderResource);
+            cmdList->SetTextureState(targetTex, AllSubresources, ResourceStates::NonPixelShaderResource);
             cmdList->SetTextureState(
                 m_TmpTexture,
                 AllSubresources,
@@ -120,7 +120,8 @@ public:
             blurConstants.isHorizontal = 0;
             cmdList->WriteBuffer(m_BlurConstants, &blurConstants, sizeof(blurConstants));
 
-            cmdList->SetTextureState(m_TmpTexture, AllSubresources, ResourceStates::ShaderResource);
+            cmdList->SetTextureState(
+                m_TmpTexture, AllSubresources, ResourceStates::NonPixelShaderResource);
             cmdList->SetTextureState(targetTex, AllSubresources, ResourceStates::UnorderedAccess);
             cmdList->SetComputeState(
                 ComputeState().SetPipeline(m_Pipeline).AddBindingSet(m_BlurToTargetBindingSet));

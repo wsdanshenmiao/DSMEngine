@@ -555,32 +555,39 @@ void RenderGraph::BuildBarrierPlan()
                 continue;
             }
             const bool isWrite = IsRGAccessWrite(access.type);
+            ResourceStates accessState = access.state;
+            // Compute 队列的只读 SRV 只需要 NonPixel，避免图状态表记录多余的 Pixel 位。
+            if (pass.queue == CommandQueueType::Compute && !isWrite &&
+                HasFlags(accessState, ResourceStates::ShaderResource)) {
+                accessState = (accessState & ~ResourceStates::ShaderResource) |
+                              ResourceStates::NonPixelShaderResource;
+            }
             const uint32_t textureId = access.handle.id;
             auto& passState = passStates[textureId];
             if (passState.state == ResourceStates::Unknown) {
                 touchedTextures.push_back(textureId);
-                passState.state = access.state;
+                passState.state = accessState;
                 passState.hasWrite = isWrite;
                 if (isWrite) {
-                    passState.writeState = access.state;
+                    passState.writeState = accessState;
                 }
             }
             else if (isWrite) {
-                if (passState.hasWrite && passState.writeState != access.state) {
+                if (passState.hasWrite && passState.writeState != accessState) {
                     DSM_CORE_ASSERT(false, "RenderGraph: 同一 Pass 的纹理写状态冲突");
                     continue;
                 }
                 // 同一 Pass 内的读写顺序由 Pass 内部录制，图状态以写状态作为边界状态。
-                passState.state = access.state;
-                passState.writeState = access.state;
+                passState.state = accessState;
+                passState.writeState = accessState;
                 passState.hasWrite = true;
             }
             else if (!passState.hasWrite) {
-                if (!CanCombineResourceStates(passState.state, access.state)) {
+                if (!CanCombineResourceStates(passState.state, accessState)) {
                     DSM_CORE_ASSERT(false, "RenderGraph: 同一 Pass 的纹理只读状态无法组合");
                     continue;
                 }
-                passState.state |= access.state;
+                passState.state |= accessState;
             }
         }
 

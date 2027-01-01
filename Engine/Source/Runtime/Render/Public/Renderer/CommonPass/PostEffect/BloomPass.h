@@ -83,7 +83,7 @@ public:
             m_BindingSetCache.push_back({srcTex, dstTex, bindingSet});
         }
 
-        cmdList->SetTextureState(srcTex, AllSubresources, ResourceStates::ShaderResource);
+        cmdList->SetTextureState(srcTex, AllSubresources, ResourceStates::NonPixelShaderResource);
         cmdList->SetTextureState(dstTex, AllSubresources, ResourceStates::UnorderedAccess);
 
         cmdList->SetComputeState(

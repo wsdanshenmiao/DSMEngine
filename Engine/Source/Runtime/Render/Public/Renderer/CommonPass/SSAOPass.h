@@ -137,10 +137,8 @@ public:
         builder.Write(m_SSAOConstants, ResourceStates::ShaderResource);
         builder.Write(m_BlurConstants, ResourceStates::ShaderResource);
         builder.Write(m_BlurWeights, ResourceStates::ShaderResource);
-        // Compute 队列使用 Common 作为只读状态，避免 PIXEL/NON_PIXEL
-        // 组合状态在 D3D12 Compute 列表中被过滤后与跟踪状态分叉。
-        builder.Read(m_NormalHandle, ResourceStates::Common);
-        builder.Read(m_DepthHandle, ResourceStates::Common);
+        builder.Read(m_NormalHandle, ResourceStates::NonPixelShaderResource);
+        builder.Read(m_DepthHandle, ResourceStates::NonPixelShaderResource);
     }
 
     RGTextureHandle GetSSAOHandle() const noexcept { return m_SSAOHandle; }
@@ -311,7 +309,7 @@ private:
             std::vector<float> weights = CalculGaussWeights(sm_Settings.blurRadius);
             cmdList->SetEnableAutomaticBarriers(true);
             cmdList->WriteBuffer(blurWeightsBuffer, weights.data(), sizeof(float) * weights.size());
-            cmdList->SetBufferState(blurWeightsBuffer, ResourceStates::ShaderResource);
+            cmdList->SetBufferState(blurWeightsBuffer, ResourceStates::NonPixelShaderResource);
             cmdList->SetEnableAutomaticBarriers(false);
             m_PreBlurRadius = sm_Settings.blurRadius;
             m_PreBlurWeightsBuffer = blurWeightsBuffer;
@@ -331,7 +329,7 @@ private:
             blurConstants.isHorizontal = 1u;
             cmdList->WriteBuffer(blurConstantsBuffer, &blurConstants, sizeof(blurConstants));
 
-            cmdList->SetTextureState(ssao, AllSubresources, ResourceStates::Common);
+            cmdList->SetTextureState(ssao, AllSubresources, ResourceStates::NonPixelShaderResource);
             cmdList->SetTextureState(temp, AllSubresources, ResourceStates::UnorderedAccess);
             cmdList->SetComputeState(
                 ComputeState().SetPipeline(m_BlurPipeline).AddBindingSet(m_BlurToTmpBindingSet));
@@ -340,7 +338,7 @@ private:
 
             blurConstants.isHorizontal = 0u;
             cmdList->WriteBuffer(blurConstantsBuffer, &blurConstants, sizeof(blurConstants));
-            cmdList->SetTextureState(temp, AllSubresources, ResourceStates::Common);
+            cmdList->SetTextureState(temp, AllSubresources, ResourceStates::NonPixelShaderResource);
             cmdList->SetTextureState(ssao, AllSubresources, ResourceStates::UnorderedAccess);
             cmdList->SetComputeState(
                 ComputeState().SetPipeline(m_BlurPipeline).AddBindingSet(m_BlurToSSAOBindingSet));

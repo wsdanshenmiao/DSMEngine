@@ -307,9 +307,10 @@ static D3D12_RESOURCE_STATES ConvertResourceStates(const ResourceStates& state)
         result |= D3D12_RESOURCE_STATE_INDEX_BUFFER;
     if (HasFlags(state, ResourceStates::IndirectArgument))
         result |= D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
-    if (HasFlags(state, ResourceStates::ShaderResource))
-        result |= D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
-                  D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    if (HasFlags(state, ResourceStates::PixelShaderResource))
+        result |= D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    if (HasFlags(state, ResourceStates::NonPixelShaderResource))
+        result |= D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     if (HasFlags(state, ResourceStates::UnorderedAccess))
         result |= D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     if (HasFlags(state, ResourceStates::RenderTarget))

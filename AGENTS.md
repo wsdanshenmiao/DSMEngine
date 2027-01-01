@@ -19,9 +19,9 @@ DSMEngine 是基于 CMake、MSVC、C++23 和 Direct3D 12 的 Windows 引擎。
 - 项目描述：`Projects/*/*.dsmproj`
 - 生成产物：`build/`、`Engine/Binaries/`、`Projects/*/Binaries/`、`Projects/*/Intermediate/`
 
-Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene`、`DSMRender`、`DSMProject` 和 `DSMRuntime`，源码分别位于 `Engine/Source/Runtime/` 下不带 `DSM` 前缀的本地模块目录，并在各自目录的 `CMakeLists.txt` 中声明。每个模块只使用 `Public/` 与 `Private/`，公共头直接放在 `Public/` 根下并由模块 target 向依赖者传播。它们以静态/对象闭包只由 `DSMEngineRuntime.dll` 私有吸收，任何非静态产品 target 不得绕过该边界。
+Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMFramework`、`DSMAssets`、`DSMRender`、`DSMProject` 和 `DSMRuntime`，源码分别位于 `Engine/Source/Runtime/` 下不带 `DSM` 前缀的本地模块目录（`Math`、`Core`、`Platform`、`Graphics`、`RenderCore`、`Framework`、`Assets`、`Render`、`Project`、`EngineRuntime`），并在各自目录的 `CMakeLists.txt` 中声明；`Launch/` 不是模块，只提供 `DSMEngineHost` 入口。每个模块的主体只使用 `Public/` 与 `Private/`（`EngineRuntime/Tests/` 仅在传入 `-DDSM_BUILD_TESTS=ON` 时参与构建），公共头放在 `Public/` 根或真实领域子目录中并由模块 target 向依赖者传播。它们以静态/对象闭包只由 `DSMEngineRuntime.dll` 私有吸收，任何非静态产品 target 不得绕过该边界。
 
-当前物理动态边界为 `DSMEngineRuntime.dll`、`DSMImGui.dll`、`DSMEditor.dll` 和项目 `*Module.dll`。`DSMEngineHost` 输出唯一 Runtime 入口 `DSMEngine.exe`，`DSMEditorHost` 输出唯一 Editor 入口；项目不提供 `main/WinMain`，只通过版本化 `DSMProjectModuleApiV2` 和 `DSMEngineProjectSdk` 接入，并由两个 Host 按 runtime manifest 复用同一项目模块。CMake 直接消费 `.dsmproj` 和各模块本地 `CMakeLists.txt`，并在 `build/cmake/<preset>/generated/dsm_modules.json` 生成供 staging 使用的模块图；该文件不是源码清单。CMake 后置动作调用原生 C++ `DSMTool`，按生成的模块图部署开发期运行闭包、SDK 和 runtime manifest；Python CLI 负责开发者编排与验证。
+当前物理动态边界为 `DSMEngineRuntime.dll`、`DSMImGui.dll`、`DSMEditor.dll` 和项目 `*Module.dll`。`DSMEngineHost` 输出唯一 Runtime 入口 `DSMEngine.exe`，`DSMEditorHost` 输出唯一 Editor 入口；项目不提供 `main/WinMain`，只通过版本化 `DSMProjectModuleApiV2` 和 `DSMEngineProjectSdk` 接入，并由两个 Host 按 runtime manifest 复用同一项目模块。CMake 直接消费 `.dsmproj` 和各模块本地 `CMakeLists.txt`，并在 `build/cmake/<preset>/generated/dsm_modules.json` 生成供 staging 使用的模块图；该文件不是源码清单。CMake 后置动作调用原生 C++ `DSMTool`，按生成的模块图部署开发期运行闭包并生成项目 runtime manifest；SDK 由 `python Engine\Tools\dsm.py stage-sdk` 按需生成。Python CLI 负责开发者编排与验证。
 
 ## 文档地图
 
@@ -32,7 +32,6 @@ Runtime 内部逻辑模块为 `DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphi
 - `Docs/ExecPlans/Completed/`：已完成计划归档。
 - `Docs/ExecPlans/TechDebtTracker.md`：延期技术债和后续事项。
 - `Docs/Knowledge/`：稳定工程知识和可复用排查经验。
-- `Docs/Reviews/`：Review 记录和验证证据。
 - `.agents/skills/`：项目本地 Skill 说明。
 - `Engine/Tools/`：C++ Host 工具 `DSMTools/` 与 Python 开发者 CLI。
 - `.tmp/`：临时日志、清单和验证输出。

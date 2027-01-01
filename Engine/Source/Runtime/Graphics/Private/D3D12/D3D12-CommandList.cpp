@@ -1624,6 +1624,20 @@ void CommandList::SetResourceStatesForBindingSet(IBindingSet* bindingSet)
     if (bindingSet->GetDesc() == nullptr)
         return; // Bindless
 
+    const auto* layout = bindingSet->GetLayout();
+    const auto* layoutDesc = layout != nullptr ? layout->GetDesc() : nullptr;
+    const ShaderType visibility =
+        layoutDesc != nullptr ? layoutDesc->visibility : ShaderType::None;
+    const bool hasPixelVisibility = HasFlags(visibility, ShaderType::Pixel);
+    // 显式 visibility 优先；未设置时按队列兼容：Graphics 保持 Pixel+NonPixel，
+    // Compute 只要求 NonPixel，避免历史 Layout 遗漏 visibility 时退化。
+    const bool useFullShaderResource =
+        hasPixelVisibility ||
+        (visibility == ShaderType::None && m_Desc.queueType != CommandQueueType::Compute);
+    const ResourceStates shaderResourceState =
+        useFullShaderResource ? ResourceStates::ShaderResource
+                              : ResourceStates::NonPixelShaderResource;
+
     auto setTexState = [this](const BindingSetItem& binding, ResourceStates state) {
         auto tex = Utility::CheckedCast<Texture*>(binding.resourceHandle);
         m_StateTracker.RequireTextureState(tex, binding.subresources, state);
@@ -1636,7 +1650,7 @@ void CommandList::SetResourceStatesForBindingSet(IBindingSet* bindingSet)
     for (const auto& binding : bindingSet->GetDesc()->bindings) {
         switch (binding.type) {
         case ResourceType::Texture_SRV:
-            setTexState(binding, ResourceStates::ShaderResource);
+            setTexState(binding, shaderResourceState);
             break;
         case ResourceType::Texture_UAV:
             setTexState(binding, ResourceStates::UnorderedAccess);
@@ -1644,7 +1658,7 @@ void CommandList::SetResourceStatesForBindingSet(IBindingSet* bindingSet)
         case ResourceType::RawBuffer_SRV:
         case ResourceType::TypedBuffer_SRV:
         case ResourceType::StructuredBuffer_SRV:
-            setBufferState(binding, ResourceStates::ShaderResource);
+            setBufferState(binding, shaderResourceState);
             break;
         case ResourceType::RawBuffer_UAV:
         case ResourceType::TypedBuffer_UAV:

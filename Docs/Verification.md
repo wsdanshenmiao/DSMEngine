@@ -18,12 +18,13 @@
 - CMake 构建入口或第三方接入变化：运行 `cmake --preset renderlab` 与 `cmake --build --preset renderlab-debug`；Capture 对应 `renderlab-capture` 与 `renderlab-capture-debug`。
 - 项目锚点或资源路径变化：运行 `python Engine\Tools\dsm.py check Projects\<名>\<名>.dsmproj`，并确认 runtime manifest 与项目描述一致。
 - 项目或 Host 生命周期变化：运行 `python Engine\Tools\dsm.py validate Projects\RenderLab\RenderLab.dsmproj`。
-- release、性能、优化或配置敏感变更：运行 `cmake --preset engine` 与 `cmake --build --preset engine-release`；项目使用 `renderlab`/`renderlab-release` 或 `renderlab-capture-debug`。
+- release、性能、优化或配置敏感变更：运行 `cmake --preset engine` 与 `cmake --build --preset engine-release`；项目使用 `renderlab`/`renderlab-release`，Capture 使用 `renderlab-capture`/`renderlab-capture-release`（或 `renderlab-capture-debug`）。
 - 多阶段、跨模块或需要多条验证路径的任务：在 `Docs/ExecPlans/Active/` 的 ExecPlan 中写明验证矩阵。
 
 需要压缩构建输出并保留完整证据时，优先使用统一包装器：
 
 ```powershell
+python Engine\Tools\dsm.py verify --gate docs --task docs-change
 python Engine\Tools\dsm.py verify --gate cmake-build --preset engine --target DSMEngineRuntime --task engine-change
 python Engine\Tools\dsm.py verify --gate shader-includes --task shader-change
 python Engine\Tools\dsm.py verify --gate module-graph --project-file Projects\RenderLab\RenderLab.dsmproj --task graph-change
@@ -47,9 +48,9 @@ python Engine\Tools\dsm.py verify --gate project-check --project-file Projects\R
 
 验证产物分为临时产物和持久记录：
 
-- 临时产物放在生成目录或任务专属输出目录中，例如 `build/verification/<task-slug>/`。
+- 临时产物放在生成目录或任务专属输出目录中，例如 `python Engine\Tools\dsm.py verify` 使用的 `.tmp/verification/<task>/<gate>/<timestamp>/`。
 - 持久记录写入当前 ExecPlan 的 `验证 (Validation)`、`进展 (Progress)` 或 `结果与复盘 (Outcomes & Retrospective)` 章节。
-- 没有 active ExecPlan 的轻量任务，可以把独立验证记录放入 `Docs/Reviews/`。
+- 没有 active ExecPlan 的轻量任务，只把验证摘要写入交付说明或对应文档的验证章节，不另建 Review 目录。
 - 不要把大型日志、截图、trace 或二进制产物直接放进 `Docs/`。
 - 如果验证产物必须长期保留，只在 `Docs/` 中保存摘要、路径、命令和结论。
 
@@ -94,6 +95,5 @@ python Engine\Tools\dsm.py verify --gate project-check --project-file Projects\R
 - `Docs/Verification.md`：只维护仓库级验证协议、产物规则和失败排查路线。
 - `Docs/Guides/VerificationWorkflows.md`：维护 DSMEngine 常用验证 workflow。
 - `Docs/ExecPlans/Active/`：维护复杂任务的验证矩阵和实时证据。
-- `Docs/Reviews/`：保存独立 review 和轻量验证记录。
 - `Docs/Knowledge/`：保存可复用排查经验。
 - `Docs/ExecPlans/TechDebtTracker.md`：保存延期处理的问题。

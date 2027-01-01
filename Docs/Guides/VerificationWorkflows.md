@@ -53,7 +53,7 @@ cmake --preset engine
 cmake --build --preset engine-debug
 ```
 
-构建 RenderLab 的 Host、Runtime 模块和 Editor 工具插件：
+构建 RenderLab 的 Host、Runtime 模块和项目 Tools（`build.tools` 非空时）：
 
 ```powershell
 cmake --preset renderlab
@@ -113,7 +113,7 @@ python Engine\Tools\dsm.py run Projects\RenderLab\RenderLab.dsmproj
 - 模块目录的 `CMakeLists.txt`。
 - `Engine/BuildSystem/`。
 - 新增源文件或 shader 文件的构建集成。
-- `.dsmproj` 与插件 manifest。
+- `.dsmproj` 的 `runtime.modules`、`build.tools` 声明和模块 `CMakeLists.txt`。
 
 默认工作目录：仓库根目录。
 
@@ -130,7 +130,7 @@ cmake --build --preset renderlab-debug
 成功标准：
 
 - 配置和构建通过。
-- CMake 生成的模块图与项目/插件声明一致。
+- CMake 生成的模块图与 `.dsmproj` 和模块 `CMakeLists.txt` 一致。
 - 新增文件被正确纳入对应模块目录的 `CMakeLists.txt`，或明确说明不应纳入构建。
 
 ## Release 或性能敏感验证

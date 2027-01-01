@@ -1,52 +1,57 @@
 # Windows 动态链接与运行库部署
 
 本文记录 DSMEngine 当前的物理模块边界、导出规则、运行库闭包和排查入口。模块和依赖由
-各模块目录的 `CMakeLists.txt` 声明，CMake target 图是唯一事实来源，历史迁移过程见
-`Docs/ExecPlans/Completed/2026-12-11-EnableDynamicLinkage.md` 与
-`Docs/ExecPlans/Completed/2026-12-13-HybridStaticRuntime.md`；这两份已完成计划描述的是旧拓扑，不代表当前实现。
+各模块目录的 `CMakeLists.txt` 声明，CMake target 图是唯一事实来源；历史迁移过程见
+`Docs/ExecPlans/Completed/` 中的相关计划，那些计划描述的是当时的拓扑，不代表当前实现。
 
 ## 物理边界
 
 | 产物 | 形态 | 职责与依赖方向 |
 | --- | --- | --- |
-| `DSMEngineRuntime.dll` | SHARED | Runtime 唯一公共 Facade，内部私有吸收十个静态/对象闭包模块，显式导出 `DSM_RUNTIME_API` |
-| `DSMEngine.exe` | EXE，目标 `DSMEngineHost` | 唯一 Runtime 进程入口；只依赖 `DSMEngineRuntime.dll`，不依赖 Editor/ImGui |
+| `DSMEngineRuntime.dll` | SHARED | Runtime 唯一公共 Facade，内部私有吸收十个静态/OBJECT 模块，显式导出 `DSM_RUNTIME_API` |
+| `DSMEngine.exe`（target `DSMEngineHost`） | EXE | 唯一 Runtime 进程入口；只依赖 `DSMEngineRuntime.dll`，不依赖 Editor/ImGui |
 | `DSMImGui.dll` | SHARED | 共享 ImGui context、allocator、输入桥、D3D12 overlay 与 ImGuizmo 实现 |
-| `DSMEditor.dll` | SHARED | Editor 基础设施与宿主服务，显式导出 `DSM_EDITOR_API`，依赖 Runtime 和 ImGui |
-| `DSMEditorHost.exe` | EXE | 唯一 Editor 进程入口，依赖 `DSMEditor.dll`、`DSMImGui.dll` 与 `DSMEngineRuntime.dll` |
+| `DSMEditor.dll` | SHARED | Editor 基础设施与宿主服务，显式导出 `DSMEDITOR_API`，依赖 Runtime 和 ImGui |
+| `DSMEditorHost.exe`（target `DSMEditorHost`） | EXE | 唯一 Editor 进程入口，依赖 `DSMEditor.dll`、`DSMImGui.dll` 与 `DSMEngineRuntime.dll` |
 | `RenderLabModule.dll` 等 | SHARED | 项目 Runtime 模块，只导出 `DSM_ProjectModule_GetApi`，由两个 Host 运行时加载 |
 
 Runtime 内部静态/对象模块为：
 
-`DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMAssets`、`DSMScene`、
-`DSMRender`、`DSMProject`、`DSMRuntime`。
+`DSMMath`、`DSMCore`、`DSMPlatform`、`DSMGraphics`、`DSMRenderCore`、`DSMFramework`、`DSMAssets`、
+`DSMRender`、`DSMProject`、`DSMRuntime`（目录为 `Engine/Source/Runtime/` 下的 `Math`、`Core`、`Platform`、
+`Graphics`、`RenderCore`、`Framework`、`Assets`、`Render`、`Project`、`EngineRuntime`）。
 
 它们只由 `DSMEngineRuntime.dll` 私有链接。项目模块、Editor 和其他产品目标不得直接链接
 这些静态模块，否则单例、分配器和 GPU 缓存会在多个 PE 中出现副本。
 
 ```text
-DSMMath <- DSMCore <- DSMPlatform / DSMGraphics
-DSMGraphics <- DSMRenderCore <- DSMAssets <- DSMScene <- DSMRender
-DSMCore + DSMAssets + DSMScene <- DSMProject <- DSMRuntime
+DSMMath <- DSMCore <- DSMPlatform
+DSMCore + DSMMath <- DSMGraphics（私有 DSMPlatform）
+DSMCore + DSMPlatform + DSMGraphics <- DSMRenderCore
+DSMMath + DSMCore <- DSMFramework
+DSMCore + DSMGraphics + DSMRenderCore + DSMFramework <- DSMAssets
+DSMCore + DSMAssets + DSMFramework <- DSMProject
+DSMGraphics + DSMRenderCore + DSMAssets + DSMFramework（私有 DSMPlatform）<- DSMRender
+DSMPlatform + DSMRender + DSMFramework（私有 DSMProject）<- DSMRuntime
 DSMRuntime 等十个模块 -> DSMEngineRuntime.dll
 
 DSMEngineRuntime.dll <- DSMEngine.exe
 DSMEngineRuntime.dll <- DSMImGui.dll <- DSMEditor.dll <- DSMEditorHost.exe
 
-DSMEngine.exe / DSMEditorHost.exe --manifest--> <Project>Module.dll
+DSMEngine.exe / DSMEditorHost.exe --runtime-manifest--> <Project>Module.dll
 ```
 
 ## 第三方依赖归属
 
 | 依赖 | 归属 |
 | --- | --- |
-| GLFW | 以对象/私有源码形式进入 `DSMPlatform`，公共头不暴露 GLFW |
-| DDSTextureLoader | 私有进入 `DSMGraphics`，通过公开 DDS 加载函数供 `DSMAssets` 调用 |
-| Assimp、stb_image | 私有进入 `DSMAssets`，最终只存在于 `DSMEngineRuntime.dll` 内部 |
+| GLFW | 以 OBJECT library 私有合入 `DSMPlatform`，公共头不暴露 GLFW |
+| DDSTextureLoader | `DDSTextureLoader12.cpp` 编入 `DSMGraphics`，通过公开的 `TextureLoader.h` 加载入口供上层调用 |
+| Assimp、stb_image | 私有进入 `DSMAssets`（`Model.cpp`、`TextureManager.cpp`），最终只存在于 `DSMEngineRuntime.dll` 内部 |
 | pugixml | 随 Assimp 私有编译；CMake 注入 `Engine/Source/ThirdParty/Overrides/PugixmlConfigOverride.h`，禁止其 `dllexport` 泄漏 |
-| entt、nlohmann/json、spdlog | header-only/interface，不生成独立 DLL |
+| entt、nlohmann/json、spdlog、Boost.PFR | header-only/interface，不生成独立 DLL；Boost.PFR 由 `EngineBoostPfr` 提供，供 `DSMFramework` 组件反射和 `DSMEngineProjectSdk` 使用 |
 | DXC | 固定版本 `directxshadercompiler 1.8.2405`，由 `python Engine/Tools/dsm.py install-dxc` 安装，部署 `dxcompiler.dll`/`dxil.dll` |
-| Streamline | 默认配置链接并部署最小 6 个 DLL；Capture 配置不链接、不部署 |
+| Streamline | 默认配置链接 `sl.interposer.lib` 并部署最小 6 个 DLL（`NvLowLatencyVk.dll`、`nvngx_dlss.dll`、`sl.common.dll`、`sl.dlss.dll`、`sl.interposer.dll`、`sl.pcl.dll`）；Capture 配置不链接、不部署 |
 | ImGui | 只进入 `DSMImGui.dll`，由 EditorHost 加载 |
 | ImGuizmo | 编入 `DSMImGui.dll`。它的模板/全局访问直接依赖 ImGui 的 `GImGui`，与 ImGui core 放在同一 DLL 才能保证跨 Editor 调用时访问同一个 context；Runtime Host 不加载该 DLL |
 
@@ -54,10 +59,10 @@ DSMEngine.exe / DSMEditorHost.exe --manifest--> <Project>Module.dll
 
 ## 导出规则
 
-- `DSMEngineRuntime.dll` 关闭自动导出全部符号，只导出各 Runtime 模块显式标注的 Public API、Host 接口和必要 Editor 桥接函数；不使用 `/WHOLEARCHIVE`、不扫描静态库生成 `.def`。内部模块 `Private/`、RenderGraph、ShaderCache、SceneImpl、EnTT、Assimp、spdlog 均不导出。
-- `DSMEditor.dll` 关闭自动导出全部符号，只导出 `DSMEditor` 的显式 `DSM_EDITOR_API` 接口。
+- `DSMEngineRuntime.dll` 关闭自动导出全部符号，只导出各 Runtime 模块显式标注 `DSM_RUNTIME_API` 的 Public API、Host 接口和必要 Editor 桥接函数；不使用 `/WHOLEARCHIVE`、不扫描静态库生成 `.def`。内部模块 `Private/`、RenderGraph 实现、ShaderCache、`EcsState`、EnTT、Assimp、spdlog 均不导出。`Engine/Source/Contracts/DSM/Engine/ModuleExport.h` 中的 `DSM_CORE_API` 等宏在 `DSM_RUNTIME_BUILD` 下都展开为 `DSM_RUNTIME_API`。
+- `DSMEditor.dll` 关闭自动导出全部符号，只导出 `DSMEditor` 的显式 `DSMEDITOR_API` 接口（定义在 `Engine/Source/Editor/Public/DSMEditorAPI.h`）。
 - 项目模块只导出 `DSM_ProjectModule_GetApi`，使用 `DSMProjectModuleApiV2`。
-- `DSMImGui.dll` 关闭自动导出和 `WINDOWS_EXPORT_ALL_SYMBOLS`，通过 `Engine/Source/Editor/ImGui/DSMImGui.def` 只导出 `DSMImGui_*` 和 Editor 当前实际导入的 ImGui/ImGuizmo 符号；它不属于 Runtime 公共 SDK。
+- `DSMImGui.dll` 关闭自动导出和 `WINDOWS_EXPORT_ALL_SYMBOLS`。C 入口 `DSMImGui_Initialize`、`DSMImGui_Shutdown`、`DSMImGui_GetOverlay`、`DSMImGui_GetCurrentWindow` 由 `DSM_IMGUI_API`（`DSM_IMGUI_BUILD` 下的 `dllexport`）导出；`Engine/Source/Editor/ImGui/DSMImGui.def` 只列出 Editor 当前实际导入的 ImGui/ImGuizmo 修饰符号。它不属于 Runtime 公共 SDK。
 - 任何 Runtime 导出或依赖中都不应出现 Assimp、pugixml、stb 等私有第三方符号。
 
 跨 DLL 接口不得拥有或传递跨分配器的 STL 容器、异常、第三方类型或匿名布局。仓库内同构建的
@@ -69,7 +74,7 @@ C++ 接口要求同工具链、同标准库和同构建配置，不承诺跨编�
 生成 `build/cmake/<preset>/generated/dsm_modules.json` 供 staging 与校验使用。CMake 目标图
 是唯一事实来源，原生 `DSMTool stage-runtime` 不再手写 DLL 列表。
 
-闭包脚本按目标依赖图计算：
+`DSMTool stage-runtime` 按目标依赖图计算：
 
 1. 所有传递依赖中的共享模块 DLL/PDB；
 2. 依赖图中声明的外部系统运行文件；
@@ -81,8 +86,9 @@ C++ 接口要求同工具链、同标准库和同构建配置，不承诺跨编�
 
 - Engine 最终产物：`Engine/Binaries/<Config>[-Capture]/`
 - 项目模块与 manifest：`Projects/<Project>/Binaries/<Config>[-Capture]/`
-- SDK 输入：`Engine/Binaries/<Config>/Sdk/`（`Include`、`Schema`）
-- 项目模块导入库：`Engine/Binaries/<Config>/ImportLibs/DSMEngineRuntime.lib`
+- 项目 Tools（`build.tools` 非空时）：`<Project>/Binaries/<Config>[-Capture]/Tools/<Target>/`
+- SDK 输入（由 `python Engine/Tools/dsm.py stage-sdk` 生成）：`Engine/Binaries/<Config>[-Capture]/Sdk/`（`Include`、`Schema`、`sdk.json`）
+- 项目模块导入库：`Engine/Binaries/<Config>[-Capture]/ImportLibs/`（仅 `DSMEngineRuntime.lib`）
 
 项目运行目录不复制 `DSMEngine.exe`、Runtime/Editor DLL、DXC/Streamline 运行库或项目数据；它只保存项目
 模块和 runtime manifest。

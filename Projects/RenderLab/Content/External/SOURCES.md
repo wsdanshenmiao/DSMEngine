@@ -66,4 +66,7 @@
 - `Stress_Plateau.dsmscene`
 - `Stress_KenneyCity.dsmscene`
 
+仓库只跟踪 `Stress_KenneyCity.dsmscene` 与 `External/KenneyCity/`；其余四个场景及对应外部资产
+目录只存在于本地工作树，被 `.gitignore` 忽略（见 `Docs/Knowledge/RepositoryHygiene.md`）。
+
 这些场景用于运行和 GPU 性能压力测试，不代表适合直接作为产品内容发布。

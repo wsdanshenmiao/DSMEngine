@@ -4,7 +4,7 @@
 //
 // 性质：独立教学示例，**不参与 DSMEngine 的构建**（没有加入 CMake 目标）。
 //       目的是演示 VRS 相关 API 的调用顺序、资源约束与常见坑，可对照移植到
-//       Engine/Source/Runtime/Graphics/D3D12/ 下的 Device / CommandList 封装。
+//       Engine/Source/Runtime/Graphics/Private/D3D12/ 下的 Device / CommandList 封装。
 //
 // 原始来源（官方规范与文档）：
 //   [1] DirectX-Specs — Variable Rate Shading
@@ -386,14 +386,15 @@ float4 PSMain(VSOutput input) : SV_Target
 // =============================================================================
 // 8. 移植到 DSMEngine 的落点（基于当前源码状态的实测结论）
 // =============================================================================
-// 现状（grep 实测）：
-//   - Engine/Source/Runtime/Graphics/D3D12/D3D12-Device.cpp:314 已查询 OPTIONS6，
-//     328 行已算出 m_VariableRateShadingSupported，但 D3D12-Device.h:260 这个成员
-//     没有被任何地方读取；
-//   - D3D12-Device.cpp:1471 `case Feature::VariableRateShading: return false;` 是硬编码 false；
-//   - 通用层骨架齐备但无人消费：GraphicsCommon.h:645 ResourceStates::ShadingRateSurface、
-//     Texture.h:92 TextureDesc::isShadingRateSurface、FrameBuffer.h:30 shadingRateAttachment；
-//   - D3D12Common.h:205 已把 ResourceStates::ShadingRateSurface 映射到
+// 现状（2027-01-01 按源码核对，路径均在 Engine/Source/Runtime/Graphics/ 下）：
+//   - Private/D3D12/D3D12-Device.cpp 的 CreateDevice 查询 D3D12_FEATURE_D3D12_OPTIONS6 并算出
+//     m_VariableRateShadingSupported（成员声明在 Private/D3D12/D3D12-Device.h），
+//     但这个成员没有被任何地方读取；
+//   - D3D12-Device.cpp 的 `case Feature::VariableRateShading: return false;` 是硬编码 false；
+//   - 通用层骨架齐备但无人消费：Public/GraphicsCommon.h 的 ResourceStates::ShadingRateSurface、
+//     Public/Texture.h 的 TextureDesc::isShadingRateSurface、Public/FrameBuffer.h 的
+//     FramebufferDesc::shadingRateAttachment；
+//   - Private/D3D12/D3D12Common.h 已把 ResourceStates::ShadingRateSurface 映射到
 //     D3D12_RESOURCE_STATE_SHADING_RATE_SOURCE（这一层是通的）；
 //   - 但 D3D12 后端**完全没有** RSSetShadingRate / RSSetShadingRateImage 的调用，
 //     即「有声明、无实现」。
@@ -401,13 +402,13 @@ float4 PSMain(VSOutput input) : SV_Target
 // 最小落地路径：
 //   a) D3D12-Device.h 增加 VrsCapabilities（或直接复用 m_Options6）并让
 //      Feature::VariableRateShading 返回真实能力（tier >= TIER_1，别只判 TIER_2）；
-//   b) D3D12-CommandList.h:62-64 目前只有 cmdList / cmdList4 / cmdList6，
+//   b) D3D12-CommandList.h 目前只有 cmdList / cmdList4 / cmdList6，
 //      补一个 RefPtr<ID3D12GraphicsCommandList5>（或在需要处 QI），否则拿不到 VRS 方法；
 //   c) CreateFramebuffer 里消费 FramebufferDesc::shadingRateAttachment →
 //      绘制前 RSSetShadingRateImage + RSSetShadingRate(基础率, 组合器)；
 //   d) 率图资源走 TextureDesc（R8_UINT、1 mip、非数组）并把 isShadingRateSurface
 //      映射到 ResourceStates::ShadingRateSurface，d 步的枚举已经就绪；
-//   e) PSO 侧零改动 —— VRS 的组合器是命令列表状态，D3D12-Device.cpp:1008 的
+//   e) PSO 侧零改动 —— VRS 的组合器是命令列表状态，D3D12-Device.cpp 的
 //      CreateGraphicsPipeline 不用动；只有用 SV_ShadingRate 时才需要在 VS/GS 里加语义
 //      （并把着色器编译目标提到 SM 6.4）。
 

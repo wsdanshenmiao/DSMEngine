@@ -20,9 +20,11 @@ Shader include 必须显式表达资源来源，不依赖当前工作目录、�
 #include "/EngineShaders/Common/Common.hlsli"
 
 // 项目 shader
-#include "/GameShaders/RestirDI/RestirDICommon.hlsli"
+#include "/GameShaders/MyFeature/MyCommon.hlsli"
 #include "/EngineShaders/Common/Common.hlsli"
 ```
+
+上面的 `/GameShaders/MyFeature/...` 只是语法示例；当前 `Projects/RenderLab/Shaders/` 还没有项目 shader。
 
 ## 解析流程
 
@@ -83,8 +85,8 @@ python Engine\Tools\dsm.py check-shader-includes
 
 文件头使用格式版本 2。旧的根目录平铺 `.dxil` 不再读取，由维护逻辑清理；默认预算为引擎
 512 MiB、项目 256 MiB、单条 64 MiB，可在 `Engine/Config/BaseEngine.json` 和项目
-`Config/DefaultEngine.json` 的 `shaderCache` 段覆盖。超过 90% 时按最近访问时间淘汰到 75%，
+`Config/DefaultEngine.json` 的 `shaderCache` 段覆盖。超过 90% 时按文件写入时间从旧到新淘汰到 75%，
 并清理超过 24 小时的临时文件和孤儿项。
 
 完整的数据流、清单校验、容量与多进程发布策略见
-`Docs/ExecPlans/Completed/2026-12-25-ShaderCacheFullRefactor.md`。
+`Docs/ExecPlans/Completed/2026-12-25-ShaderCacheFullRefactor.md`（历史设计与验证记录，当前事实以源码为准）。

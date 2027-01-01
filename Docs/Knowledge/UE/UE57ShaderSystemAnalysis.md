@@ -953,6 +953,7 @@ Public/Shader/
   ShaderTypes.h                # 编译描述、选项、错误和字节码
 
 Private/Shader/
+  Shader.cpp
   ShaderCache.cpp
   ShaderCompiler.h/.cpp
   Detail/
